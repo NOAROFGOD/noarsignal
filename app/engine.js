@@ -15,17 +15,18 @@
     emaF: 8, emaS: 21, emaT: 50, rsiP: 7, bbP: 20, bbK: 2, atrP: 14, adxP: 14,
     m5F: 9, m5S: 21,
     warm: 60,            // จำนวนแท่งอุ่นเครื่องก่อนเริ่มคิด
-    lookback: 240,       // หน้าต่าง walk-forward ของแต่ละกลยุทธ์ (แท่ง)
-    minN: 8,             // ต้องมีผลย้อนหลังอย่างน้อยกี่ไม้ ถึงเชื่อกลยุทธ์นั้น
+    lookback: 300,       // หน้าต่าง walk-forward ของแต่ละกลยุทธ์ (แท่ง)
+    minN: 6,             // ต้องมีผลย้อนหลังอย่างน้อยกี่ไม้ ถึงเชื่อกลยุทธ์นั้น
     prior: 10,          // น้ำหนัก prior 50% (ยิ่งมาก ยิ่งไม่เชื่อตัวอย่างน้อย)
     minP: 0.50,          // winrate (ถ่วงแล้ว) ขั้นต่ำที่ให้กลยุทธ์ทำงาน ≈ จุดคุ้มทุนที่ payout ~85%
     minAtrPct: 0.00003,  // ตลาดนิ่งเกินไปไม่เล่น
     spikeMult: 3,        // ATR พุ่งเกิน 3 เท่าของค่าเฉลี่ย = ตลาดวิ่งผิดปกติ ไม่เล่น
     adxTrend: 18, adxRange: 25, adxBreak: 20,
     coolN: 20, coolMin: 0.35,
-    names: ['ตามเทรนด์ตอนย่อ', 'เด้งกลับในไซด์เวย์', 'เบรกต่อเนื่อง', 'โมเมนตัมตามเทรนด์'],
+    names: ['ตามเทรนด์ตอนย่อ', 'เด้งกลับในไซด์เวย์', 'เบรกต่อเนื่อง', 'โมเมนตัมตามเทรนด์',
+      'EMA ตัดขึ้น/ลงตาม M5', 'RSI ย่อในเทรนด์', 'แท่งกลืนกิน (Engulfing)', 'ไส้เทียนปฏิเสธราคา (Pin bar)', 'บีบตัวแล้วระเบิด (Squeeze)'],
   };
-  const NS = 4;
+  const NS = 9;
 
   /* ---------- indicators ---------- */
   function ema(v, p) {
@@ -133,7 +134,7 @@
   const trendDir = (ind, i) => (ind.eF[i] > ind.eS[i] && ind.eS[i] > ind.eT[i] ? 1 : ind.eF[i] < ind.eS[i] && ind.eS[i] < ind.eT[i] ? -1 : 0);
 
   function rawAt(cs, ind, i) {
-    const c = cs[i], a = ind.atr[i], out = [0, 0, 0, 0];
+    const c = cs[i], a = ind.atr[i], out = new Array(NS).fill(0);
     if (!(a > 0)) return out;
     const body = Math.abs(c.c - c.o), rng = c.h - c.l, up = c.c > c.o, dn = c.c < c.o;
     const lw = Math.min(c.o, c.c) - c.l, uw = c.h - Math.max(c.o, c.c);
@@ -163,6 +164,42 @@
       const p1 = cs[i - 1];
       if (t1 > 0 && up && p1.c > p1.o && c.c > ind.eF[i] && r < 72) out[3] = 1;
       if (t1 < 0 && dn && p1.c < p1.o && c.c < ind.eF[i] && r > 28) out[3] = -1;
+    }
+    const p = cs[i - 1];
+    // E) EMA8 ตัด EMA21 ในทิศเดียวกับ M5 พร้อมแท่งยืนยัน
+    if (t5 !== 0) {
+      const crossUp = ind.eF[i - 1] <= ind.eS[i - 1] && ind.eF[i] > ind.eS[i];
+      const crossDn = ind.eF[i - 1] >= ind.eS[i - 1] && ind.eF[i] < ind.eS[i];
+      if (crossUp && t5 > 0 && up && body >= 0.3 * a) out[4] = 1;
+      if (crossDn && t5 < 0 && dn && body >= 0.3 * a) out[4] = -1;
+    }
+    // F) RSI ย่อลึกในเทรนด์ M5 แล้วหันกลับ
+    if (t5 !== 0) {
+      const r1 = ind.rsi[i - 1];
+      if (t5 > 0 && r1 < 35 && r > r1 + 3 && up) out[5] = 1;
+      if (t5 < 0 && r1 > 65 && r < r1 - 3 && dn) out[5] = -1;
+    }
+    // G) Engulfing: แท่งปัจจุบันกลืนแท่งก่อนหน้า ใกล้ขอบ Bollinger หรือ EMA21 และไม่สวน M5
+    {
+      const pb = Math.abs(p.c - p.o);
+      const nearLo = Math.min(c.l, p.l) <= Math.max(ind.lo[i] + 0.3 * a, ind.eS[i] + 0.3 * a) && Math.min(c.l, p.l) <= ind.eS[i] + 0.3 * a;
+      const nearHi = Math.max(c.h, p.h) >= Math.min(ind.up[i] - 0.3 * a, ind.eS[i] - 0.3 * a) && Math.max(c.h, p.h) >= ind.eS[i] - 0.3 * a;
+      if (up && p.c < p.o && c.c >= p.o && c.o <= p.c && body > pb && body >= 0.4 * a && nearLo && t5 >= 0) out[6] = 1;
+      if (dn && p.c > p.o && c.c <= p.o && c.o >= p.c && body > pb && body >= 0.4 * a && nearHi && t5 <= 0) out[6] = -1;
+    }
+    // H) Pin bar: ไส้ยาว ≥2 เท่าของตัวแท่ง ปฏิเสธราคาตามทิศ M5
+    if (rng > 0 && rng >= 0.6 * a) {
+      if (t5 > 0 && lw >= 2 * body && lw >= 0.55 * rng && c.c >= c.l + 0.6 * rng) out[7] = 1;
+      if (t5 < 0 && uw >= 2 * body && uw >= 0.55 * rng && c.c <= c.h - 0.6 * rng) out[7] = -1;
+    }
+    // I) Squeeze: Bollinger แคบที่สุดใน 60 แท่ง แล้วแท่งปิดทะลุกรอบ
+    if (i >= 60 && isFinite(ind.up[i - 1])) {
+      const w = (j) => ind.up[j] - ind.lo[j];
+      let mn = Infinity; for (let j = i - 60; j < i - 1; j++) if (isFinite(w(j))) mn = Math.min(mn, w(j));
+      if (w(i - 1) <= mn * 1.15) {
+        if (up && c.c > ind.up[i - 1] && body >= 0.5 * a && t5 >= 0) out[8] = 1;
+        if (dn && c.c < ind.lo[i - 1] && body >= 0.5 * a && t5 <= 0) out[8] = -1;
+      }
     }
     return out;
   }
@@ -207,16 +244,22 @@
       if (s.n >= CFG.minN && s.p >= CFG.minP) act.push({ k, d, p: s.p, n: s.n });
     }
     if (!act.length) return none('', snap);
-    const dir = act[0].d;
-    if (act.some((x) => x.d !== dir)) return none('สัญญาณขัดแย้งกัน', snap);
-    const best = act.reduce((a, b) => (b.p > a.p ? b : a));
-    const p = Math.min(0.78, best.p + 0.015 * (act.length - 1));
-    const lvl = act.length >= 2 || p >= 0.62 ? 3 : p >= 0.57 ? 2 : 1;
+    // โหวตถ่วงน้ำหนักตามความแม่นของแต่ละกลยุทธ์ ถ้าสองฝั่งสูสีกันถือว่าขัดแย้ง
+    let vb = 0, vs = 0;
+    for (const x of act) { const w = x.p - 0.48; if (x.d > 0) vb += w; else vs += w; }
+    if (vb > 0 && vs > 0 && Math.abs(vb - vs) < 0.6 * Math.max(vb, vs)) return none('สัญญาณขัดแย้งกัน', snap);
+    const dir = vb >= vs ? 1 : -1;
+    const side = act.filter((x) => x.d === dir);
+    const best = side.reduce((a, b) => (b.p > a.p ? b : a));
+    const p = Math.min(0.8, best.p + 0.015 * (side.length - 1));
+    const lvl = side.length >= 2 || p >= 0.62 ? 3 : p >= 0.56 ? 2 : 1;
+    const conf = Math.round(Math.min(99, 40 + (p - 0.5) * 300 + (side.length - 1) * 6 + (snap.t5 === dir ? 5 : 0)));
     const why = [CFG.names[best.k]];
     why.push('M5 ' + (snap.t5 > 0 ? 'ขึ้น' : snap.t5 < 0 ? 'ลง' : 'กลางๆ'));
     why.push('ADX ' + snap.adx.toFixed(0));
     why.push('RSI ' + snap.rsi.toFixed(0));
-    return { dir, score: dir * p * 10, lvl, p, setup: CFG.names[best.k], setupN: best.n, why, snap, active: act.map((x) => x.k) };
+    return { dir, score: dir * p * 10, lvl, p, conf, grade: conf >= 75 ? 'A+' : conf >= 62 ? 'A' : 'B', setup: CFG.names[best.k], setupN: best.n, why, snap,
+      active: side.map((x) => x.k), agree: side.length };
   }
 
   // ผลย้อนหลัง + สถานะ cooling: สัญญาณที่แท่ง i → ผลที่แท่ง i+1 (ปิดแล้วทั้งคู่)
@@ -247,6 +290,13 @@
     return { res, last, cooled };
   }
 
+  // สุขภาพของแต่ละกลยุทธ์ ณ แท่งล่าสุด (ใช้แสดงในแท็บวิเคราะห์)
+  function health(ind, i) {
+    const out = [];
+    for (let k = 0; k < NS; k++) { const s = stratP(ind, k, i + 1); out.push({ k, name: CFG.names[k], n: s.n, p: s.p, on: s.n >= CFG.minN && s.p >= CFG.minP, now: ind.raw[k][i] || 0 }); }
+    return out;
+  }
+
   function stats(res, n) {
     const a = res.slice(-n), w = a.filter((x) => x.win).length;
     const b = a.filter((x) => x.dir > 0), s = a.filter((x) => x.dir < 0);
@@ -263,6 +313,6 @@
   // เผื่อใช้ทดสอบย้อนหลังด้วย Node: E.run(candles, {kind})
   function run(cs, opts) { const ind = build(cs, opts); return Object.assign({ ind }, analyze(cs, ind)); }
 
-  root.NoarEngine = { CFG, build, signalAt, analyze, stats, lossStreak, maxStreak, martingaleStep, snapshot, run };
+  root.NoarEngine = { CFG, NS, build, signalAt, analyze, stats, health, trendDir, lossStreak, maxStreak, martingaleStep, snapshot, run };
   if (typeof module !== 'undefined') module.exports = root.NoarEngine;
 })(typeof window !== 'undefined' ? window : globalThis);
