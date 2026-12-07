@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOARSignal | เข้าสู่ระบบ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--red:#E50914;--red-dark:#B20710;--bg:#000;--card:rgba(0,0,0,.78);--text:#fff;--muted:#8c8c8c}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{font-family:'Noto Sans Thai',system-ui,sans-serif;color:var(--text);background:var(--bg);display:flex;flex-direction:column;min-height:100vh;
+ background-image:
+  radial-gradient(ellipse at 20% 0%,rgba(229,9,20,.35),transparent 55%),
+  radial-gradient(ellipse at 90% 100%,rgba(229,9,20,.22),transparent 50%),
+  linear-gradient(180deg,#000 0%,#140203 100%)}
+header{padding:24px clamp(20px,5vw,56px)}
+.logo{font-family:'Bebas Neue',sans-serif;font-size:clamp(34px,6vw,48px);letter-spacing:2px;color:var(--red);text-decoration:none;line-height:1}
+main{flex:1 0 auto;display:flex;align-items:center;justify-content:center;padding:16px}
+.card{width:100%;max-width:440px;background:var(--card);border-radius:6px;padding:clamp(28px,6vw,56px) clamp(24px,6vw,52px) 40px}
+h1{font-size:30px;font-weight:700;margin-bottom:6px}
+.sub{color:var(--muted);font-size:15px;margin-bottom:26px}
+.field{position:relative;margin-bottom:16px}
+input{width:100%;height:56px;background:#333;border:1px solid transparent;border-radius:4px;color:#fff;font:inherit;font-size:17px;letter-spacing:1.5px;padding:20px 16px 4px;outline:none;transition:border-color .15s}
+input:focus{border-color:#fff}
+input.err{border-color:var(--red)}
+label{position:absolute;left:16px;top:17px;color:var(--muted);font-size:16px;pointer-events:none;transition:all .15s}
+input:focus+label,input:not(:placeholder-shown)+label{top:7px;font-size:12px}
+.msg{min-height:22px;font-size:14px;color:#ff6b73;margin:-6px 0 10px}
+.msg.ok{color:#46d369}
+button{width:100%;height:50px;border:0;border-radius:4px;background:var(--red);color:#fff;font:inherit;font-size:17px;font-weight:700;cursor:pointer;transition:background .15s}
+button:hover{background:var(--red-dark)}
+button:disabled{opacity:.6;cursor:wait}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.help{margin-top:22px;color:var(--muted);font-size:14px;line-height:1.6}
+footer{padding:20px;text-align:center;color:#555;font-size:13px}
+@media (max-width:520px){.card{background:transparent}}
+.welcome{position:fixed;inset:0;z-index:10;display:grid;place-content:center;text-align:center;padding:24px;background:#000;
+ background-image:radial-gradient(ellipse at 50% 40%,rgba(229,9,20,.4),transparent 60%);opacity:0;visibility:hidden;transition:opacity .35s}
+.welcome.on{opacity:1;visibility:visible}
+.welcome .hi{font-family:'Bebas Neue',Impact,sans-serif;font-size:clamp(28px,7vw,40px);letter-spacing:6px;color:var(--muted)}
+.welcome .who{font-family:'Bebas Neue','Noto Sans Thai',Impact,sans-serif;font-size:clamp(56px,17vw,120px);line-height:1;letter-spacing:2px;margin:6px 0 18px;word-break:break-word;
+ transform:scale(.94);transition:transform 1.4s cubic-bezier(.2,.8,.2,1)}
+.welcome.on .who{transform:scale(1)}
+.welcome .go{color:var(--muted);font-size:15px}
+.welcome .ln{width:120px;height:3px;margin:0 auto 14px;background:#2a2a2a;border-radius:2px;overflow:hidden}
+.welcome .ln i{display:block;height:100%;width:0;background:var(--red);transition:width 1.9s linear}
+.welcome.on .ln i{width:100%}
+@media (prefers-reduced-motion:reduce){.welcome,.welcome .who,.welcome .ln i{transition:none}}
+
+.car{width:100%;max-width:440px;margin:0 auto;padding:0 16px 8px}
+.trk{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:14px;-webkit-overflow-scrolling:touch}
+.trk::-webkit-scrollbar{display:none}
+.sl{position:relative;flex:0 0 100%;scroll-snap-align:center;height:150px;overflow:hidden}
+.sl svg{position:absolute;inset:0;width:100%;height:100%}
+.sl .tx{position:absolute;left:16px;right:45%;bottom:16px;top:16px;display:flex;flex-direction:column;justify-content:flex-end;gap:4px}
+.sl b{font-size:20px;line-height:1.25;font-weight:700}
+.sl span{font-size:13px;color:rgba(255,255,255,.82);line-height:1.45}
+.dts{display:flex;justify-content:center;gap:6px;margin-top:10px}
+.dts i{width:7px;height:7px;border-radius:50%;background:#333;transition:all .2s}
+.dts i.on{background:var(--red);width:18px;border-radius:4px}
+
+/* ===== UI polish v3 ===== */
+body{background-image:radial-gradient(ellipse 80% 50% at 15% -5%,rgba(229,9,20,.42),transparent 60%),radial-gradient(ellipse 70% 45% at 95% 105%,rgba(229,9,20,.26),transparent 55%),linear-gradient(180deg,#000,#140203)}
+header{display:flex;justify-content:center;padding-top:calc(28px + env(safe-area-inset-top))}
+.logo{font-size:clamp(40px,9vw,54px);letter-spacing:4px;text-shadow:0 0 28px rgba(229,9,20,.6)}
+header::after{content:'';display:none}
+main{padding:12px 16px}
+.card{position:relative;background:linear-gradient(180deg,rgba(28,28,28,.82),rgba(12,12,12,.86));-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.08);border-radius:22px;box-shadow:0 30px 80px -30px rgba(229,9,20,.45),inset 0 1px 0 rgba(255,255,255,.07);padding:clamp(26px,6vw,40px) clamp(22px,6vw,36px) 30px;animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+@media(max-width:520px){.card{background:linear-gradient(180deg,rgba(28,28,28,.82),rgba(12,12,12,.86))}}
+h1{font-size:28px}
+.sub{margin-bottom:22px}
+input{height:58px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08);border-radius:12px;transition:border-color .2s,box-shadow .2s,background .2s}
+input:focus{background:rgba(255,255,255,.09);border-color:rgba(229,9,20,.9);box-shadow:0 0 0 4px rgba(229,9,20,.18)}
+input.err{box-shadow:0 0 0 4px rgba(229,9,20,.12)}
+button{height:52px;border-radius:12px;background:linear-gradient(180deg,#ff2a35,#d10812);box-shadow:0 10px 26px -8px rgba(229,9,20,.7);transition:transform .15s,box-shadow .2s,filter .2s}
+button:hover{background:linear-gradient(180deg,#ff2a35,#d10812);filter:brightness(1.08)}
+button:active{transform:scale(.98)}
+.help{text-align:center;font-size:13px}
+.car{padding:6px 16px 10px;animation:rise .8s .15s cubic-bezier(.2,.8,.2,1) both}
+.trk{border-radius:18px;border:1px solid rgba(255,255,255,.08);box-shadow:0 20px 50px -24px rgba(229,9,20,.55)}
+.sl{height:160px}
+.sl b{font-size:21px;text-shadow:0 2px 14px rgba(0,0,0,.4)}
+footer{padding:10px 20px calc(18px + env(safe-area-inset-bottom))}
+.welcome{background-image:radial-gradient(ellipse at 50% 40%,rgba(229,9,20,.5),transparent 62%)}
+.welcome .who{text-shadow:0 0 40px rgba(229,9,20,.55)}
+@media(prefers-reduced-motion:reduce){.card,.car{animation:none}}
+</style>
+</head>
+<body>
+<header><a class="logo" href="/">NOARSignal</a></header>
+<main>
+  <section class="card">
+    <h1>เข้าสู่ระบบ</h1>
+    <p class="sub">ใส่ License Key เพื่อเข้าใช้งาน</p>
+    <div class="field">
+      <input id="key" type="password" placeholder=" " autocomplete="off" spellcheck="false" maxlength="64" aria-describedby="msg">
+      <label for="key">License Key</label>
+    </div>
+    <p class="msg" id="msg" role="alert"></p>
+    <button id="go" type="button">เข้าสู่ระบบ</button>
+    <p class="help">ยังไม่มี License Key? ติดต่อผู้ดูแลระบบเพื่อขอรับคีย์</p>
+  </section>
+</main>
+<section class="car" aria-label="จุดเด่นของ NOARSignal">
+  <div class="trk" id="trk"><div class="sl"><svg viewBox="0 0 360 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="gส39" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#E50914"/><stop offset="1" stop-color="#4a0407"/></linearGradient></defs><rect width="360" height="150" fill="url(#gส39)"/><g stroke="#fff" stroke-opacity=".9" stroke-width="2"><path d="M200 105V70M200 55V40M222 95V60M222 50V30M244 88V52M244 42V24M266 78V44M266 36V20M288 70V36M288 28V14" /><rect x="195" y="70" width="10" height="35" fill="#34e27a" stroke="none"/><rect x="217" y="60" width="10" height="35" fill="#34e27a" stroke="none"/><rect x="239" y="52" width="10" height="36" fill="#ff3b45" stroke="none"/><rect x="261" y="44" width="10" height="34" fill="#34e27a" stroke="none"/><rect x="283" y="36" width="10" height="34" fill="#34e27a" stroke="none"/></g><circle cx="300" cy="120" r="26" fill="#fff" fill-opacity=".1"/></svg><div class="tx"><b>สัญญาณ M1 ทุกแท่ง</b><span>BUY / SELL พร้อมเหตุผล อ่านง่ายบนมือถือ</span></div></div><div class="sl"><svg viewBox="0 0 360 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="gน32" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a2a2a"/><stop offset="1" stop-color="#E50914"/></linearGradient></defs><rect width="360" height="150" fill="url(#gน32)"/><g fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><circle cx="270" cy="75" r="34" stroke-opacity=".9"/><path d="M270 75V52M270 75l16 10" /></g><circle cx="270" cy="75" r="50" fill="none" stroke="#fff" stroke-opacity=".25" stroke-width="2"/><circle cx="270" cy="75" r="66" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="2"/></svg><div class="tx"><b>นับถอยหลังแม่นยำ</b><span>รู้เวลาปิดแท่ง ไม่พลาดจังหวะเข้า</span></div></div><div class="sl"><svg viewBox="0 0 360 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="gเ42" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7a0a10"/><stop offset="1" stop-color="#140203"/></linearGradient></defs><rect width="360" height="150" fill="url(#gเ42)"/><g fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"><path d="M270 30c-24 0-38 18-38 40 0 36-14 44-14 44h104s-14-8-14-44c0-22-14-40-38-40z" stroke-opacity=".9"/><path d="M257 124a14 14 0 0 0 26 0"/></g><circle cx="305" cy="38" r="12" fill="#fff"/><text x="305" y="43" text-anchor="middle" font-size="14" font-weight="700" fill="#E50914">!</text></svg><div class="tx"><b>เตือนข่าวแรงล่วงหน้า</b><span>งดเทรดรอบข่าวใหญ่ ลดความเสี่ยงที่ไม่จำเป็น</span></div></div></div>
+  <div class="dts" id="dts"><i class="on"></i><i></i><i></i></div>
+</section>
+<footer>© NOARSignal</footer>
+<div class="welcome" id="welcome" role="status" aria-live="polite">
+  <div><div class="hi">Welcome</div><div class="who" id="who"></div><div class="ln"><i></i></div><div class="go">กำลังเข้าสู่ระบบ…</div></div>
+</div>
+<script>
+const key=document.getElementById('key'),go=document.getElementById('go'),msg=document.getElementById('msg');
+function show(t,ok){msg.textContent=t;msg.className='msg'+(ok?' ok':'');key.classList.toggle('err',!ok&&!!t)}
+async function login(){
+  const v=key.value.trim();
+  if(!v){show('กรุณากรอก License Key');key.focus();return}
+  go.disabled=true;go.textContent='กำลังตรวจสอบ…';show('');
+  try{
+    const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:v})});
+    const d=await r.json().catch(()=>({}));
+    if(r.ok&&d.ok){
+      document.getElementById('who').textContent=d.name||'ผู้ใช้';
+      document.getElementById('welcome').classList.add('on');
+      setTimeout(()=>location.replace('/app/'),2000);return}
+    else show(d.error||'License Key ไม่ถูกต้อง');
+  }catch(e){show('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง')}
+  go.disabled=false;go.textContent='เข้าสู่ระบบ';
+}
+go.addEventListener('click',login);
+key.addEventListener('keydown',e=>{if(e.key==='Enter')login()});
+key.addEventListener('input',()=>show(''));
+
+(function(){
+  const t=document.getElementById('trk'),d=[...document.querySelectorAll('#dts i')];let i=0,hold=0;
+  const go=n=>{i=(n+d.length)%d.length;t.scrollTo({left:i*t.clientWidth,behavior:'smooth'})};
+  t.addEventListener('scroll',()=>{const k=Math.round(t.scrollLeft/t.clientWidth);i=k;d.forEach((x,j)=>x.classList.toggle('on',j===k))},{passive:true});
+  ['touchstart','pointerdown'].forEach(e=>t.addEventListener(e,()=>{hold=Date.now()+8000},{passive:true}));
+  const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  if(!reduce)setInterval(()=>{if(Date.now()>hold&&!document.hidden)go(i+1)},4000);
+})();
+</script>
+</body>
+</html>
