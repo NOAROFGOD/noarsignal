@@ -37,13 +37,23 @@ async function revokeSessions(env, key) {
   return n;
 }
 
+// คีย์ที่เพิ่งลบ: KV list() อาจยังคืนคีย์เดิมได้ราว 60 วินาที จึงจดไว้แล้วกรองออกจากรายการ
+const TOMB = 'admin:deleted';
+const loadTomb = async (env) => { try { return JSON.parse((await env.KEYS.get(TOMB)) || '{}'); } catch { return {}; } };
+async function saveTomb(env, t) {
+  const n = Date.now();
+  for (const k in t) if (n - t[k] > 10 * 60000) delete t[k];
+  await env.KEYS.put(TOMB, JSON.stringify(t));
+}
+
 export async function onRequestGet({ request, env }) {
   if (!authed(request, env)) return bad();
   if (!env.KEYS) return json({ error: 'ยังไม่ได้ผูก KV ชื่อ KEYS ใน Cloudflare Pages' }, 500);
   const out = []; let cursor;
+  const tomb = await loadTomb(env);
   do {
     const l = await env.KEYS.list({ prefix: 'key:', cursor });
-    l.keys.forEach((k) => out.push({ key: k.name.slice(4), ...(k.metadata || {}) }));
+    l.keys.forEach((k) => { const key = k.name.slice(4); if (!tomb[key]) out.push({ key, ...(k.metadata || {}) }); });
     cursor = l.list_complete ? undefined : l.cursor;
   } while (cursor);
   out.sort((a, b) => (b.created || '').localeCompare(a.created || ''));
@@ -64,6 +74,8 @@ export async function onRequestPost({ request, env }) {
     name: String(b.name || '').trim().slice(0, 40),
   };
   await env.KEYS.put('key:' + key, '1', { metadata: meta });
+  const tomb = await loadTomb(env);
+  if (tomb[key]) { delete tomb[key]; await saveTomb(env, tomb); }
   return json({ key, ...meta }, 201);
 }
 
@@ -87,16 +99,19 @@ export async function onRequestPatch({ request, env }) {
   return json({ key, ...meta });
 }
 
-export async function onRequestDelete({ request, env }) {
+export async function onRequestDelete({ request, env, waitUntil }) {
   if (!authed(request, env)) return bad();
   const u = new URL(request.url);
   let key = normKey(u.searchParams.get('key'));
   if (!key) { const b = await request.json().catch(() => ({})); key = normKey(b.key); }
   if (!key) return json({ error: 'ไม่ได้ระบุคีย์' }, 400);
-  const existed = (await env.KEYS.get('key:' + key)) !== null;
   await env.KEYS.delete('key:' + key);
-  let revoked = 0;
-  try { revoked = await revokeSessions(env, key); } catch {}
-  // KV เป็น eventually consistent: โลเคชันอื่นอาจยังเห็นคีย์เดิมได้สูงสุด ~60 วินาที
-  return json({ ok: true, existed, revoked, note: 'การลบอาจใช้เวลาสูงสุดราว 1 นาทีกว่าจะมีผลทั่วโลก' });
+  const tomb = await loadTomb(env);
+  tomb[key] = Date.now();
+  await saveTomb(env, tomb);
+  // ไล่ลบ session เบื้องหลัง — ตอบกลับทันที ไม่ให้ปุ่มลบค้าง (เดิมรอวนลบ session ทั้งหมดก่อนตอบ)
+  // ผู้ใช้ที่ล็อกอินค้างจะถูกเตะออกอยู่แล้ว เพราะทุกหน้าตรวจว่าคีย์ยังอยู่
+  const job = revokeSessions(env, key).catch(() => 0);
+  if (typeof waitUntil === 'function') waitUntil(job);
+  return json({ ok: true, key });
 }
