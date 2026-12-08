@@ -22,7 +22,7 @@ if (pos[0]) {
   const raw = JSON.parse(fs.readFileSync(pos[0], 'utf8'));
   cs = raw.map((k) => (Array.isArray(k) ? { t: +k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4] } : k));
 } else {
-  const mode = opt.synth || 'random', n = +(opt.n || 60000);
+  const mode = opt.synth || 'random', n = +(opt.n || 900000);
   cs = make(n, mode, +(opt.seed || 12345));
   console.log('(ข้อมูลสังเคราะห์ "' + mode + '" ' + n + ' แท่ง M1 — ใช้ตรวจกลไก ไม่ใช่หลักฐานกำไร)');
 }

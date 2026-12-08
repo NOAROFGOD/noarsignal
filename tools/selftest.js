@@ -27,10 +27,10 @@ for (const mode of ['random', 'sr']) {
 }
 // 3) SL/TP: แท่งเดียวแตะทั้งคู่ = แพ้ · ไม้ BUY/SELL สมมาตร
 {
-  const d = [{ t: 0, o: 100, h: 100.2, l: 99.8, c: 100 }, { t: 60000, o: 100, h: 103, l: 98, c: 100 }];
+  const d = [{ t: 0, o: 100, h: 100.2, l: 99.8, c: 100 }, { t: 900000, o: 100, h: 103, l: 98, c: 100 }];
   const r = E.simulate(d, 0, { dir: 1, sl: 99, tp1: 101.5, risk: 1 });
   ok(r.kind === 'sl' && !r.win, 'same-bar SL+TP counts as loss');
-  const d2 = [{ t: 0, o: 100, h: 100.2, l: 99.8, c: 100 }, { t: 60000, o: 100, h: 100.5, l: 99.5, c: 100 }, { t: 120000, o: 100, h: 101.6, l: 99.9, c: 101 }];
+  const d2 = [{ t: 0, o: 100, h: 100.2, l: 99.8, c: 100 }, { t: 900000, o: 100, h: 100.5, l: 99.5, c: 100 }, { t: 120000, o: 100, h: 101.6, l: 99.9, c: 101 }];
   const w = E.simulate(d2, 0, { dir: 1, sl: 99, tp1: 101.5, risk: 1 });
   ok(w.kind === 'tp1' && w.win && Math.abs(w.r - (1.5 - E.CFG.spreadPct * 100)) < 1e-9, 'TP1 win = +1.5R minus cost');
   const m = d2.map((x) => ({ t: x.t, o: -x.o, h: -x.l, l: -x.h, c: -x.c }));
@@ -51,8 +51,8 @@ for (const mode of ['random', 'sr']) {
 {
   const d = make(6000, 'sr', 21), ctx = E.prepare({ m1: d }), m = ctx.m15;
   let okc = true;
-  for (let i = 0; i < d.length; i++) { const k = m.ptr[i]; if (k >= 0 && (m.bars[k].b + 1) * 900000 > d[i].t + 60000) { okc = false; break; } if (k + 1 < m.bars.length && (m.bars[k + 1].b + 1) * 900000 <= d[i].t + 60000) { okc = false; break; } }
-  ok(okc, 'M15 context only uses closed M15 bars (and always the latest closed one)');
+  for (let i = 0; i < d.length; i++) { const k = m.ptr[i]; if (k >= 0 && (m.bars[k].b + 1) * 3600000 > d[i].t + 900000) { okc = false; break; } if (k + 1 < m.bars.length && (m.bars[k + 1].b + 1) * 3600000 <= d[i].t + 900000) { okc = false; break; } }
+  ok(okc, 'H1 context only uses closed H1 bars');
 }
 // 8) Journal: คีย์ไม่ซ้ำ · รันซ้ำได้ผลเดิม · ระเบียนปิดแล้วไม่ถอยกลับ · live ไม่ถูกทับเป็น replay · ไม้ ↔ ผลสอดคล้อง
 {
