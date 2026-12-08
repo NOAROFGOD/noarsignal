@@ -16,9 +16,14 @@ export async function onRequestPost({ request, env }) {
   const u = await sha8(JSON.parse(raw).key || '');
   const now = Date.now(), stmts = [];
   for (const x of recs) {
-    if (!x || x.src !== 'live' || !KIND.has(x.k) || typeof x.key !== 'string' || x.key.length > 80 || typeof x.sym !== 'string' || x.sym.length > 12) continue;
+    if (!x || (x.src !== 'live' && !(x.src === 'replay' && x.st === 'closed')) || !KIND.has(x.k) || typeof x.key !== 'string' || x.key.length > 80 || typeof x.sym !== 'string' || x.sym.length > 12) continue;
     if (!Number.isFinite(x.t) || x.t > now + 120000 || x.t < now - 3 * 864e5 || !(x.dir === 1 || x.dir === -1) || !(x.st in RANK)) continue;
     if (x.key !== x.sym + ':' + x.k + ':' + x.t + ':' + x.dir) continue;
+    if (x.src === 'replay') {   // เติมผลเฉพาะระเบียนที่มีอยู่แล้ว ไม่สร้างใหม่ ไม่แก้ข้อมูลตอนตัดสินใจ
+      const out = JSON.stringify({ st: x.st, nr: x.nr, xk: x.xk, sh: x.sh });
+      if (out.length < 1000) stmts.push(env.DB.prepare("UPDATE journal SET st='closed', rank=3, data=json_patch(data,?), updated=? WHERE key=? AND rank<3").bind(out, now, x.key));
+      continue;
+    }
     const data = JSON.stringify(x);
     if (data.length > 4000) continue;
     stmts.push(env.DB.prepare(
