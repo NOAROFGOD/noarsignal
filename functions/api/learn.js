@@ -6,7 +6,7 @@ export async function onRequestGet({ request, env }) {
   if (!sid || !env.KEYS || !(await env.KEYS.get('sess:' + sid, { cacheTtl: 60 }))) return json({ error: 'unauthorized' }, 401);
   if (!env.DB) return json({ error: 'no DB binding' }, 503);
   const kind = new URL(request.url).searchParams.get('kind') === 'crypto' ? 'crypto' : 'fx';
-  const r = await env.DB.prepare("SELECT data FROM journal WHERE k IN ('T','B') AND st='closed' AND ver='v16-M15' AND json_extract(data,'$.kd')=? ORDER BY t DESC LIMIT 3000").bind(kind).all();
+  const r = await env.DB.prepare("SELECT data FROM journal WHERE k IN ('T','B') AND st='closed' AND ver IN ('v17-M15','v19-M15') AND json_extract(data,'$.kd')=? ORDER BY t DESC LIMIT 3000").bind(kind).all();
   const g = {};
   let total = 0;
   for (const row of r.results) {
@@ -14,7 +14,7 @@ export async function onRequestGet({ request, env }) {
     if (!Number.isFinite(v) || x.dq || !x.f) continue;
     total++;
     const trend = !x.f.bias ? 'neutral' : x.f.bias === x.dir ? 'with' : 'against';
-    for (const k of ['dir:' + x.dir, 'ss:' + x.f.ss, 'trend:' + trend, 'reg:' + x.f.reg, 'tr:' + x.tr]) (g[k] = g[k] || []).push(v);
+    for (const k of ['sym:' + x.sym, 'vol:' + x.f.vol, 'dir:' + x.dir, 'ss:' + x.f.ss, 'trend:' + trend, 'reg:' + x.f.reg, 'tr:' + x.tr]) (g[k] = g[k] || []).push(v);
   }
   const block = Object.keys(g).filter((k) => {
     const a = g[k], n = a.length;
@@ -22,5 +22,7 @@ export async function onRequestGet({ request, env }) {
     const m = a.reduce((s, v) => s + v, 0) / n, se = Math.sqrt(a.reduce((s, v) => s + (v - m) ** 2, 0) / (n - 1) / n);
     return m + 2 * se < 0;
   });
-  return json({ ok: true, total, need: MIN_N, block });
+  const stats = {};
+  for (const k in g) stats[k] = { n: g[k].length, w: g[k].filter((v) => v > 0).length, r: g[k].reduce((s, v) => s + v, 0) / g[k].length };
+  return json({ ok: true, stats, total, need: MIN_N, block });
 }
