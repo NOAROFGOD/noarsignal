@@ -1,49 +1,31 @@
-/* NOARSignal Engine v9 — M1 Scalper แนวรับ–แนวต้าน (ฟังก์ชันล้วน ไม่แตะ DOM)
- *
- * แนวคิดจากคลิป "วิธีเล่นแนวรับ-ต้าน": ลากแนวนอนจากจุดกลับตัวเดิม → ราคากลับมาแตะ/แทงทะลุไส้เทียนนิดเดียวแล้วปิดกลับ
- * → เข้าตามทิศเด้ง · SL สั้นเลยแนว · TP ได้ ≥ 1.5 เท่าของ SL
- *
- * v9 ใช้ "M1 อย่างเดียว" ไม่อิง MTF (ไม่มี H1/M15/M5, ไม่มีเทรนด์ใหญ่, ไม่มีโครงสร้าง) → ออกไม้ถี่ขึ้น
- *   โซน     : Swing pivot ของ M1 → จัดกลุ่มเป็นโซน (ต้องมี ≥ 2 จุดกลับตัวซ้อนกัน) ให้คะแนนความแข็งแรงตามจำนวนครั้ง + ความใหม่
- *   เตรียมพร้อม (PREPARE) : ปิดแท่งแล้วราคาอยู่ใกล้/ในโซน → เตือนล่วงหน้า 1 แท่ง (1 นาที) ว่าอาจมีไม้ BUY/SELL
- *   ทริกเกอร์ : แท่งที่ปิดถัดมาแตะโซน (หรือแทงไส้ทะลุแล้วปิดกลับ) + Pin bar / Engulfing / ปิดกลับเหนือโซน
- *   กฎเหล็ก  : "ต้องผ่านเตรียมพร้อมก่อนเสมอ" — จะไม่มีสัญญาณที่โผล่มาโดยไม่ได้เตือนล่วงหน้า 1 นาที
- *
- * หลักการกันโกง
- *   1) ตัดสินใจที่แท่ง M1 ที่ "ปิดแล้ว" เท่านั้น · เข้าที่ราคาเปิดของแท่งถัดไป
- *   2) Pivot ใช้ได้หลังยืนยันครบ (right bars) เท่านั้น
- *   3) ผลลัพธ์จำลองด้วย SL/TP จริงบนแท่งถัดไป · ถ้าแท่งเดียวแตะทั้ง SL และ TP นับว่าโดน SL ก่อน
- *   4) หักสเปรดเป็นหน่วย R · ถือได้ทีละ 1 ไม้ · หมดเวลาถือ = ปิดที่ราคาตลาด
+/* NOARSignal Engine v10 — M1 Support/Resistance scalper (ฟังก์ชันล้วน ไม่แตะ DOM)
+ * โซน  : Swing pivot M1 → จัดกลุ่มเป็นโซน (≥2 จุด หรือจุดเดียวที่ราคาเด้งหนีแรง) · คะแนนตามจำนวนครั้ง/ความใหม่ · ตรวจ Flip
+ * เข้าไม้: แท่ง M1 ปิดแล้วแตะ/แทงไส้ผ่านโซนแล้วปิดกลับ (Pin / Engulfing / ปิดกลับเหนือแนว / แท่งเด้ง) → เข้าที่ open แท่งถัดไป ทันที ไม่ต้องรอเตรียมพร้อม
+ * PREPARE: คำเตือนล่วงหน้า 1 แท่งสำหรับหน้าจอเท่านั้น ไม่ใช่เงื่อนไขออกไม้
+ * กันโกง: ตัดสินที่แท่งปิดเท่านั้น · pivot ใช้ได้หลังยืนยัน · แท่งเดียวแตะ SL+TP = SL ก่อน · หักสเปรดเป็น R · ถือทีละ 1 ไม้
  */
 (function (root) {
   'use strict';
   const MIN = 60000;
   const CFG = {
-    version: 'v9-M1',
-    warm: 60,                 // จำนวนแท่ง M1 ขั้นต่ำก่อนเริ่มคิด
-    atrP: 14,
-    piv: [2, 2],              // Swing pivot M1 [ซ้าย, ขวา] — ยืนยันหลัง 2 แท่ง
-    look: 360,                // ใช้ pivot ย้อนหลังกี่แท่ง
-    halfLife: 200,            // pivot เก่าลง 50% ทุกกี่แท่ง
+    version: 'v10-M1',
+    warm: 50, atrP: 14,
+    piv: [2, 1],              // Swing pivot [ซ้าย, ขวา] — ยืนยันหลัง 1 แท่ง
+    look: 300, halfLife: 160,
     clusterAtr: 0.7, maxZoneAtr: 1.6, padAtr: 0.12, minWidthAtr: 0.35, zoneNorm: 2.0,
-    minTouches: 2,            // โซนต้องมี pivot ซ้อนกันอย่างน้อยกี่จุด
-    minZone: 35,              // ความแข็งแรงโซน (0–100) ขั้นต่ำ
-    nearAtr: 10,              // โซนที่ไกลกว่านี้ (ATR) ไม่นับ
-    approachAtr: 1.2,         // เตรียมพร้อมเมื่อราคาห่างขอบโซนไม่เกินกี่ ATR
-    touchAtr: 0.12,           // ไส้แท่งต้องลงถึงขอบโซน (+ระยะนี้)
-    pierceAtr: 0.9,           // แทงไส้ทะลุขอบโซนได้ลึกสุดกี่ ATR (ลึกกว่านี้ = เบรก ไม่ใช่เด้ง)
-    breakAtr: 0.3,            // ปิดต่ำกว่าขอบโซนเกินนี้ = โซนพังแล้ว
+    minTouches: 2, bigMoveAtr: 1.6, bigMoveLen: 8,   // โซนต้องมี ≥2 pivot หรือ pivot เดียวที่ราคาเด้งหนี ≥ 1.6 ATR ใน 8 แท่ง
+    minZone: 30, nearAtr: 10,
+    touchAtr: 0.15, pierceAtr: 0.9, breakAtr: 0.3,
     slBufAtr: 0.15, minRiskAtr: 0.7, maxRiskAtr: 3.0,
-    rr1: 1.5, rr2: 2.5, minRoomR: 1.0, oppZone: 55,   // เป้า TP1 ถูกหดให้ก่อนแนวตรงข้ามที่แข็ง (≥ oppZone) แต่ต้องเหลือ ≥ 1R
-    maxHold: 30,              // ถือได้สูงสุดกี่แท่ง M1
-    minScore: 45, gradeA: 62, gradeAplus: 76,
-    zoneCool: 6, lossCool: 2, // ไม่เข้าโซนเดิมซ้ำภายใน 6 แท่ง · พัก 2 แท่งหลังแพ้
-    killN: 10, killR: -5, killBars: 20,   // 10 ไม้ล่าสุดรวมเสียเกิน 5R → พัก 20 แท่ง
-    minAtrPct: 0.00004, spikeMult: 3.5,
-    spreadPct: 0.00003,       // ต้นทุนไป-กลับ เป็นสัดส่วนของราคา (0.003%)
-    flipLook: 60,
-    needPrep: true,           // ต้องผ่านเตรียมพร้อมก่อนออกไม้ (ปิดไม่ได้ในแอป — ใช้ปิดเฉพาะเทียบใน backtest)
+    rr1: 1.5, rr2: 2.5, minRoomR: 1.0, oppZone: 55,
+    maxHold: 20,
+    minScore: 40, gradeA: 60, gradeAplus: 75,
+    zoneCool: 3, lossCool: 1,
+    killN: 10, killR: -5, killBars: 20,
+    minAtrPct: 0.00004, spikeMult: 3.5, spreadPct: 0.00003, flipLook: 60,
+    approachAtr: 1.2,         // PREPARE: ราคาห่างขอบโซนไม่เกินกี่ ATR
   };
+
 
   /* ---------- indicators ---------- */
   function ema(v, p) {
@@ -93,7 +75,14 @@
     const items = [], jmin = i - CFG.look, lim = CFG.nearAtr * a;
     for (const arr of [ctx.piv.hi, ctx.piv.lo]) {
       const n = nConf(arr, i);
-      for (let q = n - 1; q >= 0 && arr[q].j >= jmin; q--) if (Math.abs(arr[q].p - px) <= lim) items.push({ p: arr[q].p, j: arr[q].j });
+      const hi = arr === ctx.piv.hi;
+      for (let q = n - 1; q >= 0 && arr[q].j >= jmin; q--) {
+        const v = arr[q];
+        if (Math.abs(v.p - px) > lim) continue;
+        let dep = 0;   // ราคาเด้งหนีจากจุดนี้แรงแค่ไหน (ใช้แท่งถึง i เท่านั้น)
+        for (let k = v.j + 1; k <= i && k <= v.j + CFG.bigMoveLen; k++) dep = Math.max(dep, hi ? v.p - d[k].l : d[k].h - v.p);
+        items.push({ p: v.p, j: v.j, big: dep >= CFG.bigMoveAtr * a });
+      }
     }
     items.sort((x, y) => x.p - y.p);
     const zones = [], tol = CFG.clusterAtr * a;
@@ -101,11 +90,12 @@
     const flush = () => {
       if (!grp.length) return;
       let lo = grp[0].p, hi = grp[grp.length - 1].p, raw = 0;
-      for (const g of grp) raw += Math.pow(0.5, (i - g.j) / CFG.halfLife);
+      let big = false;
+      for (const g of grp) { raw += Math.pow(0.5, (i - g.j) / CFG.halfLife) * (g.big ? 1.5 : 1); big = big || g.big; }
       lo -= CFG.padAtr * a; hi += CFG.padAtr * a;
       if (hi - lo < CFG.minWidthAtr * a) { const m = (hi + lo) / 2; lo = m - CFG.minWidthAtr * a / 2; hi = m + CFG.minWidthAtr * a / 2; }
       const z = { lo, hi, mid: (lo + hi) / 2, touches: grp.length, strength: Math.round(100 * (1 - Math.exp(-raw / CFG.zoneNorm))), flip: 0 };
-      if (z.touches >= CFG.minTouches && z.strength >= CFG.minZone) {
+      if ((z.touches >= CFG.minTouches || big) && z.strength >= CFG.minZone) {
         // Flip: ปิดข้ามโซนในช่วงล่าสุด → +1 กลายเป็นแนวรับ · −1 กลายเป็นแนวต้าน
         let last = 0, fl = 0;
         for (let j = Math.max(0, i - CFG.flipLook); j <= i; j++) {
@@ -204,8 +194,9 @@
     const pin = bull && rng >= 0.4 * a && lw >= 0.4 * rng && cur.c >= cur.l + 0.55 * rng;
     const engulf = bull && p1.c < p1.o && cur.c >= p1.o && body >= 0.25 * a;
     const reclaim = bull && p1.c <= q.hi && cur.c > q.hi && body >= 0.25 * a;
-    if (!(pin || engulf || reclaim)) return { miss: 'trigger', q };
-    const trigName = engulf ? 'Engulfing' : pin ? 'Pin bar' : 'ปิดกลับเหนือแนว';
+    const bounce = bull && body >= 0.2 * a && cur.l <= q.hi && cur.c >= q.mid;
+    if (!(pin || engulf || reclaim || bounce)) return { miss: 'trigger', q };
+    const trigName = engulf ? 'Engulfing' : pin ? 'Pin bar' : reclaim ? 'ปิดกลับเหนือแนว' : 'แท่งเด้งจากแนว';
     const sweep = cur.l < q.lo;                                            // แทงไส้ทะลุแนวแล้วปิดกลับ (Liquidity sweep)
     let sl = Math.min(q.lo, cur.l) - CFG.slBufAtr * a, risk = px - sl;
     const minRisk = CFG.minRiskAtr * a;
@@ -219,7 +210,7 @@
     let tp2 = px + CFG.rr2 * risk;
     if (isFinite(oppLo)) tp2 = Math.min(tp2, Math.max(tp1, oppLo - 0.1 * a));
     const rrEff = (tp1 - px) / risk;
-    const trigPts = (engulf ? 20 : pin ? 18 : 14) + (pin && engulf ? 4 : 0) + (reclaim && (pin || engulf) ? 2 : 0);
+    const trigPts = (engulf ? 20 : pin ? 18 : reclaim ? 14 : 10) + (pin && engulf ? 4 : 0) + (reclaim && (pin || engulf) ? 2 : 0);
     const parts = {
       zone: Math.round(q.z.strength * 0.4), trig: trigPts, sweep: sweep ? 8 : 0, flip: q.flip ? 6 : 0,
       room: isFinite(oppLo) ? Math.round(Math.min(1, (room / risk - CFG.minRoomR) / 1.5) * 10) : 10, touches: q.z.touches >= 3 ? 4 : 0,
@@ -240,16 +231,11 @@
       if (z.mid < c.c) { if (!info.sup || z.mid > info.sup.mid) info.sup = z; } else if (!info.res || z.mid < info.res.mid) info.res = z;
     }
     if (!zones.length) return nope('nozone', info);
-    const pv = CFG.needPrep ? prepAt(ctx, i - 1, st) : null;   // สิ่งที่หน้าจอเตือนไว้เมื่อแท่งที่แล้ว (ฟังก์ชันเดียวกับที่แอปแสดง)
     let best = null, why = 'nozone';
     for (const dir of [1, -1]) {
       const r = evalDir(ctx, i, dir, zones, st);
       if (!r) continue;
       if (r.miss) { why = r.miss; continue; }
-      // กฎเหล็ก: แท่งก่อนหน้าต้องอยู่ในสถานะ "เตรียมพร้อม" ทิศเดียวกัน ที่โซนเดียวกัน
-      if (CFG.needPrep) {
-        if (!pv || pv.dir !== dir || Math.abs(pv.zone.mid - r.q.z.mid) > 0.7 * a) { why = 'noprep'; continue; }
-      }
       if (r.score < CFG.minScore) { why = 'lowscore'; continue; }
       if (!best || r.score > best.r.score) best = { dir, r };
     }
@@ -294,10 +280,10 @@
   // ย้อนดูทุกแท่ง → ไม้ที่จบแล้ว (res) · สัญญาณของแท่งล่าสุด (last) · เตรียมพร้อมสำหรับแท่งถัดไป (prep) · ไม้ที่ยังถืออยู่ (open)
   function analyze(ctx) {
     const d = ctx.d, n = d.length, res = [], st = { zoneLast: [], coolUntil: 0, killUntil: 0 };
-    let last = nope('warm'), open = null, prep = null;
+    let last = nope('warm'), open = null, prep = null, seen = false;
     for (let i = CFG.warm; i < n; i++) {
       const s = signalAt(ctx, i, st);
-      if (i === n - 1) { last = s; if (!s.dir) prep = prepAt(ctx, i, st); break; }
+      if (i === n - 1) { last = s; seen = true; if (!s.dir) prep = prepAt(ctx, i, st); break; }
       if (!s.dir) continue;
       const sim = simulate(d, i, s);
       if (sim.skip) continue;
@@ -313,7 +299,8 @@
       }
       i = sim.exitI;   // ถือได้ทีละไม้: ข้ามไปหลังไม้จบ
     }
-    if (open && last.status === 'warm') last = nope('open');
+    if (open) last = nope('open');
+    else if (!seen && n > CFG.warm) { last = signalAt(ctx, n - 1, st); if (!last.dir) prep = prepAt(ctx, n - 1, st); }   // ไม้เพิ่งจบที่แท่งล่าสุด
     return { res, last, prep, open, cooled: last.status === 'kill' || last.status === 'cool', status: st };
   }
 

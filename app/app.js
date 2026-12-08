@@ -4,16 +4,16 @@
 
   /* ---------- รายการสินทรัพย์ (ดึงจาก Binance ทั้งหมด) ---------- */
   const C = (api, label, name, dec, g) => ({ g: g || 'Crypto ยอดนิยม', label, name, src: 'bn', api, dec, kind: 'crypto', cur: ['USD'] });
+  const FX = (s, name, g, dec) => ({ g: g || 'คู่เงิน Forex', label: s, name: name || s.slice(0, 3) + '/' + s.slice(3), src: 'yf', api: s + '=X', dec: dec != null ? dec : (s.endsWith('JPY') ? 3 : 5), kind: 'fx', cur: [s.slice(0, 3), s.slice(3)] });
   const SYMS = {
-    BTC: C('BTCUSDT', 'BTC', 'Bitcoin', 1), ETH: C('ETHUSDT', 'ETH', 'Ethereum', 2), BNB: C('BNBUSDT', 'BNB', 'BNB', 2),
-    SOL: C('SOLUSDT', 'SOL', 'Solana', 2), XRP: C('XRPUSDT', 'XRP', 'XRP', 4), DOGE: C('DOGEUSDT', 'DOGE', 'Dogecoin', 5),
-    ADA: C('ADAUSDT', 'ADA', 'Cardano', 4),
-    ...Object.fromEntries('EURUSD GBPUSD USDJPY AUDUSD USDCAD USDCHF NZDUSD EURGBP EURJPY GBPJPY'.split(' ').map((s) => [s, { g: 'คู่เงิน Forex', label: s, name: s.slice(0, 3) + '/' + s.slice(3), src: 'yf', api: s + '=X', dec: s.endsWith('JPY') ? 3 : 5, kind: 'fx', cur: [s.slice(0, 3), s.slice(3)] }])),
+    XAUUSD: Object.assign(FX('XAUUSD', 'Gold / ทองคำ', 'ทองคำ', 2), { cur: ['USD'] }),
+    BTC: C('BTCUSDT', 'BTC', 'Bitcoin', 1), ETH: C('ETHUSDT', 'ETH', 'Ethereum', 2), SOL: C('SOLUSDT', 'SOL', 'Solana', 2), XRP: C('XRPUSDT', 'XRP', 'XRP', 4),
+    ...Object.fromEntries('EURUSD GBPUSD USDJPY AUDUSD USDCAD USDCHF NZDUSD EURJPY GBPJPY AUDJPY EURGBP'.split(' ').map((k) => [k, FX(k)])),
   };
   const HOSTS = {
     bn: ['https://data-api.binance.vision', 'https://api.binance.com', 'https://api-gcp.binance.com', 'https://api1.binance.com'],
   };
-  const BAR = 60000, ENTRY_WIN = 20000, KEEP = 1000, WINDOW = 200, CHASE_R = 0.35;
+  const BAR = 60000, ENTRY_WIN = 20000, PRE_WIN = 20000, PROV_WIN = 15000, KEEP = 1000, WINDOW = 200, CHASE_R = 0.35;
   const GUARD_BEFORE = 3 * 60000, GUARD_AFTER = 5 * 60000; // งดเทรดรอบข่าวแรง
 
   const $ = (s) => document.querySelector(s);
@@ -26,7 +26,7 @@
   const setW = (id, v) => { const el = $(id); if (el && cache[id + 'w'] !== v) { cache[id + 'w'] = v; el.style.width = v; } };
 
   /* ---------- ค่าที่ผู้ใช้ตั้ง ---------- */
-  const pref = { sym: 'BTC', sound: false, sys: false, wake: false, stake: 100, mult: 2, max: 5, payout: 85 };
+  const pref = { sym: 'BTC', sound: false, sys: false, wake: false };
   try {
     const old = JSON.parse(localStorage.getItem('noar_m1') || '{}');
     if (SYMS[old.sym]) pref.sym = old.sym;
@@ -39,17 +39,16 @@
 
   let cs = [], off = 0, fetching = false, lastFetch = 0, lastTry = 0, online = true, tFetch = 0;
   let openT = null, lastPrepBar = 0;
+  let proj = null, preAlert = { bar: 0, dir: 0 }, provAlert = { bar: 0, dir: 0 };   // proj = สัญญาณที่คาดว่าจะออกเมื่อแท่งที่กำลังวิ่งปิด
   let cur = { dir: 0, lvl: 0, bar: 0, conf: 0, setup: '', why: [], status: '', info: null, cooled: false };
   let res = [], stats = E.stats([]);
-  let streak = 0, mx = 0, armed = false, lastAlertBar = 0, closedLen = 0;
+  let streak = 0, armed = false, lastAlertBar = 0, closedLen = 0;
   let news = [], me = null, lastRes = null, lastResT = 0;
   const fired = {};
 
   const now = () => Date.now() + off;
   const dec = () => S().dec;
   const fmt = (n, d) => Number(n).toLocaleString('en-US', { minimumFractionDigits: d == null ? dec() : d, maximumFractionDigits: d == null ? dec() : d });
-  const sgn = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n));
-  const money = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 });
 
   /* ---------- ดึงข้อมูล ---------- */
   async function fetchJSON(url, ms) {
@@ -110,6 +109,15 @@
 
   const KIND = { tp1: 'ถึงเป้า TP1', sl: 'โดน Stop Loss', time: 'ครบเวลาถือ ปิดที่ราคาตลาด' };
   const fmtR = (r) => (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(2) + 'R';
+  /* คาดการณ์: ถ้าแท่งที่กำลังวิ่งปิดตอนนี้ จะเกิดสัญญาณไหม (ใช้กติกาเดียวกับสัญญาณจริงทุกอย่าง) · ผลจริงตัดสินที่แท่งปิดเท่านั้น */
+  function project(m, A, s) {
+    const run = cs[m];
+    if (!run || run.t !== cs[m - 1].t + BAR || A.open || s.dir) return null;
+    const I2 = E.prepare({ m1: cs.slice(0, m).concat([run]) }, { kind: S().kind });
+    const p = E.signalAt(I2, m, A.status);
+    if (!p.dir) return null;
+    return { forBar: run.t, dir: p.dir, s: p, plan: { entry: p.entry, sl: p.sl, tp1: p.tp1, tp2: p.tp2, risk: p.risk }, zone: p.zone, setup: p.setup, why: p.why, grade: p.grade };
+  }
   function recompute() {
     // แท่งที่ "ปิดจริง" = ปิดก่อนเวลาที่ดึงข้อมูลมาอย่างน้อย 0.25 วินาที (กันเอาค่าที่ยังไม่นิ่งมาคิด)
     let m = cs.length;
@@ -119,7 +127,7 @@
     const A = E.analyze(I);
     closedLen = m; res = A.res; openT = A.open;
     stats = E.stats(res, WINDOW);
-    streak = E.lossStreak(res); mx = E.maxStreak(res);
+    streak = E.lossStreak(res);
     const wasArmed = armed, lr = res[res.length - 1];
     if (lr) lastRes = { t: lr.exitT, dir: lr.dir, win: lr.win, r: lr.r, kind: lr.kind, entry: lr.entry };
     else lastRes = null;
@@ -129,8 +137,13 @@
     }
     lastResT = lr ? lr.exitT : 0;
     const s = A.last, bar = closed[m - 1].t + BAR;
+    proj = project(m, A, s);
     cur = { dir: s.dir, lvl: s.lvl, bar, conf: s.conf || 0, grade: s.grade, setup: s.setup || '', why: s.why || [], status: s.status, info: s.info, parts: s.parts,
       plan: s.dir ? { entry: s.entry, sl: s.sl, tp1: s.tp1, tp2: s.tp2, risk: s.risk } : null, zone: s.zone || null, cooled: A.cooled, prep: !s.dir && !A.open ? A.prep : null };
+    if (provAlert.bar === bar) {                       // เตือนล่วงหน้าไปแล้ว: ไม่เตือนซ้ำ ยกเว้นผลจริงกลับทิศ
+      lastAlertBar = bar;
+      if (s.dir && s.dir !== provAlert.dir && !guard(now())) onSignal(s, bar);
+    }
     if (armed && bar !== lastAlertBar) {
       lastAlertBar = bar;
       if (s.dir && !guard(now())) onSignal(s, bar);
@@ -261,8 +274,17 @@
   function onSignal(s, bar) {
     alertSignal(s.dir);
     const l = S().label, nm = s.dir > 0 ? 'BUY' : 'SELL';
-    notify('sig:' + pref.sym + ':' + bar, 'signal', nm + ' ' + l + '',
+    notify('sig:' + pref.sym + ':' + bar + ':' + s.dir, 'signal', nm + ' ' + l + '',
       s.setup + ' · Entry ' + fmt(s.entry) + ' · SL ' + fmt(s.sl) + ' · TP1 ' + fmt(s.tp1), { t: Date.now() });
+  }
+
+  // ใกล้ปิดแท่ง: คาดว่าจะมีสัญญาณ → เตือนล่วงหน้า 20 วิ (เสียง+สั่น+แจ้งเตือน)
+  function onPre(p, bar, secs) {
+    if (pref.sound) { beep(p.dir > 0 ? 784 : 587, 0, 0.1); beep(p.dir > 0 ? 988 : 494, 0.14, 0.12); }
+    try { navigator.vibrate && navigator.vibrate([40, 40, 40]); } catch (e) {}
+    const nm = p.dir > 0 ? 'BUY' : 'SELL';
+    notify('pre:' + pref.sym + ':' + bar + ':' + p.dir, 'signal', 'เตรียมพร้อม ' + nm + ' ' + S().label + ' · อีก ' + secs + ' วิ',
+      'สัญญาณกำลังจะมาเมื่อแท่งปิด · ' + (p.dir > 0 ? 'แนวรับ ' : 'แนวต้าน ') + fmt(p.zone.lo) + '–' + fmt(p.zone.hi), { t: Date.now() });
   }
 
   function onPrep(p, bar) {
@@ -390,20 +412,18 @@
   const STATUS = {
     warm: 'กำลังรวบรวมแท่ง M1', quiet: 'ตลาดนิ่งเกินไป ไม่มีจังหวะ', wild: 'ตลาดวิ่งผิดปกติ รอให้นิ่งก่อน', rollover: 'ช่วงรอยต่อวัน (สเปรดกว้าง) งดเทรด',
     kill: 'พักสัญญาณ: ผลล่าสุดแย่กว่าปกติ', cool: 'พักสั้นๆ หลังไม้แพ้', nozone: 'ยังไม่มีแนวรับ/แนวต้านใกล้ราคา', trigger: 'ราคาอยู่ที่แนว รอแท่งปฏิเสธราคา',
-    noprep: 'รอเตรียมพร้อมก่อน 1 แท่ง', wide: 'SL ไกลเกินไป ข้ามไม้นี้', noroom: 'แนวตรงข้ามใกล้เกินไป RR ไม่คุ้ม', lowscore: 'เจอแนวแล้วแต่คะแนนยังไม่ถึงเกณฑ์',
+    wide: 'SL ไกลเกินไป ข้ามไม้นี้', noroom: 'แนวตรงข้ามใกล้เกินไป RR ไม่คุ้ม', lowscore: 'เจอแนวแล้วแต่คะแนนยังไม่ถึงเกณฑ์',
     open: 'กำลังถือไม้อยู่',
   };
   function waitText() {
     const I = cur.info, st = cur.status;
-    if ((st === 'nozone' || st === 'trigger' || st === 'noprep') && I) {
+    if ((st === 'nozone' || st === 'trigger') && I) {
       const zs = [I.sup && ['แนวรับ', I.sup], I.res && ['แนวต้าน', I.res]].filter(Boolean).sort((x, y) => Math.abs(x[1].mid - I.price) - Math.abs(y[1].mid - I.price));
       if (zs.length) return 'รอราคาเข้าใกล้' + zs[0][0] + ' ' + fmt(zs[0][1].lo) + '–' + fmt(zs[0][1].hi);
     }
     return STATUS[st] || 'ยังไม่มีจังหวะ รอแท่งถัดไป';
   }
   const rClass = (v) => (v > 0.05 ? 'pos' : v < -0.05 ? 'neg' : '');
-  const GRADE = { 3: 'A+', 2: 'A', 1: 'B' };
-  const gcls = (g) => (g === 'A+' ? 'grade' : g === 'A' ? 'grade a' : 'grade b');
   function render() {
     const n = now(), open = Math.floor(n / BAR) * BAR, left = open + BAR - n, el = n - open;
     const last = cs[cs.length - 1], run = last && last.t === open ? last : null;
@@ -414,13 +434,28 @@
     setT('#symlab', S().label + ' · ' + S().name);
     if (last) { setT('#price', fmt(last.c)); setC('#price', run ? (run.c > run.o ? 'up' : run.c < run.o ? 'dn' : '') : ''); }
 
-    let cls = 'card ring-b hero', word = '…', sm = false, sub = '', live = '', why = '', q = false, plan = null, qv = null;
+    let cls = 'card ring-b hero', word = '…', sm = false, sub = '', live = '', why = '', plan = null;
     const px = last ? last.c : 0, chips = (s0) => '<span class="k">' + esc(s0) + '</span>';
-    if (!fresh) {
+    // เตือนล่วงหน้า (ก่อนปิดแท่ง) และสัญญาณชั่วคราว (ทันทีที่แท่งใหม่เปิด ระหว่างรอข้อมูลแท่งที่ปิดจริง)
+    const pre = !g && proj && proj.forBar === open && left <= PRE_WIN && !openT ? proj : null;
+    const prov = !g && proj && proj.forBar + BAR === open && cur.bar !== open && el <= PROV_WIN ? proj : null;
+    if (prov) {
+      const buy = prov.dir > 0;
+      cls += (buy ? ' buy' : ' sell') + ' prov'; word = buy ? 'BUY' : 'SELL'; plan = prov.plan;
+      sub = 'สัญญาณมาแล้ว · กำลังยืนยันกับแท่งที่ปิดจริง';
+      live = 'จุดเข้าอ้างอิง ' + fmt(prov.plan.entry) + (run ? ' · ราคาตอนนี้ ' + fmt(px) : '');
+      why = chips(prov.setup) + prov.why.map((w) => '<span>' + esc(w) + '</span>').join('');
+    } else if (pre) {
+      const buy = pre.dir > 0, sec = Math.max(0, Math.ceil(left / 1000));
+      cls += ' inc ' + (buy ? 'ibuy' : 'isell'); word = 'READY'; sm = true; plan = pre.plan;
+      sub = 'เตรียมพร้อม ' + (buy ? 'BUY' : 'SELL') + ' · สัญญาณมาใน ' + sec + ' วิ';
+      live = '<b class="' + (buy ? 'up' : 'dn') + '">' + (buy ? '▲ แนวรับ ' : '▼ แนวต้าน ') + fmt(pre.zone.lo) + '–' + fmt(pre.zone.hi) + '</b> · รอแท่งปิดยืนยัน';
+      why = chips(pre.setup) + pre.why.map((w) => '<span>' + esc(w) + '</span>').join('');
+    } else if (!fresh) {
       sub = !cs.length ? (online ? 'กำลังโหลดข้อมูล' : 'เชื่อมต่อไม่ได้ กำลังลองใหม่') : online ? 'กำลังซิงค์แท่งใหม่' : 'ออฟไลน์ กำลังลองใหม่';
     } else if (openT) {
       const buy = openT.dir > 0, lc = E.liveCheck(openT, run || last), r = lc.r;
-      cls += buy ? ' buy' : ' sell'; word = buy ? 'BUY' : 'SELL'; q = true; qv = openT;
+      cls += buy ? ' buy' : ' sell'; word = buy ? 'BUY' : 'SELL';
       plan = { entry: openT.entryFill, sl: openT.sl, tp1: openT.tp1, tp2: openT.tp2, risk: openT.riskA, open: true };
       sub = lc.state === 'tp1' ? 'ราคาถึง TP1 แล้ว รอยืนยันเมื่อแท่งปิด' : lc.state === 'sl' ? 'ราคาแตะ SL แล้ว รอยืนยันเมื่อแท่งปิด' : 'ถือไม้อยู่ · รอถึง TP1 หรือ SL';
       live = 'ตอนนี้ <b class="' + rClass(r) + '">' + fmtR(r) + '</b> · เข้าที่ ' + fmt(openT.entryFill);
@@ -433,7 +468,7 @@
       const buy = cur.dir > 0, P = cur.plan, moved = P.risk ? cur.dir * (px - P.entry) / P.risk : 0;
       const late = el > ENTRY_WIN || moved > CHASE_R || moved < -0.5;
       cls += buy ? ' buy' : ' sell'; if (late) cls += ' late';
-      word = buy ? 'BUY' : 'SELL'; q = true; qv = cur; plan = P;
+      word = buy ? 'BUY' : 'SELL'; plan = P;
       sub = late ? (el > ENTRY_WIN ? 'เลยเวลาเข้า รอจังหวะถัดไป' : moved > CHASE_R ? 'ราคาหนีจุดเข้าไปแล้ว อย่าไล่' : 'ราคาสวนแผนแล้ว รอจังหวะถัดไป') : 'เข้าที่ราคาตลาดตอนนี้ · ตั้ง SL/TP ตามแผน';
       if (run) live = 'จุดเข้าอ้างอิง ' + fmt(P.entry) + ' · ราคาตอนนี้ ' + fmt(px) + ' (' + (moved >= 0 ? '+' : '−') + Math.abs(moved).toFixed(2) + 'R)';
       why = chips(cur.setup, cur.zone) + cur.why.map((w) => '<span>' + esc(w) + '</span>').join('');
@@ -445,15 +480,15 @@
       live = '<b class="' + (buy ? 'up' : 'dn') + '">' + (buy ? '▲ แนวรับ ' : '▼ แนวต้าน ') + fmt(P.zone.lo) + '–' + fmt(P.zone.hi) + '</b>';
     } else {
       word = 'WAIT'; sm = true; sub = waitText();
+      if (provAlert.bar === open && provAlert.dir) sub = 'ยกเลิกสัญญาณล่วงหน้า · แท่งปิดจริงไม่ยืนยัน';
     }
     if (plan) {
       const rr = (v) => (Math.abs(v - plan.entry) / plan.risk).toFixed(1) + 'R';
       setT('#plE', fmt(plan.entry)); setT('#plS', fmt(plan.sl)); setT('#plT', fmt(plan.tp1)); setT('#plU', fmt(plan.tp2));
       setT('#plSr', '−1R'); setT('#plTr', '+' + rr(plan.tp1)); setT('#plUr', '+' + rr(plan.tp2));
-      setT('#plEl', plan.open ? 'ราคาเข้า' : 'ENTRY');
+      setT('#plEl', plan.open ? 'ราคาเข้า' : pre ? 'ENTRY ≈' : 'ENTRY');
     }
     $('#plan').hidden = !plan;
-    if (q && qv) { cur.qg = qv.grade; cur.qc = qv.conf; }
     if (fresh && left <= 10000) cls += ' hot';
     setC('#hero', cls);
     setC('#sig', 'sig' + (sm ? ' sm' : ''));
@@ -461,16 +496,10 @@
     setT('#sub', sub);
     setH('#live', live.indexOf('<b') >= 0 ? live : esc(live));
     setH('#why', why);
-    $('#qrow').hidden = true;
-    if (q) {
-      setT('#grade', cur.qg || 'A'); setC('#grade', gcls(cur.qg));
-      setW('#cbar', (cur.qc || 0) + '%'); setT('#cpct', 'คะแนน ' + (cur.qc || 0) + '/100');
-    }
 
     renderResult();
     renderNews(n);
     renderUser();
-    if (!$('#side').hidden && Date.now() - (cache.sideAt || 0) > 1000) { cache.sideAt = Date.now(); renderSide(); }
     if (cache.lastOnline !== online) { if (cache.lastOnline === true && !online) notify('off:' + Math.floor(Date.now() / 600000), 'system', 'ขาดการเชื่อมต่อข้อมูลราคา', 'กำลังลองเชื่อมต่อใหม่อัตโนมัติ — สัญญาณอาจล่าช้า', { quiet: false }); cache.lastOnline = online; }
   }
 
@@ -513,72 +542,7 @@
     if (ex) setW('#ub', Math.min(100, Math.max(0, ((t - a) / (ex - a)) * 100)).toFixed(1) + '%');
     if (ex && lf <= 3) notify('lic:' + new Date().toISOString().slice(0, 10), 'license', lf <= 0 ? 'คีย์ของคุณหมดอายุวันนี้' : 'คีย์ของคุณเหลืออีก ' + lf + ' วัน', 'ติดต่อผู้ดูแลเพื่อต่ออายุก่อนใช้งานไม่ได้');
   }
-  /* ---------- Sidebar: แท็บ ---------- */
-  let tab = 'acc', macro = null, macroAt = 0, macroBusy = false, mcat = 'all';
-  function setTab(t) {
-    tab = t;
-    document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.t === t)));
-    ['acc', 'mac'].forEach((k) => { $('#tp-' + k).hidden = k !== t; });
-    if (t === 'mac' && Date.now() - macroAt > 5 * 60000) loadMacro();
-    renderSide();
-  }
-  document.querySelectorAll('.tabs button').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.t)));
-  document.querySelectorAll('#tp-mac .chips button').forEach((b) => b.addEventListener('click', () => {
-    mcat = b.dataset.c;
-    document.querySelectorAll('#tp-mac .chips button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    cache.macK = ''; renderMacro();
-  }));
-  function renderSide() { if (tab === 'mac') renderMacro(); }
-
-  async function loadMacro() {
-    if (macroBusy) return; macroBusy = true;
-    try {
-      const r = await fetch('/api/macro', { cache: 'no-store' });
-      if (r.status === 401) { location.replace('/'); return; }
-      const d = await r.json();
-      macro = d; macroAt = Date.now(); cache.macK = '';
-    } catch (e) { macro = macro || { markets: [], headlines: [], fail: true }; }
-    finally { macroBusy = false; renderMacro(); }
-  }
-  const CATN = { econ: 'เศรษฐกิจ', pol: 'การเมือง', crypto: 'คริปโต' };
-  const pct = (p) => (p >= 0.995 ? '>99' : p < 0.01 ? '<1' : Math.round(p * 100)) + '%';
-  function renderMacro() {
-    // ปฏิทินข่าว (ทุกสกุลเงิน) — อัปเดตนับถอยหลังทุกวินาที
-    const n = now(), show = mcat === 'all' || mcat === 'econ';
-    document.querySelectorAll('[data-sec="cal"]').forEach((e) => { e.hidden = !show; });
-    if (show) {
-      const up = news.filter((e) => e.t + 30 * 60000 > n).slice(0, 18);
-      let h = '', day = '';
-      for (const e of up) {
-        const dl = new Date(e.t).toLocaleDateString('th-TH', { timeZone: 'Asia/Bangkok', weekday: 'long', day: 'numeric', month: 'short' });
-        if (dl !== day) { day = dl; h += '<div class="day">' + esc(dl) + '</div>'; }
-        const left = e.t - n, fc = [e.forecast && 'คาด ' + e.forecast, e.previous && 'ก่อนหน้า ' + e.previous].filter(Boolean).join(' · ');
-        h += '<div class="ce ' + e.impact + (left < 0 ? ' past' : left < 60 * 60000 ? ' soon' : '') + '"><time>' +
-          new Date(e.t).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false }) +
-          '</time><div><b><span class="im"></span>' + esc(thTitle(Object.assign({}, e, { cur: e.cur === 'USD' ? '' : e.cur }))) + (e.cur === 'USD' ? ' <small style="display:inline">USD</small>' : '') + '</b>' +
-          (fc ? '<small>' + esc(fc) + '</small>' : '') + '</div><em>' + (left < 0 ? 'ออกแล้ว' : clock(left)) + '</em></div>';
-      }
-      setH('#mCal', h || '<div class="empty2">' + (cache.newsFail ? 'โหลดปฏิทินข่าวไม่ได้ในตอนนี้' : 'ไม่มีข่าวสำคัญในช่วงนี้') + '</div>');
-    }
-    const key = mcat + ':' + macroAt + ':' + Math.floor(Date.now() / 60000);
-    if (cache.macK === key) return; cache.macK = key;
-    if (!macro) return;
-    const pm = (macro.markets || []).filter((m) => mcat === 'all' || m.cat === mcat).slice(0, 10);
-    setH('#mPm', pm.length ? pm.map((m) => '<div class="pmk"><div class="tg"><span>' + (CATN[m.cat] || '') + '</span>' +
-      (m.end ? '<span>ปิด ' + new Date(m.end).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) + '</span>' : '') +
-      (m.vol ? '<span>วอลุ่ม $' + Number(m.vol).toLocaleString('en-US', { notation: 'compact', maximumFractionDigits: 1 }) + '</span>' : '') + '</div>' +
-      '<div class="q">' + esc(m.title) + '</div>' +
-      m.out.map((o) => '<div class="oc"><div class="ob"><i style="width:' + Math.max(2, o.p * 100).toFixed(1) + '%"></i><span>' + esc(o.name) + '</span></div><b>' + pct(o.p) + '</b></div>').join('') +
-      (m.url ? '<a href="' + esc(m.url) + '" target="_blank" rel="noopener">ดูที่ Polymarket ↗</a>' : '') + '</div>').join('')
-      : '<div class="empty2">' + (macro.fail ? 'โหลดข้อมูลไม่ได้ในตอนนี้ ลองใหม่อีกครั้ง' : 'ยังไม่มีตลาดคาดการณ์ในหมวดนี้') + '</div>');
-    const hl = (macro.headlines || []).filter((x) => mcat === 'all' || x.cat === mcat).slice(0, 20);
-    setH('#mHl', hl.length ? hl.map((x) => '<a class="hi" href="' + esc(x.url) + '" target="_blank" rel="noopener"><div class="tg"><span class="' + (x.imp >= 3 ? 'i3' : '') + '">' + esc(x.tag) + '</span>' +
-      (x.imp >= 3 ? '🔥 ผลกระทบสูง · ' : '') + esc(x.src) + ' · ' + ago(x.t) + '</div><b>' + esc(x.title) + '</b></a>').join('')
-      : '<div class="empty2">' + (macro.fail ? 'โหลดข่าวไม่ได้ในตอนนี้' : 'ยังไม่มีหัวข้อข่าวในหมวดนี้') + '</div>');
-    if (macro.at) setT('#mAt', 'อัปเดต ' + ago(macro.at));
-  }
-
-  function openSide() { $('#side').hidden = false; $('#sov').hidden = false; $('#sx').focus(); renderSide(); }
+  function openSide() { $('#side').hidden = false; $('#sov').hidden = false; $('#sx').focus(); }
   function closeSide() { $('#side').hidden = true; $('#sov').hidden = true; $('#menu').focus(); }
   $('#menu').addEventListener('click', openSide);
   $('#sx').addEventListener('click', closeSide);
@@ -613,7 +577,7 @@
     if (!SYMS[k] || k === pref.sym) return;
     pref.sym = k; savePref(); syncUI();
     cs = []; armed = false; cur = { dir: 0, lvl: 0, bar: 0, conf: 0, setup: '', why: [], status: '', info: null, cooled: false };
-    res = []; stats = E.stats([]); streak = 0; mx = 0; closedLen = 0; tFetch = 0; openT = null; lastPrepBar = 0;
+    res = []; stats = E.stats([]); streak = 0; closedLen = 0; tFetch = 0; openT = null; lastPrepBar = 0; proj = null;
     lastRes = null; lastResT = 0; online = true; refresh(true);
   });
   function tick() {
@@ -621,6 +585,14 @@
     if (!fetching) {
       if (cur.bar !== open && t - lastTry > 450) refresh(); // แท่งใหม่เพิ่งเริ่ม ดึงทันที
       else if (t - lastFetch > (open + BAR - n < 6000 ? 1500 : 3000) && t - lastTry > 1000) refresh();
+    }
+    if (armed && proj && !guard(n)) {
+      const left = open + BAR - n;
+      if (proj.forBar === open && left <= PRE_WIN && !openT && !(preAlert.bar === open && preAlert.dir === proj.dir)) {
+        preAlert = { bar: open, dir: proj.dir }; onPre(proj, open, Math.max(1, Math.ceil(left / 1000)));
+      } else if (proj.forBar + BAR === open && cur.bar !== open && n - open <= PROV_WIN && !(provAlert.bar === open && provAlert.dir === proj.dir)) {
+        provAlert = { bar: open, dir: proj.dir }; lastAlertBar = open; onSignal(proj.s, open);   // หมดเวลาปุ๊บ สัญญาณมาเลย
+      }
     }
     render();
   }
