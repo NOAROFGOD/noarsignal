@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>NOAR AI · Paper</title>
+<style>body{font:15px system-ui;background:#0b0d12;color:#eee;margin:0 auto;max-width:640px;padding:14px}div{background:#161a23;border-radius:10px;padding:10px;margin:8px 0;white-space:pre-line}h2{font-size:15px}</style>
+<h1>NOAR AI · PAPER (ไม่ใช่เงินจริง)</h1><main id="m">กำลังโหลด…</main>
+<script>
+const m=document.getElementById('m'),n=v=>v==null?'-':Number(v).toPrecision(6),d=t=>t?new Date(t).toLocaleString('th-TH'):'-',f=v=>v==null?'-':v.toFixed(2);
+function sec(title,items){const h=document.createElement('h2');h.textContent=title;m.append(h);for(const t of items.length?items:['ไม่มี']){const e=document.createElement('div');e.textContent=t;m.append(e)}}
+async function load(){try{const x=await(await fetch('data',{cache:'no-store'})).json();m.textContent='';if(x.error)return sec('ผิดพลาด',[x.error]);
+const s=x.stats,last=Math.max(0,...x.state.map(r=>r.ts));
+sec('สถานะ',[(x.now-last<180000?'ทำงานอยู่':'⚠ ตัวสแกนไม่ได้ทำงาน')+' · สแกนล่าสุด '+d(last)+'\nAI ทบทวน: '+(x.ai?'ผูกแล้ว':'ยังไม่ได้ผูก')]);
+sec('PRE-SIGNAL / ไม้ที่เปิด',x.active.map(t=>(t.status=='pre'?'⏳ PRE-SIGNAL (ยังไม่ใช่จุดเข้า) ':'✅ เข้าแล้ว ')+t.symbol+' '+(t.side>0?'BUY':'SELL')+' · '+t.strategy+'\nโซน '+n(t.zlo)+' – '+n(t.zhi)+(t.entry?'\nEntry '+n(t.entry)+' · SL '+n(t.sl)+' · TP '+n(t.tp)+' · ขนาด '+n(t.qty):'\n'+t.reason)));
+sec('ผลที่บันทึกจริง (paper)',[s.n?'ชนะ '+f(s.winRate)+'% จาก '+s.n+' ไม้ (W '+s.w+' / L '+s.l+' / BE '+s.be+' คือ ±0.05R)\nExpectancy '+f(s.expectancy)+'R · PF '+f(s.pf)+' · Max DD '+f(s.maxDD)+'R\n'+d(s.from)+' ถึง '+d(s.to)+(s.enough?'':'\n⚠ ตัวอย่างยังไม่พอ (น้อยกว่า 30 ไม้)'):'ยังไม่มีไม้ที่ปิด']);
+sec('แยกตามคู่และกลยุทธ์',x.by.map(b=>b.name+' · ชนะ '+f(b.winRate)+'% จาก '+b.n+' ไม้ · '+f(b.expectancy)+'R'+(b.enough?'':' (ตัวอย่างยังไม่พอ)')));
+sec('M5',x.state.map(r=>r.symbol+' · '+r.regime+'\n'+r.note));
+sec('ไม้ล่าสุด',x.recent.map(t=>t.symbol+' '+(t.side>0?'BUY':'SELL')+' · '+(t.r==null?'ไม่ทราบผล':f(t.r)+'R')+' · '+d(t.exit_ts)+(t.review?'\nAI: '+t.review:'')));
+}catch(e){m.textContent='โหลดไม่สำเร็จ'}}
+load();setInterval(load,20000);
+</script>

@@ -90,6 +90,10 @@ a{color:inherit}
 .hero.buy{--c:var(--green);--cg:rgba(45,245,152,.32);box-shadow:0 18px 70px -18px rgba(45,245,152,.5)}
 .hero.sell{--c:#ff3b5c;--cg:rgba(255,45,85,.36);box-shadow:0 18px 70px -18px rgba(255,45,85,.6)}
 .hero.guard{--c:var(--amber);--cg:rgba(255,176,32,.24)}
+.hero.prep.pbuy{--c:var(--green);--cg:rgba(45,245,152,.2);box-shadow:0 18px 60px -22px rgba(45,245,152,.45)}
+.hero.prep.psell{--c:#ff3b5c;--cg:rgba(255,45,85,.22);box-shadow:0 18px 60px -22px rgba(255,45,85,.5)}
+.hero.prep .sig{animation:prepp 1.1s ease-in-out infinite}
+@keyframes prepp{50%{opacity:.55;transform:scale(.98)}}
 .hero.late .sig,.hero.late .sub{opacity:.45}
 .px{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;color:var(--muted);padding:0 4px}
 .px b{font-size:17px;color:#fff;font-weight:700;font-variant-numeric:tabular-nums}
@@ -351,7 +355,6 @@ a{color:inherit}
 
   <section class="card ring-b hero" id="hero" aria-live="polite">
     <div class="px"><span id="symlab">BTC M1</span><b id="price">—</b></div>
-    <div class="cdl" id="cdl">แท่งปิดใน</div>
     <div class="cd" id="cd" aria-label="เวลานับถอยหลัง">00:00</div>
     <div class="pg"><i id="pg"></i></div>
     <div class="sig" id="sig">…</div>
@@ -368,33 +371,6 @@ a{color:inherit}
     <div class="rb" id="rb" hidden><span class="t" id="rbt">WIN</span><div><b id="rbv"></b><small id="rbm"></small></div></div>
   </section>
 
-  <section class="card" aria-label="คุณภาพสัญญาณ">
-    <div class="ch"><h3><i></i>คุณภาพสัญญาณ</h3><small id="qsub">อัปเดตทุกแท่ง</small></div>
-    <div class="qc">
-      <div class="gw">
-        <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="bg2" cx="60" cy="60" r="50"/><circle class="fg" id="qRing" cx="60" cy="60" r="50" transform="rotate(-90 60 60)"/></svg>
-        <div class="gt"><b id="qv">—</b><span id="ql">ความมั่นใจ</span></div>
-      </div>
-      <div class="mx">
-        <div><span>เทรนด์ H1</span><b id="mT">—</b></div>
-        <div><span>โครงสร้าง M15</span><b id="mR">—</b></div>
-        <div><span>ความผันผวน</span><b id="mV">—</b></div>
-        <div><span>โซนใกล้ราคา</span><b id="mS">—</b></div>
-      </div>
-      <div class="press">
-        <div class="lab"><span>แรงซื้อ <b class="up" id="pB">–</b></span><span>20 แท่งล่าสุด</span><span><b class="dn" id="pS">–</b> แรงขาย</span></div>
-        <div class="pbar"><i class="b" id="pbB" style="width:50%"></i><i class="s" id="pbS" style="width:50%"></i></div>
-      </div>
-      <div class="feed" id="feed" aria-label="สัญญาณล่าสุด"></div>
-    </div>
-  </section>
-
-  <section class="card" aria-label="กราฟ">
-    <div class="ch"><h3><i></i>กราฟ M1 + โซน S/R + แผนเทรด</h3><small id="chsub"></small></div>
-    <svg id="chart" viewBox="0 0 500 200" role="img" aria-label="กราฟแท่งเทียน"></svg>
-    <div class="legend"><span><i style="background:#2df598"></i>BUY</span><span><i style="background:#ff2d55"></i>SELL</span><span><i style="background:#ff4fd8"></i>EMA8</span><span><i style="background:#ffd166"></i>EMA21</span><span><i style="background:rgba(45,245,152,.5)"></i>แนวรับ</span><span><i style="background:rgba(255,45,85,.5)"></i>แนวต้าน</span></div>
-  </section>
-
   <section class="card news" id="news">
     <span class="bar"></span>
     <div><div class="t" id="nt">กำลังโหลดข่าว…</div><div class="m" id="nm"></div></div>
@@ -409,7 +385,6 @@ a{color:inherit}
   <div class="sdh"><span class="logo" style="margin:0">NOARSignal</span><button class="ibtn" id="sx" type="button" aria-label="ปิดเมนู">✕</button></div>
   <div class="tabs" role="tablist">
     <button type="button" role="tab" data-t="acc" aria-selected="true">บัญชี</button>
-    <button type="button" role="tab" data-t="ana" aria-selected="false">วิเคราะห์</button>
     <button type="button" role="tab" data-t="mac" aria-selected="false">ข่าว & โอกาส</button>
   </div>
 
@@ -429,25 +404,6 @@ a{color:inherit}
     <div id="contacts" style="display:grid;gap:8px"></div>
     <a class="out" href="/api/logout">ออกจากระบบ</a>
     <p class="foot">สัญญาณเป็นเครื่องมือช่วยตัดสินใจ ไม่ใช่คำแนะนำการลงทุน · ผลคิดเป็น R (ความเสี่ยงต่อไม้) ตาม SL/TP ที่แสดง ไม่รวมสเปรดที่โบรกเกอร์ของคุณ และไม่รับประกันผล</p>
-  </div>
-
-  <div class="tp" id="tp-ana" role="tabpanel" hidden>
-    <div class="sdt"><span id="aTitle">วิเคราะห์</span><small id="aAt"></small></div>
-    <div class="box bias">
-      <div><div class="bn" id="aBias">—</div><div class="bl" id="aBiasL">มุมมองรวม</div></div>
-      <div><div class="meter"><i id="aNeedle" style="left:50%"></i></div><div class="ml"><span>ขายแรง</span><span>กลาง</span><span>ซื้อแรง</span></div></div>
-    </div>
-    <div class="sdt">หลายไทม์เฟรม</div>
-    <div class="box"><table class="tbl"><thead><tr><th>TF</th><th>แนวโน้ม</th><th>RSI</th><th>เปลี่ยนแปลง</th><th>กรอบ</th></tr></thead><tbody id="aMtf"></tbody></table></div>
-    <div class="sdt">โซนแนวรับ–แนวต้าน <small>M5 · M15 · H1 · High/Low วันก่อน</small></div>
-    <div class="box lv" id="aLv"></div>
-    <div class="sdt">โครงสร้าง & อินดิเคเตอร์</div>
-    <div class="box kv" id="aInd"></div>
-    <div class="sdt">ภาพรวมวันนี้ <small>UTC</small></div>
-    <div class="box kv" id="aDay"></div>
-    <div class="sdt">เช็กลิสต์ 5 ชั้นก่อนเข้าเทรด</div>
-    <div class="box st" id="aSt"></div>
-    <p class="hint2">สัญญาณออกเมื่อผ่านครบ 5 ชั้น: H1 ทิศทาง → M15 โครงสร้าง → โซน S/R (M5) → แท่งปฏิเสธราคา M1 → RR/คะแนน · ถ้าชั้นใดไม่ผ่านจะแสดง WAIT พร้อมเหตุผล · ⇄ = โซนที่เพิ่งถูกเบรกและกลับมาเป็นแนวตรงข้าม</p>
   </div>
 
   <div class="tp" id="tp-mac" role="tabpanel" hidden>
