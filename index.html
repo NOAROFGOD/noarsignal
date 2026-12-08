@@ -100,10 +100,25 @@ footer{padding:10px 20px calc(18px + env(safe-area-inset-bottom))}
 .welcome{background-image:radial-gradient(ellipse at 50% 40%,rgba(229,9,20,.5),transparent 62%)}
 .welcome .who{text-shadow:0 0 40px rgba(229,9,20,.55)}
 @media(prefers-reduced-motion:reduce){.card,.car,.bg,.stars,.logo{animation:none}}
+
+/* ===== v11: หิมะ + มิติ ===== */
+#snow{position:fixed;inset:0;z-index:-1;pointer-events:none}
+.aur2{position:fixed;left:50%;top:-18vh;width:120vw;height:60vh;margin-left:-60vw;z-index:-2;pointer-events:none;background:radial-gradient(50% 50% at 50% 50%,rgba(120,190,255,.14),transparent 70%);filter:blur(30px);animation:aur2 14s ease-in-out infinite alternate}
+@keyframes aur2{to{transform:translate3d(6vw,4vh,0) scale(1.1);opacity:.7}}
+main{perspective:900px}
+.card{background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.02) 40%,rgba(12,12,12,.82));-webkit-backdrop-filter:blur(20px) saturate(140%);backdrop-filter:blur(20px) saturate(140%);
+ border:1px solid rgba(255,255,255,.12);transform-style:preserve-3d;will-change:transform;transition:transform .25s cubic-bezier(.2,.8,.2,1),box-shadow .25s;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 40px 90px -30px rgba(229,9,20,.55),0 10px 30px -10px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.02)}
+.card::before{content:'';position:absolute;inset:-1px;border-radius:inherit;padding:1px;pointer-events:none;background:linear-gradient(135deg,rgba(255,45,85,.7),transparent 35%,transparent 65%,rgba(255,159,67,.55));
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;opacity:.8}
+.card h1,.card .field,.card button{transform:translateZ(24px)}
+.logo{filter:drop-shadow(0 0 18px rgba(255,45,85,.6))}
+button{box-shadow:0 12px 30px -8px rgba(229,9,20,.75),inset 0 1px 0 rgba(255,255,255,.35)}
+@media (prefers-reduced-motion:reduce){.aur2{animation:none}.card{transition:none}}
 </style>
 </head>
 <body>
-<div class="bg" aria-hidden="true"></div><div class="stars" aria-hidden="true"></div>
+<div class="bg" aria-hidden="true"></div><div class="aur2" aria-hidden="true"></div><div class="stars" aria-hidden="true"></div><canvas id="snow" aria-hidden="true"></canvas>
 <header><a class="logo" href="/">NOARSignal</a></header>
 <main>
   <section class="card">
@@ -126,6 +141,18 @@ footer{padding:10px 20px calc(18px + env(safe-area-inset-bottom))}
 <div class="welcome" id="welcome" role="status" aria-live="polite">
   <div><div class="hi">Welcome</div><div class="who" id="who"></div><div class="ln"><i></i></div><div class="go">กำลังเข้าสู่ระบบ…</div></div>
 </div>
+<script src="/snow.js" defer></script>
+<script>
+// เอียงการ์ดตามเมาส์/นิ้ว เล็กน้อยให้ดูมีมิติ (ปิดเมื่อเปิด "ลดการเคลื่อนไหว")
+(function(){
+  var c=document.querySelector('.card');if(!c||matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  var raf=0,rx=0,ry=0;
+  function ap(){raf=0;c.style.transform='rotateX('+rx.toFixed(2)+'deg) rotateY('+ry.toFixed(2)+'deg)'}
+  function mv(e){var p=e.touches?e.touches[0]:e,w=innerWidth,h=innerHeight;ry=(p.clientX/w-.5)*8;rx=-(p.clientY/h-.5)*7;if(!raf)raf=requestAnimationFrame(ap)}
+  addEventListener('pointermove',mv,{passive:true});
+  addEventListener('pointerleave',function(){rx=ry=0;ap()});
+})();
+</script>
 <script>
 const key=document.getElementById('key'),go=document.getElementById('go'),msg=document.getElementById('msg');
 function show(t,ok){msg.textContent=t;msg.className='msg'+(ok?' ok':'');key.classList.toggle('err',!ok&&!!t)}
