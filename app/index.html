@@ -284,19 +284,46 @@ a{color:inherit}
 .logo{animation:none;background:linear-gradient(110deg,#ff6b8a,#ffd9b0);-webkit-background-clip:text;background-clip:text;color:transparent;filter:none;letter-spacing:3px}
 .card{box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 20px 50px -30px rgba(0,0,0,.95)}
 </style>
+<style>
+.nlogo{position:relative;display:inline-flex;flex-direction:column;align-items:flex-start;font-family:'Bebas Neue',Impact,sans-serif;line-height:1;text-decoration:none;margin-right:auto;padding-right:12px}
+.nlogo b{font-weight:400;font-size:31px;letter-spacing:2px;transform:skewX(-9deg);white-space:nowrap;
+ background:linear-gradient(105deg,transparent 42%,#fff 50%,transparent 58%) 0 0/250% 100%,linear-gradient(90deg,#fff 0 46%,#ff2d55 46%,#ff8a5c);
+ -webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 9px rgba(255,45,85,.7));animation:nrun 2.4s linear infinite}
+.nlogo small{align-self:stretch;display:flex;align-items:center;gap:6px;margin-top:2px;font-size:11px;letter-spacing:5px;color:#ffb3c0}
+.nlogo small::before,.nlogo small::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,#ff2d55,transparent) 0 0/200% 100%;animation:nrun 1.6s linear infinite}
+.nlogo::before,.nlogo::after{content:"✦";position:absolute;color:#fff;font-size:10px;text-shadow:0 0 8px #ff2d55;animation:ntw 1.8s ease-in-out infinite}
+.nlogo::before{top:-4px;right:0}.nlogo::after{left:-7px;top:18px;animation-delay:.9s}
+header>a.nlogo{align-self:center}
+header>a.nlogo b{font-size:clamp(42px,10vw,58px)}
+@keyframes nrun{from{background-position:150% 0,0 0}to{background-position:-100% 0,0 0}}
+@keyframes ntw{0%,100%{opacity:0;transform:scale(.3)}50%{opacity:1;transform:scale(1.2)}}
+@media (prefers-reduced-motion:reduce){.nlogo b,.nlogo small::before,.nlogo small::after,.nlogo::before,.nlogo::after{animation:none}}
+</style>
 </head>
 <body>
 <div class="bg" aria-hidden="true"></div><div class="aur2" aria-hidden="true"></div><div class="stars" aria-hidden="true"></div><canvas id="snow" aria-hidden="true"></canvas>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <linearGradient id="gq" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff2d55"/><stop offset=".5" stop-color="#ff4fd8"/><stop offset="1" stop-color="#ffd166"/></linearGradient>
 </defs></svg>
+<style>
+.wrap{grid-template-columns:minmax(0,1fr)}
+#bell,#live{display:none}
+.hero .sig{font-size:clamp(130px,43vw,220px);letter-spacing:4px;margin:18px 0}
+.hero .sig.sm{font-size:clamp(76px,24vw,120px)}
+.wl{grid-template-columns:1fr auto 1fr;align-items:center}
+.wl>div+div{border-left:0}
+.wl>div:nth-child(2){order:-1}
+.wl>.wr{--p:0;--rc:var(--green);width:128px;height:128px;border-radius:50%;display:grid;place-content:center;background:radial-gradient(closest-side,#140d12 82%,transparent 84%),conic-gradient(var(--rc) calc(var(--p)*1%),rgba(255,255,255,.08) 0)}
+.plan{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.plan>[hidden]{display:none}
+</style>
 <div class="wrap">
   <header class="top">
     <button class="ibtn" id="menu" type="button" aria-label="เมนู" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
-    <span class="logo">NOARSignal</span>
+    <span class="nlogo"><b>NOAR SIGNAL</b><small>NO FEAR</small></span>
     <button class="pairb" id="pairBtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="pm"><span id="pairLab">BTC</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
     <button class="ibtn" id="bell" type="button" aria-label="การแจ้งเตือน" aria-haspopup="dialog">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M158 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M153.7 21a2 2 0 0 1-3.4 0"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
       <span class="badge" id="bdg" hidden>0</span>
     </button>
     <div class="pm" id="pm" role="listbox" aria-label="เลือกสินทรัพย์" hidden></div>
@@ -307,7 +334,7 @@ a{color:inherit}
     <div class="sig" id="sig">…</div>
     <div class="sub" id="sub">กำลังโหลดข้อมูล</div>
     <div class="live" id="live"></div>
-    <div class="live" id="opt"></div>
+    
     <div class="plan" id="plan" hidden aria-label="แผนเทรด">
       <div class="e"><span id="plEl">ENTRY</span><b id="plE">—</b></div>
       <div class="s"><span>SL <em id="plSr"></em></span><b id="plS">—</b></div>
@@ -316,7 +343,7 @@ a{color:inherit}
     </div>
     <div class="why" id="why"></div>
     <div class="wl" id="wl" aria-label="สถิติผลสัญญาณ">
-      <div><b class="v" id="wrV">—</b><span>WINRATE</span></div>
+      <div class="wr" id="ring"><b class="v" id="wrV">—</b><span>WINRATE</span></div>
       <div><b class="v pos" id="wV">0</b><span>WIN</span></div>
       <div><b class="v neg" id="lV">0</b><span>LOSE</span></div>
     </div>
@@ -336,7 +363,7 @@ a{color:inherit}
 <div class="pov" id="pov" hidden></div>
 <div class="ov" id="sov" hidden></div>
 <aside class="side" id="side" role="dialog" aria-modal="true" aria-label="เมนู" hidden>
-  <div class="sdh"><span class="logo" style="margin:0">NOARSignal</span><button class="ibtn" id="sx" type="button" aria-label="ปิดเมนู">✕</button></div>
+  <div class="sdh"><span class="nlogo"><b>NOAR SIGNAL</b><small>NO FEAR</small></span><button class="ibtn" id="sx" type="button" aria-label="ปิดเมนู">✕</button></div>
   <div class="tp">
     <div class="uh">
       <div class="av" id="uav">?</div>
@@ -351,6 +378,7 @@ a{color:inherit}
     <div class="ubar" id="ubw"><i id="ub"></i></div>
     <div class="sdt">ติดต่อเรา</div>
     <div id="contacts" style="display:grid;gap:8px"></div>
+    <button class="out" id="nbtn" type="button" style="width:100%">แจ้งเตือนและตั้งค่า</button>
     <a class="out" href="/api/logout">ออกจากระบบ</a>
     <p class="foot">สัญญาณเป็นเครื่องมือช่วยตัดสินใจ ไม่ใช่คำแนะนำการลงทุน · ผลคิดเป็น R (ความเสี่ยงต่อไม้) ตาม SL/TP ที่แสดง ไม่รวมสเปรดที่โบรกเกอร์ของคุณ และไม่รับประกันผล</p>
   </div>
@@ -386,5 +414,6 @@ a{color:inherit}
 <script src="journal.js"></script>
 <script src="optimizer.js"></script>
 <script src="app.js"></script>
+<script src="summary.js"></script>
 </body>
 </html>

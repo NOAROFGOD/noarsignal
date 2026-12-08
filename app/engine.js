@@ -10,7 +10,7 @@
   'use strict';
   const MIN = 900000;   // ความยาว 1 แท่ง = M15
   const CFG = {
-    version: 'v16-M15',
+    version: 'v19-M15',
     warm: 50, atrP: 14,
     piv: [2, 1],              // Swing pivot [ซ้าย, ขวา] — ยืนยันหลัง 1 แท่ง
     look: 300, halfLife: 160,
@@ -19,15 +19,15 @@
     minZone: 30, nearAtr: 10,
     touchAtr: 0.15, pierceAtr: 0.9, breakAtr: 0.3,
     slBufAtr: 0.15, minRiskAtr: 0.7, maxRiskAtr: 3.0,
-    rr1: 1.5, rr2: 2.5, minRoomR: 1.0, oppZone: 55,
+    rr1: 1.5, rr2: 2.5, minRoomR: 1.5, oppZone: 55,
     maxHold: 20,
-    minScore: 40, gradeA: 60, gradeAplus: 75,
+    trendOnly: true, beAt: 0, dayStopR: -3, minScore: 40, gradeA: 60, gradeAplus: 75,
     zoneCool: 3, lossCool: 1,
     killN: 10, killR: -5, killBars: 20,
     minAtrPct: 0.00004, spikeMult: 3.5, spreadPct: 0.00003, flipLook: 60,
     approachAtr: 1.2,         // PREPARE: ราคาห่างขอบโซนไม่เกินกี่ ATR
     // ---- v14: บริบท (ยังไม่ผ่านการ tune กับข้อมูลจริง — ค่าตั้งต้นเชิงอนุรักษ์ ปรับหลังมีข้อมูลที่บันทึกไว้พอ) ----
-    biasEma: 20, biasSlopeN: 3, biasSlopeAtr: 1.0,   // เทรนด์: EMA20 ของแท่ง M15 ที่ปิดแล้ว (รวมจาก M1) · เอียงใน 3 แท่ง ≥ 1 ATR(M1)
+    biasEma: 20, biasSlopeN: 3, biasSlopeAtr: 0.5,   // เทรนด์: EMA20 ของแท่ง M15 ที่ปิดแล้ว (รวมจาก M1) · เอียงใน 3 แท่ง ≥ 1 ATR(M1)
     wBiasWith: 6, wBiasAgainst: -8,                  // ตามเทรนด์ +6 · สวนเทรนด์ −8 · เป็นกลาง 0 (ปัจจัยแบบ soft ไม่ใช่ตัวบล็อก)
     pdLook: 240, pdFav: 0.4, pdUnfav: 0.6, wPdFav: 0, wPdUnfav: 0,   // Premium/Discount ของช่วง 240 แท่ง M1 — บันทึกอย่างเดียว (น้ำหนัก 0): ตรวจแล้วขัดกับปัจจัยเทรนด์ (ไม้ตามเทรนด์เกือบทั้งหมดอยู่ฝั่ง "ไม่ได้เปรียบ" จึงหักล้างกัน) รอข้อมูลจริงก่อนให้คะแนน
     kzLon: [7, 10], kzNy: [12, 15], wKz: 3,          // Killzone (UTC · ไม่ปรับ DST) +3
@@ -200,6 +200,7 @@
     if (a / c.c < CFG.minAtrPct) return 'quiet';
     if (a > CFG.spikeMult * ctx.atrSlow[i]) return 'wild';
     if (ctx.kind === 'fx') { const hr = new Date(c.t + MIN).getUTCHours(); if (hr === 21 || hr === 22) return 'rollover'; }
+    if (st.stopDay === Math.floor((c.t + MIN) / 86400000)) return 'daily';   // ขาดทุนถึงเพดานรายวัน (UTC)
     if (bar < st.killUntil) return 'kill';
     if (bar < st.coolUntil) return 'cool';
     return null;
@@ -306,7 +307,7 @@
     const learned = (dir, r) => {   // เงื่อนไขที่ผลจริงใน DB บอกว่าแพ้ (ใช้เฉพาะแท่งตั้งแต่เปิดแอป ไม่แก้สถิติย้อนหลัง)
       const f = r.feat, b = ctx.block;
       if (!b || !b.size || c.t + MIN <= ctx.blockFrom) return false;
-      return b.has('dir:' + dir) || b.has('ss:' + f.ss) || b.has('trend:' + (!f.bias ? 'neutral' : f.bias === dir ? 'with' : 'against')) || b.has('reg:' + f.reg) || b.has('tr:' + r.trigCode);
+      return b.has('sym:' + ctx.sym) || b.has('vol:' + f.vol) || b.has('dir:' + dir) || b.has('ss:' + f.ss) || b.has('trend:' + (!f.bias ? 'neutral' : f.bias === dir ? 'with' : 'against')) || b.has('reg:' + f.reg) || b.has('tr:' + r.trigCode);
     };
     let best = null, why = 'nozone';
     const near = [], zOf = (dir, q) => (dir > 0 ? [q.lo, q.hi] : [-q.hi, -q.lo]), bk = (dir, v) => (dir > 0 ? v : -v);
@@ -318,6 +319,7 @@
         if (r.miss !== 'trigger') near.push({ dir, miss: r.miss, i, bar: c.t + MIN, zone: zOf(dir, r.q).concat([r.q.z.strength, r.q.z.touches, r.q.flip ? 1 : 0]) });
         continue;
       }
+      if (CFG.trendOnly && r.feat.bias !== dir) { why = 'trend'; continue; }   // เทรดตามเทรนด์ H1 เท่านั้น
       if (r.score >= CFG.minScore && learned(dir, r)) { why = 'learn'; continue; }
       if (r.score < CFG.minScore) {   // มีแผนครบ แต่คะแนนไม่ถึง → เก็บแผนไว้ให้ journal จำลองผล (ใช้ประเมินว่า minScore เหมาะไหม)
         why = 'lowscore';
@@ -351,24 +353,25 @@
     if (riskA > 1.6 * s.risk) return { skip: true, why: 'far_from_sl', slipR };          // ราคาเปิดหนีแผนไปทางที่ได้เปรียบ/ไกลเกิน
     if (dir * (s.tp1 - e) <= 0) return { skip: true, why: 'past_tp1', slipR };          // เปิดเลยเป้าไปแล้ว
     const cost = CFG.spreadPct * Math.abs(e) / riskA, end = Math.min(n - 1, i + CFG.maxHold);
-    let mfe = 0, mae = 0;
+    let mfe = 0, mae = 0, stop = s.sl, be = false;
     const fin = (j, kind, r, both, gap) => ({ exitI: j, exitT: d[j].t + MIN, kind, r, win: r > 0, entry: e, riskA, cost, slipR, mfe, mae, bars: j - i, both: !!both, gap: !!gap });
     for (let j = i + 1; j <= end; j++) {
       const b = d[j];
       const fav = dir > 0 ? (b.h - e) / riskA : (e - b.l) / riskA, adv = dir > 0 ? (e - b.l) / riskA : (b.h - e) / riskA;
       if (fav > mfe) mfe = fav; if (adv > mae) mae = adv;
-      const hitSL = dir > 0 ? b.l <= s.sl : b.h >= s.sl, hitTP = dir > 0 ? b.h >= s.tp1 : b.l <= s.tp1;
-      if (hitSL) return fin(j, 'sl', -1 - cost, hitTP, dir > 0 ? b.o <= s.sl : b.o >= s.sl);   // ชน SL ก่อนเสมอถ้าแตะทั้งคู่ (ไม่ได้จำลองราคาสลิปเมื่อ gap — แค่ติดธง gap)
+      const hitSL = dir > 0 ? b.l <= stop : b.h >= stop, hitTP = dir > 0 ? b.h >= s.tp1 : b.l <= s.tp1;
+      if (hitSL) return fin(j, be ? 'be' : 'sl', (be ? 0 : -1) - cost, hitTP, dir > 0 ? b.o <= stop : b.o >= stop);   // ชน SL ก่อนเสมอถ้าแตะทั้งคู่ (ไม่ได้จำลองราคาสลิปเมื่อ gap — แค่ติดธง gap)
       if (hitTP) return fin(j, 'tp1', dir * (s.tp1 - e) / riskA - cost, false, false);
+      if (CFG.beAt && !be && fav >= CFG.beAt) { be = true; stop = e; }   // เลื่อน SL มาทุน มีผลตั้งแต่แท่งถัดไป
     }
     if (i + CFG.maxHold <= n - 1) return fin(end, 'time', dir * (d[end].c - e) / riskA - cost, false, false);
-    return { open: true, entry: e, riskA, slipR, cost };
+    return { open: true, entry: e, riskA, slipR, cost, stop: be ? e : null };
   }
   // ตรวจไม้ที่ยังเปิดอยู่กับแท่งที่กำลังวิ่ง (ยังไม่ปิด) เพื่อแสดงผลสดในแอป
   function liveCheck(t, bar) {
     if (!t || !bar) return { state: 'open', r: 0 };
-    const dir = t.dir, ra = t.riskA || t.risk;
-    if (dir > 0 ? bar.l <= t.sl : bar.h >= t.sl) return { state: 'sl', r: -1 };
+    const dir = t.dir, ra = t.riskA || t.risk, sl = t.stop || t.sl;
+    if (dir > 0 ? bar.l <= sl : bar.h >= sl) return { state: 'sl', r: t.stop ? 0 : -1 };
     if (dir > 0 ? bar.h >= t.tp1 : bar.l <= t.tp1) return { state: 'tp1', r: dir * (t.tp1 - t.entryFill) / ra };
     return { state: 'open', r: dir * (bar.c - t.entryFill) / ra };
   }
@@ -386,7 +389,7 @@
       if (!s.dir) {
         gates[s.status] = (gates[s.status] || 0) + 1;
         if (s.near && i + 1 < n) for (const nr of s.near) if (nr.miss === 'lowscore') near.push(Object.assign({}, nr, shadow(Object.assign({ dir: nr.dir }, nr)))); else near.push(nr);
-        if ((s.status === 'kill' || s.status === 'cool' || s.status === 'learn') && i + 1 < n) {   // บล็อกเพราะสถานะ (พักหลังแพ้/kill-switch) — ถ้าไม่ถูกบล็อกจะเป็นสัญญาณไหม? จำลองผลไว้ดูว่าตัวกรองช่วยหรือเสียโอกาส
+        if ((s.status === 'kill' || s.status === 'cool' || s.status === 'learn' || s.status === 'daily') && i + 1 < n) {   // บล็อกเพราะสถานะ (พักหลังแพ้/kill-switch) — ถ้าไม่ถูกบล็อกจะเป็นสัญญาณไหม? จำลองผลไว้ดูว่าตัวกรองช่วยหรือเสียโอกาส
           const keep = ctx.block; ctx.block = null;
           const w = signalAt(ctx, i, { zoneLast: st.zoneLast, coolUntil: 0, killUntil: 0 });
           ctx.block = keep;
@@ -397,7 +400,7 @@
       }
       const sim = simulate(d, i, s);
       if (sim.skip) { skips.push({ i, bar: s.bar, dir: s.dir, why: sim.why, slipR: sim.slipR, score: s.score, grade: s.grade, sig: s.sig, entry: s.entry, sl: s.sl, tp1: s.tp1, tp2: s.tp2, risk: s.risk, parts: s.parts, feat: s.feat, trigCode: s.trigCode, zone: [s.zone.lo, s.zone.hi, s.zone.strength, s.zone.touches, s.zone.flip ? 1 : 0] }); continue; }
-      if (sim.open) { open = Object.assign({}, s, { entryFill: sim.entry, riskA: sim.riskA, entryT: d[i + 1].t, slipR: sim.slipR }); break; }
+      if (sim.open) { open = Object.assign({}, s, { entryFill: sim.entry, riskA: sim.riskA, entryT: d[i + 1].t, slipR: sim.slipR, stop: sim.stop }); break; }
       res.push({ i, bar: s.bar, t: d[i + 1].t, dir: s.dir, win: sim.win, r: sim.r, kind: sim.kind, exitI: sim.exitI, exitT: sim.exitT, lvl: s.lvl, grade: s.grade, conf: s.conf,
         entry: sim.entry, sl: s.sl, tp1: s.tp1, tp2: s.tp2, setup: s.setup, zmid: s.zone.mid,
         // ข้อมูลประกอบสำหรับ journal
@@ -405,6 +408,8 @@
         cost: sim.cost, slipR: sim.slipR, mfe: sim.mfe, mae: sim.mae, bars: sim.bars, both: sim.both, gap: sim.gap, riskA: sim.riskA });
       st.zoneLast.push({ i: sim.exitI, zmid: s.zone.mid });
       if (st.zoneLast.length > 12) st.zoneLast.shift();
+      const day = Math.floor(sim.exitT / 86400000);
+      if (res.filter((x) => Math.floor(x.exitT / 86400000) === day).reduce((a, x) => a + x.r, 0) <= CFG.dayStopR) st.stopDay = day;
       if (!sim.win) st.coolUntil = sim.exitI + CFG.lossCool;
       if (res.length >= CFG.killN) {
         let sum = 0; for (let j = res.length - CFG.killN; j < res.length; j++) sum += res[j].r;

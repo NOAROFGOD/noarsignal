@@ -123,6 +123,7 @@
   /* ---------- กลยุทธ์อัตโนมัติ: ดึงประวัติ → ให้ worker เลือกค่า → ใช้เฉพาะชุดที่ผ่านข้อมูลทดสอบ ---------- */
   const O = window.NoarOptimizer, BASE = Object.assign({}, E.CFG), opt = {};
   let worker = null, optBusy = false;
+  const proven = () => !!(opt[pref.sym] && opt[pref.sym].ok);   // แสดง/แจ้งสัญญาณเฉพาะเมื่อกลยุทธ์ผ่านการทดสอบ
   function applyStrategy() {
     const r = opt[pref.sym];
     Object.assign(E.CFG, BASE, { spreadPct: O.COST[S().kind] }, r && r.ok ? r.p : null);
@@ -156,20 +157,6 @@
     try { learn[kind] = await fetchJSON('/api/learn?kind=' + kind, 9000); } catch (e) { learn[kind] = { err: 1 }; }
   }
   setInterval(loadLearn, 30 * 60000);
-  function learnText() {
-    const L = learn[S().kind];
-    if (!L) return '';
-    if (L.err) return ' · ยังอ่าน DB ไม่ได้';
-    if (L.total < L.need) return ' · เก็บผลจริง ' + L.total + '/' + L.need + ' ก่อนเริ่มกรอง';
-    return ' · เรียนจาก ' + L.total + ' ไม้ · ตัด ' + L.block.length + ' เงื่อนไข';
-  }
-  function optText() {
-    const r = opt[pref.sym];
-    if (!r) return 'กำลังวิเคราะห์กลยุทธ์…';
-    if (r.why) return 'วิเคราะห์ไม่ได้: ' + r.why + ' · ใช้ค่ามาตรฐาน';
-    const t = 'ทดสอบ ' + r.n + ' ไม้ · ชนะ ' + Math.round(r.win * 100) + '% · เฉลี่ย ' + fmtR(r.te);
-    return r.ok ? 'กลยุทธ์อัตโนมัติ · ' + t : '⚠️ ยังไม่พบกลยุทธ์ที่ได้กำไร (' + t + ') · ไม่แนะนำให้เข้าไม้';
-  }
   setInterval(runOptimizer, 30000);
 
   /* ---------- บันทึกข้อมูล (ยังไม่ใช่สถิติ): ทุกสัญญาณ/ไม้/near-miss/blocked พร้อมบริบทและต้นทุน → IndexedDB ---------- */
@@ -218,7 +205,7 @@
     renderJournal();
   });
 
-  const KIND = { tp1: 'ถึงเป้า TP1', sl: 'โดน Stop Loss', time: 'ครบเวลาถือ ปิดที่ราคาตลาด' };
+  const KIND = { tp1: 'ถึงเป้า TP1', sl: 'โดน Stop Loss', time: 'ครบเวลาถือ ปิดที่ราคาตลาด', be: 'ปิดที่จุดคุ้มทุน' };
   const fmtR = (r) => (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(2) + 'R';
   function recompute() {
     // แท่งที่ "ปิดจริง" = ปิดก่อนเวลาที่ดึงข้อมูลมาอย่างน้อย 0.25 วินาที (กันเอาค่าที่ยังไม่นิ่งมาคิด)
@@ -227,7 +214,7 @@
     if (m < E.CFG.warm + 30) { closedLen = m; return; }
     const closed = cs.slice(0, m), I = E.prepare({ m1: closed }, { kind: S().kind });
     const L = learn[S().kind];
-    I.block = new Set((L && L.block) || []); I.blockFrom = (liveFrom || closed[m - 1].t + BAR) - 1;
+    I.sym = pref.sym; I.block = new Set((L && L.block) || []); I.blockFrom = (liveFrom || closed[m - 1].t + BAR) - 1;
     const A = E.analyze(I);
     closedLen = m; res = A.res; openT = A.open;
     if (liveFrom == null) liveFrom = closed[m - 1].t + BAR;
@@ -239,7 +226,7 @@
     const wasArmed = armed, lr = res[res.length - 1];
     if (lr) lastRes = { t: lr.exitT, dir: lr.dir, win: lr.win, r: lr.r, kind: lr.kind, entry: lr.entry };
     else lastRes = null;
-    if (lr && wasArmed && lr.exitT !== lastResT && lastRes) {
+    if (lr && proven() && wasArmed && lr.exitT !== lastResT && lastRes) {
       notify('res:' + pref.sym + ':' + lr.exitT, 'signal', (lr.win ? 'WIN ' : 'LOSE ') + S().label + ' · ' + (lr.dir > 0 ? 'BUY' : 'SELL'),
         fmtR(lr.r) + ' · ' + KIND[lr.kind], { quiet: false });
     }
@@ -249,7 +236,7 @@
       plan: s.dir ? { entry: s.entry, sl: s.sl, tp1: s.tp1, tp2: s.tp2, risk: s.risk } : null, zone: s.zone || null, cooled: A.cooled, prep: !s.dir && !A.open ? A.prep : null };
     if (armed && bar !== lastAlertBar) {
       lastAlertBar = bar;
-      if (s.dir && !guard(now())) onSignal(s, bar);
+      if (s.dir && proven() && !guard(now())) onSignal(s, bar);
     }
     if (!armed) { armed = true; lastAlertBar = bar; }
     if (streak >= 3 && res.length) {
@@ -367,6 +354,7 @@
   if (pref.sys && sysOK()) getSW();
 
   $('#bell').addEventListener('click', openSheet);
+  $('#nbtn').addEventListener('click', () => { closeSide(); openSheet(); });
   $('#cls').addEventListener('click', closeSheet);
   $('#ov').addEventListener('click', closeSheet);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
@@ -487,7 +475,7 @@
 
   /* ---------- วาดหน้าจอ ---------- */
   const STATUS = {
-    warm: 'กำลังรวบรวมแท่ง M15', learn: 'ข้ามจังหวะนี้: ผลจริงที่ผ่านมาแพ้', quiet: 'ตลาดนิ่งเกินไป ไม่มีจังหวะ', wild: 'ตลาดวิ่งผิดปกติ รอให้นิ่งก่อน', rollover: 'ช่วงรอยต่อวัน (สเปรดกว้าง) งดเทรด',
+    warm: 'กำลังรวบรวมแท่ง M15', trend: 'รอเทรนด์ H1 ชัด', daily: 'ถึงเพดานขาดทุนวันนี้ พักก่อน', learn: 'ข้ามจังหวะนี้: ผลจริงที่ผ่านมาแพ้', quiet: 'ตลาดนิ่งเกินไป ไม่มีจังหวะ', wild: 'ตลาดวิ่งผิดปกติ รอให้นิ่งก่อน', rollover: 'ช่วงรอยต่อวัน (สเปรดกว้าง) งดเทรด',
     kill: 'พักสัญญาณ: ผลล่าสุดแย่กว่าปกติ', cool: 'พักสั้นๆ หลังไม้แพ้', nozone: 'ยังไม่มีแนวรับ/แนวต้านใกล้ราคา', trigger: 'ราคาอยู่ที่แนว รอแท่งปฏิเสธราคา',
     wide: 'SL ไกลเกินไป ข้ามไม้นี้', noroom: 'แนวตรงข้ามใกล้เกินไป RR ไม่คุ้ม', lowscore: 'เจอแนวแล้วแต่คะแนนยังไม่ถึงเกณฑ์',
     open: 'กำลังถือไม้อยู่',
@@ -516,10 +504,12 @@
     const px = last ? last.c : 0, chips = (s0) => '<span class="k">' + esc(s0) + '</span>';
     if (!fresh) {
       sub = !cs.length ? (online ? 'กำลังโหลดข้อมูล' : 'เชื่อมต่อไม่ได้ กำลังลองใหม่') : online ? 'กำลังซิงค์แท่งใหม่' : 'ออฟไลน์ กำลังลองใหม่';
-    } else if (openT) {
+    } else if (!proven()) {
+      word = 'WAIT'; sm = true; sub = opt[pref.sym] ? 'ยังไม่มีจังหวะที่ได้เปรียบ' : 'กำลังวิเคราะห์';
+    } else if (openT && E.liveCheck(openT, run || last).state === 'open') {
       const buy = openT.dir > 0, lc = E.liveCheck(openT, run || last), r = lc.r;
       cls += buy ? ' buy' : ' sell'; word = buy ? 'BUY' : 'SELL';
-      plan = { entry: openT.entryFill, sl: openT.sl, tp1: openT.tp1, tp2: openT.tp2, risk: openT.riskA, open: true };
+      plan = { entry: openT.entryFill, sl: openT.stop || openT.sl, tp1: openT.tp1, tp2: openT.tp2, risk: openT.riskA, open: true };
       sub = lc.state === 'tp1' ? 'ราคาถึง TP1 แล้ว รอยืนยันเมื่อแท่งปิด' : lc.state === 'sl' ? 'ราคาแตะ SL แล้ว รอยืนยันเมื่อแท่งปิด' : 'ถือไม้อยู่ · รอถึง TP1 หรือ SL';
       live = 'ตอนนี้ <b class="' + rClass(r) + '">' + fmtR(r) + '</b> · เข้าที่ ' + fmt(openT.entryFill);
       why = chips(openT.setup, openT.zone) + openT.why.map((w) => '<span>' + esc(w) + '</span>').join('');
@@ -527,7 +517,7 @@
       cls += ' guard'; word = 'งดเทรด'; sm = true;
       sub = n < g.t ? 'ข่าวแรงใกล้ประกาศ งดเข้าไม้' : 'ข่าวเพิ่งออก รอราคานิ่ง';
       live = thTitle(g);
-    } else if (cur.dir && since < (S().src === 'yf' ? 2 * BAR : BAR)) {
+    } else if (!openT && cur.dir && since < (S().src === 'yf' ? 2 * BAR : BAR)) {
       const buy = cur.dir > 0, P = cur.plan, moved = P.risk ? cur.dir * (px - P.entry) / P.risk : 0;
       const late = since > ENTRY_WIN || moved > CHASE_R || moved < -0.5;
       cls += buy ? ' buy' : ' sell'; if (late) cls += ' late';
@@ -545,15 +535,16 @@
       setT('#plEl', plan.open ? 'ราคาเข้า' : 'ENTRY');
     }
     $('#plan').hidden = !plan;
+    if (plan) $('#plU').parentElement.hidden = Math.abs(plan.tp2 - plan.tp1) < plan.risk * 0.05;
     setC('#hero', cls);
     setC('#sig', 'sig' + (sm ? ' sm' : ''));
     setT('#sig', word);
+    if (word === 'BUY' || word === 'SELL') { if (openT) cls += ' late'; sub = ''; setC('#hero', cls); }
     setT('#sub', sub);
     setH('#live', live.indexOf('<b') >= 0 ? live : esc(live));
     setH('#why', '');
 
-    setT('#opt', optText() + learnText());
-    renderStats();
+        renderStats();
     renderResult();
     renderNews(n);
     renderUser();
@@ -562,7 +553,7 @@
 
   function renderStats() {
     const pc = (x) => (x.rate == null ? '—' : Math.round(x.rate * 100) + '%');
-    setT('#wrV', pc(stats)); setT('#wV', String(stats.wins)); setT('#lV', String(stats.losses));
+    setT('#wrV', pc(stats)); const rg = $('#ring'); rg.style.setProperty('--p', Math.round((stats.rate || 0) * 100)); rg.style.setProperty('--rc', stats.rate >= 0.5 ? 'var(--green)' : '#ff4d6d'); setT('#wV', String(stats.wins)); setT('#lV', String(stats.losses));
     setT('#wtd', 'วันนี้ ' + todayS.wins + 'W · ' + todayS.losses + 'L' + (todayS.n ? ' · ' + pc(todayS) : '') + '  |  ทั้งหมด ' + stats.n + ' ไม้');
     setC('#wrV', 'v ' + (stats.rate == null ? '' : stats.rate >= 0.5 ? 'pos' : 'neg'));
     setH('#dots', res.slice(-14).map((x) => '<i class="' + (x.win ? 'w' : 'l') + '" title="' + (x.dir > 0 ? 'BUY ' : 'SELL ') + fmtR(x.r) + '"></i>').join(''));
