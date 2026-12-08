@@ -11,7 +11,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="NOAR">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>NOARSignal M1</title>
+<title>NOARSignal S/R</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
@@ -119,6 +119,16 @@ a{color:inherit}
 .why{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:10px}
 .why span{font-size:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.07);border-radius:999px;padding:3px 10px;color:#ddd}
 .why span.k{background:rgba(255,255,255,.15);color:#fff;font-weight:700}
+.plan{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:12px 2px 0;text-align:left}
+.plan>div{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09);border-radius:12px;padding:7px 9px;min-width:0}
+.plan span{display:block;font-size:10.5px;letter-spacing:.5px;color:var(--muted);font-weight:700}
+.plan em{font-style:normal;color:#cbbfc7;font-weight:500}
+.plan b{display:block;font-size:14px;margin-top:2px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.plan .s{border-color:rgba(255,45,85,.35)}.plan .s b{color:#ff5b7a}
+.plan .t{border-color:rgba(45,245,152,.4)}.plan .t b{color:var(--green)}
+.plan .u b{color:#7be8b9}
+@media(max-width:380px){.plan{grid-template-columns:repeat(2,1fr)}}
+.stn{margin-top:8px;font-size:12px;color:var(--muted);text-align:center}
 .rb{margin:16px 2px 0;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:16px;text-align:left;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.09)}
 .rb .t{flex:none;font-family:var(--disp);font-size:36px;line-height:1;letter-spacing:1.5px;padding:5px 12px 3px;border-radius:10px}
 .rb.win{border-color:rgba(45,245,152,.4)}.rb.win .t{background:rgba(45,245,152,.18);color:var(--green);text-shadow:0 0 14px rgba(45,245,152,.6)}
@@ -347,6 +357,12 @@ a{color:inherit}
     <div class="sig" id="sig">…</div>
     <div class="sub" id="sub">กำลังโหลดข้อมูล</div>
     <div class="live" id="live"></div>
+    <div class="plan" id="plan" hidden aria-label="แผนเทรด">
+      <div class="e"><span id="plEl">ENTRY</span><b id="plE">—</b></div>
+      <div class="s"><span>SL <em id="plSr"></em></span><b id="plS">—</b></div>
+      <div class="t"><span>TP1 <em id="plTr"></em></span><b id="plT">—</b></div>
+      <div class="u"><span>TP2 <em id="plUr"></em></span><b id="plU">—</b></div>
+    </div>
     <div class="qrow" id="qrow" hidden><span class="grade" id="grade">A</span><div class="cbar"><i id="cbar"></i></div><em id="cpct"></em></div>
     <div class="why" id="why"></div>
     <div class="rb" id="rb" hidden><span class="t" id="rbt">WIN</span><div><b id="rbv"></b><small id="rbm"></small></div></div>
@@ -360,10 +376,10 @@ a{color:inherit}
         <div class="gt"><b id="qv">—</b><span id="ql">ความมั่นใจ</span></div>
       </div>
       <div class="mx">
-        <div><span>แนวโน้ม M5</span><b id="mT">—</b></div>
-        <div><span>สภาพตลาด</span><b id="mR">—</b></div>
+        <div><span>เทรนด์ H1</span><b id="mT">—</b></div>
+        <div><span>โครงสร้าง M15</span><b id="mR">—</b></div>
         <div><span>ความผันผวน</span><b id="mV">—</b></div>
-        <div><span>กลยุทธ์ที่พร้อม</span><b id="mS">—</b></div>
+        <div><span>โซนใกล้ราคา</span><b id="mS">—</b></div>
       </div>
       <div class="press">
         <div class="lab"><span>แรงซื้อ <b class="up" id="pB">–</b></span><span>20 แท่งล่าสุด</span><span><b class="dn" id="pS">–</b> แรงขาย</span></div>
@@ -374,9 +390,9 @@ a{color:inherit}
   </section>
 
   <section class="card" aria-label="กราฟ">
-    <div class="ch"><h3><i></i>กราฟ M1 + จุดสัญญาณ</h3><small id="chsub"></small></div>
+    <div class="ch"><h3><i></i>กราฟ M1 + โซน S/R + แผนเทรด</h3><small id="chsub"></small></div>
     <svg id="chart" viewBox="0 0 500 200" role="img" aria-label="กราฟแท่งเทียน"></svg>
-    <div class="legend"><span><i style="background:#2df598"></i>BUY</span><span><i style="background:#ff2d55"></i>SELL</span><span><i style="background:#ff4fd8"></i>EMA8</span><span><i style="background:#ffd166"></i>EMA21</span></div>
+    <div class="legend"><span><i style="background:#2df598"></i>BUY</span><span><i style="background:#ff2d55"></i>SELL</span><span><i style="background:#ff4fd8"></i>EMA8</span><span><i style="background:#ffd166"></i>EMA21</span><span><i style="background:rgba(45,245,152,.5)"></i>แนวรับ</span><span><i style="background:rgba(255,45,85,.5)"></i>แนวต้าน</span></div>
   </section>
 
   <section class="card news" id="news">
@@ -412,7 +428,7 @@ a{color:inherit}
     <div class="sdt">ติดต่อเรา</div>
     <div id="contacts" style="display:grid;gap:8px"></div>
     <a class="out" href="/api/logout">ออกจากระบบ</a>
-    <p class="foot">สัญญาณเป็นเครื่องมือช่วยตัดสินใจ ไม่ใช่คำแนะนำการลงทุน · คิดจากแท่ง M1 ไม่รวมสเปรด และไม่รับประกันผลล่วงหน้า</p>
+    <p class="foot">สัญญาณเป็นเครื่องมือช่วยตัดสินใจ ไม่ใช่คำแนะนำการลงทุน · ผลคิดเป็น R (ความเสี่ยงต่อไม้) ตาม SL/TP ที่แสดง ไม่รวมสเปรดที่โบรกเกอร์ของคุณ และไม่รับประกันผล</p>
   </div>
 
   <div class="tp" id="tp-ana" role="tabpanel" hidden>
@@ -423,15 +439,15 @@ a{color:inherit}
     </div>
     <div class="sdt">หลายไทม์เฟรม</div>
     <div class="box"><table class="tbl"><thead><tr><th>TF</th><th>แนวโน้ม</th><th>RSI</th><th>เปลี่ยนแปลง</th><th>กรอบ</th></tr></thead><tbody id="aMtf"></tbody></table></div>
-    <div class="sdt">แนวรับ–แนวต้าน <small>Pivot จาก 60 นาทีล่าสุด</small></div>
+    <div class="sdt">โซนแนวรับ–แนวต้าน <small>M5 · M15 · H1 · High/Low วันก่อน</small></div>
     <div class="box lv" id="aLv"></div>
-    <div class="sdt">อินดิเคเตอร์ M1</div>
+    <div class="sdt">โครงสร้าง & อินดิเคเตอร์</div>
     <div class="box kv" id="aInd"></div>
     <div class="sdt">ภาพรวมวันนี้ <small>UTC</small></div>
     <div class="box kv" id="aDay"></div>
-    <div class="sdt">กลยุทธ์ที่เข้ากับตลาดตอนนี้</div>
+    <div class="sdt">เช็กลิสต์ 5 ชั้นก่อนเข้าเทรด</div>
     <div class="box st" id="aSt"></div>
-    <p class="hint2">ระบบตรวจทุกกลยุทธ์ย้อนหลัง 300 แท่งแบบ walk-forward แล้วเปิดใช้เฉพาะตัวที่เข้ากับคู่นี้ในช่วงนี้ · <span style="color:var(--gold)">●</span> = ตัวที่ให้สัญญาณในแท่งล่าสุด</p>
+    <p class="hint2">สัญญาณออกเมื่อผ่านครบ 5 ชั้น: H1 ทิศทาง → M15 โครงสร้าง → โซน S/R (M5) → แท่งปฏิเสธราคา M1 → RR/คะแนน · ถ้าชั้นใดไม่ผ่านจะแสดง WAIT พร้อมเหตุผล · ⇄ = โซนที่เพิ่งถูกเบรกและกลับมาเป็นแนวตรงข้าม</p>
   </div>
 
   <div class="tp" id="tp-mac" role="tabpanel" hidden>
