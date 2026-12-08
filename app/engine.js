@@ -10,7 +10,7 @@
   'use strict';
   const MIN = 900000;   // ความยาว 1 แท่ง = M15
   const CFG = {
-    version: 'v22-M15',
+    version: 'v23-M15',
     warm: 50, atrP: 14,
     piv: [2, 1],              // Swing pivot [ซ้าย, ขวา] — ยืนยันหลัง 1 แท่ง
     look: 300, halfLife: 160,
@@ -19,8 +19,9 @@
     minZone: 25, nearAtr: 10,
     touchAtr: 0.15, pierceAtr: 0.9, breakAtr: 0.3,
     slBufAtr: 0.15, minRiskAtr: 0.7, maxRiskAtr: 3.0,
-    rr1: 0.7, rr2: 1.5, minRoomR: 0.7, oppZone: 55,   // v20: TP1 ใกล้ขึ้น (0.7R) → ถึงเป้าบ่อยขึ้น/วินเรทสูงขึ้น (จุดคุ้มทุน ≈ 59%) · ห้องถึงแนวตรงข้ามขอแค่ 0.7R
+    rr1: 0.7, rr2: 1.5, minRoomR: 0.5, oppZone: 55,   // v20: TP1 ใกล้ขึ้น (0.7R) → ถึงเป้าบ่อยขึ้น/วินเรทสูงขึ้น (จุดคุ้มทุน ≈ 59%) · ห้องถึงแนวตรงข้ามขอแค่ 0.7R
     maxHold: 20,
+    maxCostR: 0.25,            // v23: ข้ามไม้ที่ต้นทุน (สเปรด+ค่าธรรมเนียม) กินเกิน X R ของระยะ SL · 0 = ปิด
     trendOnly: false, beAt: 0, dayStopR: -6, minScore: 55, gradeA: 65, gradeAplus: 75,   // v20: ไม่บังคับตามเทรนด์ (สวนเทรนด์โดนหักคะแนนแทน) · ตัดไม้ที่คะแนนต่ำด้วย minScore 55
     zoneCool: 2, lossCool: 0,
     killN: 10, killR: -5, killBars: 20,
@@ -269,6 +270,7 @@
       if (risk < minRisk) { sl = px - minRisk; risk = minRisk; }
       if (risk > CFG.maxRiskAtr * a) return { miss: 'wide', q };
     }
+    if (CFG.maxCostR > 0 && CFG.spreadPct * Math.abs(px) / risk > CFG.maxCostR) return { miss: 'cost', q };
     let oppLo = Infinity;
     for (const z of zones) { if (z.strength < CFG.oppZone) continue; const o = mzone(z, dir); if (o.lo > px + 0.2 * risk && o.lo < oppLo) oppLo = o.lo; }
     const room = oppLo - px - 0.1 * a;
