@@ -31,11 +31,11 @@ for (const mode of ['random', 'sr']) {
   const r = E.simulate(d, 0, { dir: 1, sl: 99, tp1: 101.5, risk: 1 });
   ok(r.kind === 'sl' && !r.win, 'same-bar SL+TP counts as loss');
   const d2 = [{ t: 0, o: 100, h: 100.2, l: 99.8, c: 100 }, { t: 900000, o: 100, h: 100.5, l: 99.5, c: 100 }, { t: 120000, o: 100, h: 101.6, l: 99.9, c: 101 }];
-  const w = E.simulate(d2, 0, { dir: 1, sl: 99, tp1: 101.5, risk: 1 });
-  ok(w.kind === 'tp1' && w.win && Math.abs(w.r - (1.5 - E.CFG.spreadPct * 100)) < 1e-9, 'TP1 win = +1.5R minus cost');
+  const w = E.simulate(d2, 0, { dir: 1, sl: 99, tp1: 101, tp2: 101.5, risk: 1 });
+  ok(w.kind === 'tp2' && w.win && Math.abs(w.r - (1.5 - E.CFG.spreadPct * 100)) < 1e-9, 'TP2 win = +1.5R minus cost');
   const m = d2.map((x) => ({ t: x.t, o: -x.o, h: -x.l, l: -x.h, c: -x.c }));
-  const w2 = E.simulate(m, 0, { dir: -1, sl: -99, tp1: -101.5, risk: 1 });
-  ok(w2.kind === 'tp1' && Math.abs(w2.r - w.r) < 1e-9, 'SELL mirrors BUY');
+  const w2 = E.simulate(m, 0, { dir: -1, sl: -99, tp1: -101, tp2: -101.5, risk: 1 });
+  ok(w2.kind === 'tp2' && Math.abs(w2.r - w.r) < 1e-9, 'SELL mirrors BUY');
 }
 // 4) ความเสถียรของค่า: ไม่มี NaN ใน SL/TP · เรขาคณิตถูกต้อง · RR ≥ 1R
 {
