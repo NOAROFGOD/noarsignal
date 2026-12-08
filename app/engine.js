@@ -10,27 +10,28 @@
   'use strict';
   const MIN = 900000;   // ความยาว 1 แท่ง = M15
   const CFG = {
-    version: 'v19-M15',
+    version: 'v20-M15',
     warm: 50, atrP: 14,
     piv: [2, 1],              // Swing pivot [ซ้าย, ขวา] — ยืนยันหลัง 1 แท่ง
     look: 300, halfLife: 160,
     clusterAtr: 0.7, maxZoneAtr: 1.6, padAtr: 0.12, minWidthAtr: 0.35, zoneNorm: 2.0,
     minTouches: 2, bigMoveAtr: 1.6, bigMoveLen: 8,   // โซนต้องมี ≥2 pivot หรือ pivot เดียวที่ราคาเด้งหนี ≥ 1.6 ATR ใน 8 แท่ง
-    minZone: 30, nearAtr: 10,
+    minZone: 25, nearAtr: 10,
     touchAtr: 0.15, pierceAtr: 0.9, breakAtr: 0.3,
     slBufAtr: 0.15, minRiskAtr: 0.7, maxRiskAtr: 3.0,
-    rr1: 1.5, rr2: 2.5, minRoomR: 1.5, oppZone: 55,
+    rr1: 0.7, rr2: 1.5, minRoomR: 0.7, oppZone: 55,   // v20: TP1 ใกล้ขึ้น (0.7R) → ถึงเป้าบ่อยขึ้น/วินเรทสูงขึ้น (จุดคุ้มทุน ≈ 59%) · ห้องถึงแนวตรงข้ามขอแค่ 0.7R
     maxHold: 20,
-    trendOnly: true, beAt: 0, dayStopR: -3, minScore: 40, gradeA: 60, gradeAplus: 75,
-    zoneCool: 3, lossCool: 1,
+    trendOnly: false, beAt: 0, dayStopR: -6, minScore: 55, gradeA: 65, gradeAplus: 75,   // v20: ไม่บังคับตามเทรนด์ (สวนเทรนด์โดนหักคะแนนแทน) · ตัดไม้ที่คะแนนต่ำด้วย minScore 55
+    zoneCool: 2, lossCool: 0,
     killN: 10, killR: -5, killBars: 20,
     minAtrPct: 0.00004, spikeMult: 3.5, spreadPct: 0.00003, flipLook: 60,
     approachAtr: 1.2,         // PREPARE: ราคาห่างขอบโซนไม่เกินกี่ ATR
     // ---- v14: บริบท (ยังไม่ผ่านการ tune กับข้อมูลจริง — ค่าตั้งต้นเชิงอนุรักษ์ ปรับหลังมีข้อมูลที่บันทึกไว้พอ) ----
     biasEma: 20, biasSlopeN: 3, biasSlopeAtr: 0.5,   // เทรนด์: EMA20 ของแท่ง M15 ที่ปิดแล้ว (รวมจาก M1) · เอียงใน 3 แท่ง ≥ 1 ATR(M1)
-    wBiasWith: 6, wBiasAgainst: -8,                  // ตามเทรนด์ +6 · สวนเทรนด์ −8 · เป็นกลาง 0 (ปัจจัยแบบ soft ไม่ใช่ตัวบล็อก)
+    wBiasWith: 6, wBiasAgainst: -15,                  // ตามเทรนด์ +6 · สวนเทรนด์ −8 · เป็นกลาง 0 (ปัจจัยแบบ soft ไม่ใช่ตัวบล็อก)
     pdLook: 240, pdFav: 0.4, pdUnfav: 0.6, wPdFav: 0, wPdUnfav: 0,   // Premium/Discount ของช่วง 240 แท่ง M1 — บันทึกอย่างเดียว (น้ำหนัก 0): ตรวจแล้วขัดกับปัจจัยเทรนด์ (ไม้ตามเทรนด์เกือบทั้งหมดอยู่ฝั่ง "ไม่ได้เปรียบ" จึงหักล้างกัน) รอข้อมูลจริงก่อนให้คะแนน
     kzLon: [7, 10], kzNy: [12, 15], wKz: 3,          // Killzone (UTC · ไม่ปรับ DST) +3
+    fixedPts: { sl: 1000, tp1: 500, tp2: 1000, tp3: 1500 },   // v21: SL/TP ระยะคงที่ หน่วย "จุด" (point โบรกเกอร์ = 10^-ทศนิยมราคา) ใช้เมื่อ prepare ส่ง opts.point · ไม่ส่ง = ใช้ ATR แบบเดิม
     effLook: 30, effTrend: 0.35, effRange: 0.15, volHi: 1.5, volLo: 0.7,   // จัดหมวด regime เพื่อบันทึกอย่างเดียว ไม่มีผลต่อคะแนน
   };
   // แฮชของค่าตั้ง (FNV-1a) ใช้ติดป้ายทุกระเบียนใน journal — แก้ CFG แล้วแฮชเปลี่ยน แยกข้อมูลคนละชุดได้
@@ -100,7 +101,7 @@
   // data = { m1 } (ฟิลด์อื่นถูกเมิน — ไม่ใช้ MTF จากฟีดภายนอก)
   function prepare(data, opts) {
     const d = data.m1, o = opts || {}, a = atr(d, CFG.atrP);
-    return { d, atr: a, atrSlow: ema(a, 100), piv: pivots(d, CFG.piv[0], CFG.piv[1]), kind: o.kind || 'crypto', zc: {}, m15: buildM15(d) };
+    return { d, atr: a, atrSlow: ema(a, 100), piv: pivots(d, CFG.piv[0], CFG.piv[1]), kind: o.kind || 'crypto', point: o.point > 0 ? o.point : 0, zc: {}, m15: buildM15(d) };
   }
 
   /* ---------- v14: บริบท ณ แท่งตัดสินใจ i (ใช้เฉพาะแท่งปิดถึง i) ---------- */
@@ -259,17 +260,22 @@
     if (!(pin || engulf || reclaim || bounce)) return { miss: 'trigger', q };
     const trigName = engulf ? 'Engulfing' : pin ? 'Pin bar' : reclaim ? 'ปิดกลับเหนือแนว' : 'แท่งเด้งจากแนว';
     const sweep = cur.l < q.lo;                                            // แทงไส้ทะลุแนวแล้วปิดกลับ (Liquidity sweep)
+    const FP = ctx.point > 0 ? CFG.fixedPts : null;   // ระยะคงที่เป็นจุด
     let sl = Math.min(q.lo, cur.l) - CFG.slBufAtr * a, risk = px - sl;
-    const minRisk = CFG.minRiskAtr * a;
-    if (risk < minRisk) { sl = px - minRisk; risk = minRisk; }
-    if (risk > CFG.maxRiskAtr * a) return { miss: 'wide', q };
+    if (FP) { risk = FP.sl * ctx.point; sl = px - risk; }
+    else {
+      const minRisk = CFG.minRiskAtr * a;
+      if (risk < minRisk) { sl = px - minRisk; risk = minRisk; }
+      if (risk > CFG.maxRiskAtr * a) return { miss: 'wide', q };
+    }
     let oppLo = Infinity;
     for (const z of zones) { if (z.strength < CFG.oppZone) continue; const o = mzone(z, dir); if (o.lo > px + 0.2 * risk && o.lo < oppLo) oppLo = o.lo; }
     const room = oppLo - px - 0.1 * a;
-    if (room < CFG.minRoomR * risk) return { miss: 'noroom', q };
-    const tp1 = px + Math.min(CFG.rr1 * risk, room);
-    let tp2 = px + CFG.rr2 * risk;
-    if (isFinite(oppLo)) tp2 = Math.min(tp2, Math.max(tp1, oppLo - 0.1 * a));
+    if (room < (FP ? FP.tp1 * ctx.point : CFG.minRoomR * risk)) return { miss: 'noroom', q };
+    let tp1 = px + Math.min(CFG.rr1 * risk, room);
+    let tp2 = px + CFG.rr2 * risk, tp3 = null;
+    if (FP) { tp1 = px + FP.tp1 * ctx.point; tp2 = px + FP.tp2 * ctx.point; tp3 = px + FP.tp3 * ctx.point; }
+    else if (isFinite(oppLo)) tp2 = Math.min(tp2, Math.max(tp1, oppLo - 0.1 * a));
     const rrEff = (tp1 - px) / risk;
     const trigPts = (engulf ? 20 : pin ? 18 : reclaim ? 14 : 10) + (pin && engulf ? 4 : 0) + (reclaim && (pin || engulf) ? 2 : 0);
     // v14: 3 ปัจจัยบริบทที่เป็นอิสระจากกัน (ไม่นับซ้ำกับโซน/ทริกเกอร์) — เป็นคะแนน soft ไม่ใช่ตัวบล็อก
@@ -289,7 +295,7 @@
     const feat = { ss: F.ss, hr: F.hr, bias: biasRel, pd, pos: posD, reg: F.reg, vol: F.vol, eff: F.eff, disp, atr: F.atr, atrPct: F.atrPct };
     // signature: หมวดหมู่ย่อๆ สำหรับจัดกลุ่มรูปแบบที่คล้ายกันภายหลัง (ไม่ใช้ผลลัพธ์ในอนาคต)
     const sig = [F.ss, biasRel > 0 ? 'bA' : biasRel < 0 ? 'bC' : 'bN', pd, F.reg, F.vol, disp, trigCode, sweep ? 'sw' : '--', q.flip ? 'fl' : '--'].join('|');
-    return { q, px, sl, risk, tp1, tp2, rrEff, trigName, trigCode, sweep, parts, score, feat, sig, trigger: true };
+    return { q, px, sl, risk, tp1, tp2, tp3, rrEff, trigName, trigCode, sweep, parts, score, feat, sig, trigger: true };
   }
 
   /* ---------- M1: ตัดสินใจที่แท่งปิด i ---------- */
@@ -338,7 +344,7 @@
     return {
       dir, status: 'signal', info, why: whyL, score, conf: Math.min(99, score), grade: lvl === 3 ? 'A+' : lvl === 2 ? 'A' : 'B', lvl, parts: r.parts, feat: r.feat, sig: r.sig, trigCode: r.trigCode,
       setup: r.q.flip ? (dir > 0 ? 'รีเทสต์แนวที่กลายเป็นแนวรับ' : 'รีเทสต์แนวที่กลายเป็นแนวต้าน') : r.sweep ? (dir > 0 ? 'แทงไส้ใต้แนวรับ แล้วเด้งกลับ' : 'แทงไส้เหนือแนวต้าน แล้วย่อกลับ') : (dir > 0 ? 'เด้งจากแนวรับ' : 'ปฏิเสธแนวต้าน'),
-      trigger: r.trigName, entry: back(r.px), sl: back(r.sl), tp1: back(r.tp1), tp2: back(r.tp2), risk: r.risk, rr1: r.rrEff,
+      trigger: r.trigName, entry: back(r.px), sl: back(r.sl), tp1: back(r.tp1), tp2: back(r.tp2), tp3: r.tp3 == null ? null : back(r.tp3), risk: r.risk, rr1: r.rrEff,
       zone: { lo: zlo, hi: zhi, mid: (zlo + zhi) / 2, strength: r.q.z.strength, flip: r.q.flip, touches: r.q.z.touches },
       i, bar: c.t + MIN,
     };
@@ -402,7 +408,7 @@
       if (sim.skip) { skips.push({ i, bar: s.bar, dir: s.dir, why: sim.why, slipR: sim.slipR, score: s.score, grade: s.grade, sig: s.sig, entry: s.entry, sl: s.sl, tp1: s.tp1, tp2: s.tp2, risk: s.risk, parts: s.parts, feat: s.feat, trigCode: s.trigCode, zone: [s.zone.lo, s.zone.hi, s.zone.strength, s.zone.touches, s.zone.flip ? 1 : 0] }); continue; }
       if (sim.open) { open = Object.assign({}, s, { entryFill: sim.entry, riskA: sim.riskA, entryT: d[i + 1].t, slipR: sim.slipR, stop: sim.stop }); break; }
       res.push({ i, bar: s.bar, t: d[i + 1].t, dir: s.dir, win: sim.win, r: sim.r, kind: sim.kind, exitI: sim.exitI, exitT: sim.exitT, lvl: s.lvl, grade: s.grade, conf: s.conf,
-        entry: sim.entry, sl: s.sl, tp1: s.tp1, tp2: s.tp2, setup: s.setup, zmid: s.zone.mid,
+        entry: sim.entry, sl: s.sl, tp1: s.tp1, tp2: s.tp2, tp3: s.tp3, setup: s.setup, zmid: s.zone.mid,
         // ข้อมูลประกอบสำหรับ journal
         score: s.score, parts: s.parts, feat: s.feat, sig: s.sig, trigCode: s.trigCode, risk: s.risk, plan: s.entry, zone: [s.zone.lo, s.zone.hi, s.zone.strength, s.zone.touches, s.zone.flip ? 1 : 0],
         cost: sim.cost, slipR: sim.slipR, mfe: sim.mfe, mae: sim.mae, bars: sim.bars, both: sim.both, gap: sim.gap, riskA: sim.riskA });

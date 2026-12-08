@@ -123,10 +123,11 @@
   /* ---------- กลยุทธ์อัตโนมัติ: ดึงประวัติ → ให้ worker เลือกค่า → ใช้เฉพาะชุดที่ผ่านข้อมูลทดสอบ ---------- */
   const O = window.NoarOptimizer, BASE = Object.assign({}, E.CFG), opt = {};
   let worker = null, optBusy = false;
-  const proven = () => !!(opt[pref.sym] && opt[pref.sym].ok);   // แสดง/แจ้งสัญญาณเฉพาะเมื่อกลยุทธ์ผ่านการทดสอบ
+  const USE_OPT = false;   // v20: ปิด Auto-strategy/ด่านตรวจ optimizer — เดิมต้องผ่านด่านนี้ก่อนถึงจะโชว์สัญญาณ ทำให้ออกไม้น้อยมาก
+  const proven = () => true;   // แสดง/แจ้งสัญญาณเฉพาะเมื่อกลยุทธ์ผ่านการทดสอบ
   function applyStrategy() {
     const r = opt[pref.sym];
-    Object.assign(E.CFG, BASE, { spreadPct: O.COST[S().kind] }, r && r.ok ? r.p : null);
+    Object.assign(E.CFG, BASE, { spreadPct: O.COST[S().kind] }, USE_OPT && r && r.ok ? r.p : null);
   }
   async function history(src) {
     if (src.src === 'yf') return (await fetchJSON('/api/candles?h=1&s=' + encodeURIComponent(src.api), 20000)).candles.map(parseK);
@@ -140,7 +141,7 @@
   }
   async function runOptimizer() {
     const sym = pref.sym, src = S();
-    if (optBusy || !window.Worker || (opt[sym] && Date.now() - opt[sym].at < 3 * 3600000)) return;
+    if (!USE_OPT || optBusy || !window.Worker || (opt[sym] && Date.now() - opt[sym].at < 3 * 3600000)) return;
     optBusy = true;
     try {
       let h = (await history(src)).filter((c) => c.t + BAR < now());
@@ -212,9 +213,9 @@
     let m = cs.length;
     while (m > 0 && cs[m - 1].t + BAR > tFetch - 250) m--;
     if (m < E.CFG.warm + 30) { closedLen = m; return; }
-    const closed = cs.slice(0, m), I = E.prepare({ m1: closed }, { kind: S().kind });
+    const closed = cs.slice(0, m), I = E.prepare({ m1: closed }, { kind: S().kind, point: S().kind === 'fx' ? Math.pow(10, -S().dec) : 0 });   // SL/TP คงที่เป็นจุด ใช้กับ Forex (คริปโตยังใช้ ATR)
     const L = learn[S().kind];
-    I.sym = pref.sym; I.block = new Set((L && L.block) || []); I.blockFrom = (liveFrom || closed[m - 1].t + BAR) - 1;
+    I.sym = pref.sym; I.block = new Set();   // v20: ไม่ตัดเงื่อนไขตามผล DB เก่า (เก็บมาจากค่าตั้งเดิม RR 1.5) I.blockFrom = (liveFrom || closed[m - 1].t + BAR) - 1;
     const A = E.analyze(I);
     closedLen = m; res = A.res; openT = A.open;
     if (liveFrom == null) liveFrom = closed[m - 1].t + BAR;
@@ -233,7 +234,7 @@
     lastResT = lr ? lr.exitT : 0;
     const s = A.last, bar = closed[m - 1].t + BAR;
     cur = { dir: s.dir, lvl: s.lvl, bar, conf: s.conf || 0, grade: s.grade, setup: s.setup || '', why: s.why || [], status: s.status, info: s.info, parts: s.parts,
-      plan: s.dir ? { entry: s.entry, sl: s.sl, tp1: s.tp1, tp2: s.tp2, risk: s.risk } : null, zone: s.zone || null, cooled: A.cooled, prep: !s.dir && !A.open ? A.prep : null };
+      plan: s.dir ? { entry: s.entry, sl: s.sl, tp1: s.tp1, tp2: s.tp2, tp3: s.tp3, risk: s.risk } : null, zone: s.zone || null, cooled: A.cooled, prep: !s.dir && !A.open ? A.prep : null };
     if (armed && bar !== lastAlertBar) {
       lastAlertBar = bar;
       if (s.dir && proven() && !guard(now())) onSignal(s, bar);
@@ -354,7 +355,6 @@
   if (pref.sys && sysOK()) getSW();
 
   $('#bell').addEventListener('click', openSheet);
-  $('#nbtn').addEventListener('click', () => { closeSide(); openSheet(); });
   $('#cls').addEventListener('click', closeSheet);
   $('#ov').addEventListener('click', closeSheet);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#sheet').hidden) closeSheet(); });
@@ -509,7 +509,7 @@
     } else if (openT && E.liveCheck(openT, run || last).state === 'open') {
       const buy = openT.dir > 0, lc = E.liveCheck(openT, run || last), r = lc.r;
       cls += buy ? ' buy' : ' sell'; word = buy ? 'BUY' : 'SELL';
-      plan = { entry: openT.entryFill, sl: openT.stop || openT.sl, tp1: openT.tp1, tp2: openT.tp2, risk: openT.riskA, open: true };
+      plan = { entry: openT.entryFill, sl: openT.stop || openT.sl, tp1: openT.tp1, tp2: openT.tp2, tp3: openT.tp3, risk: openT.riskA, open: true };
       sub = lc.state === 'tp1' ? 'ราคาถึง TP1 แล้ว รอยืนยันเมื่อแท่งปิด' : lc.state === 'sl' ? 'ราคาแตะ SL แล้ว รอยืนยันเมื่อแท่งปิด' : 'ถือไม้อยู่ · รอถึง TP1 หรือ SL';
       live = 'ตอนนี้ <b class="' + rClass(r) + '">' + fmtR(r) + '</b> · เข้าที่ ' + fmt(openT.entryFill);
       why = chips(openT.setup, openT.zone) + openT.why.map((w) => '<span>' + esc(w) + '</span>').join('');
@@ -532,10 +532,12 @@
       const rr = (v) => (Math.abs(v - plan.entry) / plan.risk).toFixed(1) + 'R';
       setT('#plE', fmt(plan.entry)); setT('#plS', fmt(plan.sl)); setT('#plT', fmt(plan.tp1)); setT('#plU', fmt(plan.tp2));
       setT('#plSr', '−1R'); setT('#plTr', '+' + rr(plan.tp1)); setT('#plUr', '+' + rr(plan.tp2));
+      if (plan.tp3 != null) { setT('#plV', fmt(plan.tp3)); setT('#plVr', '+' + rr(plan.tp3)); }
       setT('#plEl', plan.open ? 'ราคาเข้า' : 'ENTRY');
     }
     $('#plan').hidden = !plan;
     if (plan) $('#plU').parentElement.hidden = Math.abs(plan.tp2 - plan.tp1) < plan.risk * 0.05;
+    $('#plV').parentElement.hidden = !plan || plan.tp3 == null;
     setC('#hero', cls);
     setC('#sig', 'sig' + (sm ? ' sm' : ''));
     setT('#sig', word);

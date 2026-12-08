@@ -307,14 +307,23 @@ header>a.nlogo b{font-size:clamp(42px,10vw,58px)}
 </defs></svg>
 <style>
 .wrap{grid-template-columns:minmax(0,1fr)}
-#bell,#live{display:none}
+#live{display:none}
+.top{gap:6px}
+.top .nlogo{min-width:0;padding-right:6px}
+.top .nlogo b{font-size:clamp(28px,9vw,36px);letter-spacing:1px}
+@media(max-width:380px){.top{padding-left:10px;padding-right:10px}.top .nlogo small{letter-spacing:3px}}
+.top .nlogo small{font-size:clamp(10px,2.8vw,12px);letter-spacing:5px}
+.sdh .nlogo b{font-size:38px}
+.sdh .nlogo small{font-size:12px}
+.pairb{padding:0 8px 0 11px}
 .hero .sig{font-size:clamp(130px,43vw,220px);letter-spacing:4px;margin:18px 0}
 .hero .sig.sm{font-size:clamp(76px,24vw,120px)}
 .wl{grid-template-columns:1fr auto 1fr;align-items:center}
 .wl>div+div{border-left:0}
 .wl>div:nth-child(2){order:-1}
 .wl>.wr{--p:0;--rc:var(--green);width:128px;height:128px;border-radius:50%;display:grid;place-content:center;background:radial-gradient(closest-side,#140d12 82%,transparent 84%),conic-gradient(var(--rc) calc(var(--p)*1%),rgba(255,255,255,.08) 0)}
-.plan{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.plan{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px}
+.plan>div{padding:6px 6px}.plan b{font-size:12.5px}.plan span{font-size:9.5px;letter-spacing:.2px}
 .plan>[hidden]{display:none}
 </style>
 <div class="wrap">
@@ -340,6 +349,7 @@ header>a.nlogo b{font-size:clamp(42px,10vw,58px)}
       <div class="s"><span>SL <em id="plSr"></em></span><b id="plS">—</b></div>
       <div class="t"><span>TP1 <em id="plTr"></em></span><b id="plT">—</b></div>
       <div class="u"><span>TP2 <em id="plUr"></em></span><b id="plU">—</b></div>
+      <div class="u"><span>TP3 <em id="plVr"></em></span><b id="plV">—</b></div>
     </div>
     <div class="why" id="why"></div>
     <div class="wl" id="wl" aria-label="สถิติผลสัญญาณ">
@@ -378,7 +388,6 @@ header>a.nlogo b{font-size:clamp(42px,10vw,58px)}
     <div class="ubar" id="ubw"><i id="ub"></i></div>
     <div class="sdt">ติดต่อเรา</div>
     <div id="contacts" style="display:grid;gap:8px"></div>
-    <button class="out" id="nbtn" type="button" style="width:100%">แจ้งเตือนและตั้งค่า</button>
     <a class="out" href="/api/logout">ออกจากระบบ</a>
     <p class="foot">สัญญาณเป็นเครื่องมือช่วยตัดสินใจ ไม่ใช่คำแนะนำการลงทุน · ผลคิดเป็น R (ความเสี่ยงต่อไม้) ตาม SL/TP ที่แสดง ไม่รวมสเปรดที่โบรกเกอร์ของคุณ และไม่รับประกันผล</p>
   </div>
@@ -414,6 +423,5 @@ header>a.nlogo b{font-size:clamp(42px,10vw,58px)}
 <script src="journal.js"></script>
 <script src="optimizer.js"></script>
 <script src="app.js"></script>
-<script src="summary.js"></script>
 </body>
 </html>
