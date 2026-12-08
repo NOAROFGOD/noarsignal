@@ -2,6 +2,7 @@
 // คริปโตดึงตรงจาก Binance ในเบราว์เซอร์ ไม่ผ่านที่นี่ · ต้องล็อกอิน · แคชที่ edge 4 วินาที (ทุกคนใช้ร่วมกัน)
 const ALLOW = new Set([
   'EURUSD=X', 'GBPUSD=X', 'USDJPY=X', 'AUDUSD=X', 'USDCAD=X', 'USDCHF=X', 'NZDUSD=X', 'EURJPY=X', 'GBPJPY=X', 'AUDJPY=X', 'EURGBP=X',
+  'EURCHF=X', 'EURAUD=X', 'EURCAD=X', 'EURNZD=X', 'GBPAUD=X', 'GBPCAD=X', 'GBPCHF=X', 'GBPNZD=X', 'AUDCAD=X', 'AUDCHF=X', 'AUDNZD=X', 'CADJPY=X', 'CHFJPY=X', 'NZDJPY=X', 'CADCHF=X', 'NZDCAD=X', 'NZDCHF=X',
 ]);
 const json = (o, s = 200, extra = {}) =>
   new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra } });
