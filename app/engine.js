@@ -1,4 +1,6 @@
-/* NOARSignal Engine v10 — M1 Support/Resistance scalper (ฟังก์ชันล้วน ไม่แตะ DOM)
+/* NOARSignal Engine v14 — M1 Support/Resistance scalper + บริบท SMC/ICT แบบเบา (ฟังก์ชันล้วน ไม่แตะ DOM)
+ * v14: คะแนนเพิ่ม 3 ปัจจัยอิสระ (เทรนด์ M15 ที่สร้างจาก M1 ปิดแล้ว · Premium/Discount · Killzone) · บันทึกบริบทตอนตัดสินใจ (feature/signature) ·
+ *       simulate เก็บ MFE/MAE/สลิป/ไม้กำกวม · analyze คืน near-miss, blocked (พร้อมผลสมมติ), skips เพื่อให้ journal.js บันทึกก่อนเก็บสถิติ
  * โซน  : Swing pivot M1 → จัดกลุ่มเป็นโซน (≥2 จุด หรือจุดเดียวที่ราคาเด้งหนีแรง) · คะแนนตามจำนวนครั้ง/ความใหม่ · ตรวจ Flip
  * เข้าไม้: แท่ง M1 ปิดแล้วแตะ/แทงไส้ผ่านโซนแล้วปิดกลับ (Pin / Engulfing / ปิดกลับเหนือแนว / แท่งเด้ง) → เข้าที่ open แท่งถัดไป ทันที ไม่ต้องรอเตรียมพร้อม
  * PREPARE: คำเตือนล่วงหน้า 1 แท่งสำหรับหน้าจอเท่านั้น ไม่ใช่เงื่อนไขออกไม้
@@ -8,7 +10,7 @@
   'use strict';
   const MIN = 60000;
   const CFG = {
-    version: 'v10-M1',
+    version: 'v14-M1',
     warm: 50, atrP: 14,
     piv: [2, 1],              // Swing pivot [ซ้าย, ขวา] — ยืนยันหลัง 1 แท่ง
     look: 300, halfLife: 160,
@@ -24,7 +26,22 @@
     killN: 10, killR: -5, killBars: 20,
     minAtrPct: 0.00004, spikeMult: 3.5, spreadPct: 0.00003, flipLook: 60,
     approachAtr: 1.2,         // PREPARE: ราคาห่างขอบโซนไม่เกินกี่ ATR
+    // ---- v14: บริบท (ยังไม่ผ่านการ tune กับข้อมูลจริง — ค่าตั้งต้นเชิงอนุรักษ์ ปรับหลังมีข้อมูลที่บันทึกไว้พอ) ----
+    biasEma: 20, biasSlopeN: 3, biasSlopeAtr: 1.0,   // เทรนด์: EMA20 ของแท่ง M15 ที่ปิดแล้ว (รวมจาก M1) · เอียงใน 3 แท่ง ≥ 1 ATR(M1)
+    wBiasWith: 6, wBiasAgainst: -8,                  // ตามเทรนด์ +6 · สวนเทรนด์ −8 · เป็นกลาง 0 (ปัจจัยแบบ soft ไม่ใช่ตัวบล็อก)
+    pdLook: 240, pdFav: 0.4, pdUnfav: 0.6, wPdFav: 0, wPdUnfav: 0,   // Premium/Discount ของช่วง 240 แท่ง M1 — บันทึกอย่างเดียว (น้ำหนัก 0): ตรวจแล้วขัดกับปัจจัยเทรนด์ (ไม้ตามเทรนด์เกือบทั้งหมดอยู่ฝั่ง "ไม่ได้เปรียบ" จึงหักล้างกัน) รอข้อมูลจริงก่อนให้คะแนน
+    kzLon: [7, 10], kzNy: [12, 15], wKz: 3,          // Killzone (UTC · ไม่ปรับ DST) +3
+    effLook: 30, effTrend: 0.35, effRange: 0.15, volHi: 1.5, volLo: 0.7,   // จัดหมวด regime เพื่อบันทึกอย่างเดียว ไม่มีผลต่อคะแนน
   };
+  // แฮชของค่าตั้ง (FNV-1a) ใช้ติดป้ายทุกระเบียนใน journal — แก้ CFG แล้วแฮชเปลี่ยน แยกข้อมูลคนละชุดได้
+  function cfgHash() {
+    const o = Object.assign({}, CFG); delete o.version;
+    const t = JSON.stringify(o, Object.keys(o).sort());
+    let h = 0x811c9dc5;
+    for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+    return h.toString(16).padStart(8, '0');
+  }
+
 
 
   /* ---------- indicators ---------- */
@@ -62,10 +79,53 @@
     return a;
   }
 
-  // data = { m1 } (ฟิลด์อื่นถูกเมิน — v9 ไม่ใช้ MTF)
+  // รวม M1 → M15 (จากแท่ง M1 ที่มีเท่านั้น ไม่ใช้ฟีดอื่น) · ptr[i] = แท่ง M15 ล่าสุดที่ "ปิดแล้ว" ณ เวลาปิดของแท่ง M1 ที่ i (ไม่เคยแตะแท่งที่กำลังก่อตัว)
+  function buildM15(d) {
+    const B = 15 * MIN, bars = [];
+    for (let i = 0; i < d.length; i++) {
+      const b = Math.floor(d[i].t / B), x = bars[bars.length - 1];
+      if (!x || x.b !== b) bars.push({ b, c: d[i].c });
+      else x.c = d[i].c;
+    }
+    const e = ema(bars.map((x) => x.c), CFG.biasEma), ptr = new Int32Array(d.length);
+    let k = -1;
+    for (let i = 0; i < d.length; i++) {
+      const tc = d[i].t + MIN;
+      while (k + 1 < bars.length && (bars[k + 1].b + 1) * B <= tc) k++;
+      ptr[i] = k;
+    }
+    return { bars, ema: e, ptr };
+  }
+
+  // data = { m1 } (ฟิลด์อื่นถูกเมิน — ไม่ใช้ MTF จากฟีดภายนอก)
   function prepare(data, opts) {
     const d = data.m1, o = opts || {}, a = atr(d, CFG.atrP);
-    return { d, atr: a, atrSlow: ema(a, 100), piv: pivots(d, CFG.piv[0], CFG.piv[1]), kind: o.kind || 'crypto', zc: {} };
+    return { d, atr: a, atrSlow: ema(a, 100), piv: pivots(d, CFG.piv[0], CFG.piv[1]), kind: o.kind || 'crypto', zc: {}, m15: buildM15(d) };
+  }
+
+  /* ---------- v14: บริบท ณ แท่งตัดสินใจ i (ใช้เฉพาะแท่งปิดถึง i) ---------- */
+  function biasAt(ctx, i) {
+    const m = ctx.m15, k = m.ptr[i], n = CFG.biasSlopeN;
+    if (k < CFG.biasEma + n) return 0;
+    const slope = m.ema[k] - m.ema[k - n], thr = CFG.biasSlopeAtr * ctx.atr[i], c = m.bars[k].c;
+    return c > m.ema[k] && slope > thr ? 1 : c < m.ema[k] && slope < -thr ? -1 : 0;
+  }
+  function ctxFeat(ctx, i) {
+    const d = ctx.d, a = ctx.atr[i], px = d[i].c;
+    const hr = Math.floor((d[i].t + MIN) / 3600000) % 24;
+    const ss = hr >= CFG.kzLon[0] && hr < CFG.kzLon[1] ? 'LON' : hr >= CFG.kzNy[0] && hr < CFG.kzNy[1] ? 'NY' : hr < 7 ? 'ASIA' : 'OFF';
+    let hi = -Infinity, lo = Infinity;
+    for (let j = Math.max(0, i - CFG.pdLook + 1); j <= i; j++) { if (d[j].h > hi) hi = d[j].h; if (d[j].l < lo) lo = d[j].l; }
+    const pos = hi > lo ? (px - lo) / (hi - lo) : 0.5;
+    let net = 0, path = 0; const j0 = Math.max(1, i - CFG.effLook + 1);
+    for (let j = j0; j <= i; j++) path += Math.abs(d[j].c - d[j - 1].c);
+    net = Math.abs(d[i].c - d[j0 - 1].c);
+    const eff = path > 0 ? net / path : 0, vr = ctx.atrSlow[i] > 0 ? a / ctx.atrSlow[i] : 1;
+    return {
+      ss, hr, pos, bias: biasAt(ctx, i), eff,
+      reg: eff >= CFG.effTrend ? 'trend' : eff <= CFG.effRange ? 'range' : 'mix',
+      vol: vr >= CFG.volHi ? 'hi' : vr <= CFG.volLo ? 'lo' : 'norm', vr, atr: a, atrPct: px > 0 ? a / px : 0,
+    };
   }
 
   /* ---------- โซน S/R จาก M1 ---------- */
@@ -130,7 +190,7 @@
   const mirror = (b) => ({ o: -b.o, h: -b.l, l: -b.h, c: -b.c });
   const barOf = (d, j, dir) => (dir > 0 ? d[j] : mirror(d[j]));
   const mzone = (z, dir) => (dir > 0 ? { z, lo: z.lo, hi: z.hi, mid: z.mid, flip: z.flip === 1 } : { z, lo: -z.hi, hi: -z.lo, mid: -z.mid, flip: z.flip === -1 });
-  const nope = (status, info) => ({ dir: 0, status, info: info || null, why: [], score: 0, lvl: 0 });
+  const nope = (status, info, near) => ({ dir: 0, status, info: info || null, why: [], score: 0, lvl: 0, near: near || null });
   const busy = (st, zmid, a, bar) => { for (const l of st.zoneLast) if (bar - l.i < CFG.zoneCool && Math.abs(l.zmid - zmid) < 0.5 * a) return true; return false; };
 
   // ตัวกรองสภาพตลาด · bar = แท่งที่จะใช้ตัดสิน (ใช้ร่วมกันระหว่าง "เตรียมพร้อม" กับ "สัญญาณ")
@@ -211,12 +271,24 @@
     if (isFinite(oppLo)) tp2 = Math.min(tp2, Math.max(tp1, oppLo - 0.1 * a));
     const rrEff = (tp1 - px) / risk;
     const trigPts = (engulf ? 20 : pin ? 18 : reclaim ? 14 : 10) + (pin && engulf ? 4 : 0) + (reclaim && (pin || engulf) ? 2 : 0);
+    // v14: 3 ปัจจัยบริบทที่เป็นอิสระจากกัน (ไม่นับซ้ำกับโซน/ทริกเกอร์) — เป็นคะแนน soft ไม่ใช่ตัวบล็อก
+    const F = ctxFeat(ctx, i), posD = dir > 0 ? F.pos : 1 - F.pos;           // มุมกระจก: ต่ำ = discount (BUY) / premium (SELL)
+    const biasRel = F.bias === 0 ? 0 : F.bias === dir ? 1 : -1;
+    const pd = posD <= CFG.pdFav ? 'fav' : posD >= CFG.pdUnfav ? 'unf' : 'mid';
+    const bd = body / a, disp = bd >= 0.8 ? 's' : bd >= 0.3 ? 'm' : 'w';
+    const trigCode = engulf ? 'ENG' : pin ? 'PIN' : reclaim ? 'RCL' : 'BNC';
     const parts = {
       zone: Math.round(q.z.strength * 0.4), trig: trigPts, sweep: sweep ? 8 : 0, flip: q.flip ? 6 : 0,
       room: isFinite(oppLo) ? Math.round(Math.min(1, (room / risk - CFG.minRoomR) / 1.5) * 10) : 10, touches: q.z.touches >= 3 ? 4 : 0,
+      bias: biasRel > 0 ? CFG.wBiasWith : biasRel < 0 ? CFG.wBiasAgainst : 0,
+      pd: pd === 'fav' ? CFG.wPdFav : pd === 'unf' ? CFG.wPdUnfav : 0,
+      kz: F.ss === 'LON' || F.ss === 'NY' ? CFG.wKz : 0,
     };
-    const score = parts.zone + parts.trig + parts.sweep + parts.flip + parts.room + parts.touches;
-    return { q, px, sl, risk, tp1, tp2, rrEff, trigName, sweep, parts, score, trigger: true };
+    const score = parts.zone + parts.trig + parts.sweep + parts.flip + parts.room + parts.touches + parts.bias + parts.pd + parts.kz;
+    const feat = { ss: F.ss, hr: F.hr, bias: biasRel, pd, pos: posD, reg: F.reg, vol: F.vol, eff: F.eff, disp, atr: F.atr, atrPct: F.atrPct };
+    // signature: หมวดหมู่ย่อๆ สำหรับจัดกลุ่มรูปแบบที่คล้ายกันภายหลัง (ไม่ใช้ผลลัพธ์ในอนาคต)
+    const sig = [F.ss, biasRel > 0 ? 'bA' : biasRel < 0 ? 'bC' : 'bN', pd, F.reg, F.vol, disp, trigCode, sweep ? 'sw' : '--', q.flip ? 'fl' : '--'].join('|');
+    return { q, px, sl, risk, tp1, tp2, rrEff, trigName, trigCode, sweep, parts, score, feat, sig, trigger: true };
   }
 
   /* ---------- M1: ตัดสินใจที่แท่งปิด i ---------- */
@@ -232,21 +304,31 @@
     }
     if (!zones.length) return nope('nozone', info);
     let best = null, why = 'nozone';
+    const near = [], zOf = (dir, q) => (dir > 0 ? [q.lo, q.hi] : [-q.hi, -q.lo]), bk = (dir, v) => (dir > 0 ? v : -v);
     for (const dir of [1, -1]) {
       const r = evalDir(ctx, i, dir, zones, st);
       if (!r) continue;
-      if (r.miss) { why = r.miss; continue; }
-      if (r.score < CFG.minScore) { why = 'lowscore'; continue; }
+      if (r.miss) {   // เกือบเป็นสัญญาณ: แตะโซนแล้วแต่ถูกคัดออก (ไม่นับ 'trigger' เพราะเกิดบ่อยมาก)
+        why = r.miss;
+        if (r.miss !== 'trigger') near.push({ dir, miss: r.miss, i, bar: c.t + MIN, zone: zOf(dir, r.q).concat([r.q.z.strength, r.q.z.touches, r.q.flip ? 1 : 0]) });
+        continue;
+      }
+      if (r.score < CFG.minScore) {   // มีแผนครบ แต่คะแนนไม่ถึง → เก็บแผนไว้ให้ journal จำลองผล (ใช้ประเมินว่า minScore เหมาะไหม)
+        why = 'lowscore';
+        near.push({ dir, miss: 'lowscore', i, bar: c.t + MIN, score: r.score, parts: r.parts, feat: r.feat, sig: r.sig, trigCode: r.trigCode,
+          entry: bk(dir, r.px), sl: bk(dir, r.sl), tp1: bk(dir, r.tp1), tp2: bk(dir, r.tp2), risk: r.risk, zone: zOf(dir, r.q).concat([r.q.z.strength, r.q.z.touches, r.q.flip ? 1 : 0]) });
+        continue;
+      }
       if (!best || r.score > best.r.score) best = { dir, r };
     }
-    if (!best) return nope(why, info);
+    if (!best) return nope(why, info, near.length ? near : null);
     const { dir, r } = best, back = (v) => (dir > 0 ? v : -v), score = r.score;
     const lvl = score >= CFG.gradeAplus ? 3 : score >= CFG.gradeA ? 2 : 1;
     const zlo = Math.min(back(r.q.lo), back(r.q.hi)), zhi = Math.max(back(r.q.lo), back(r.q.hi));
     const whyL = [(dir > 0 ? 'แนวรับ ' : 'แนวต้าน ') + r.q.z.touches + ' จุด', r.trigName];
     if (r.sweep) whyL.push('แทงไส้แล้วปิดกลับ'); if (r.q.flip) whyL.push('Flip รีเทสต์');
     return {
-      dir, status: 'signal', info, why: whyL, score, conf: Math.min(99, score), grade: lvl === 3 ? 'A+' : lvl === 2 ? 'A' : 'B', lvl, parts: r.parts,
+      dir, status: 'signal', info, why: whyL, score, conf: Math.min(99, score), grade: lvl === 3 ? 'A+' : lvl === 2 ? 'A' : 'B', lvl, parts: r.parts, feat: r.feat, sig: r.sig, trigCode: r.trigCode,
       setup: r.q.flip ? (dir > 0 ? 'รีเทสต์แนวที่กลายเป็นแนวรับ' : 'รีเทสต์แนวที่กลายเป็นแนวต้าน') : r.sweep ? (dir > 0 ? 'แทงไส้ใต้แนวรับ แล้วเด้งกลับ' : 'แทงไส้เหนือแนวต้าน แล้วย่อกลับ') : (dir > 0 ? 'เด้งจากแนวรับ' : 'ปฏิเสธแนวต้าน'),
       trigger: r.trigName, entry: back(r.px), sl: back(r.sl), tp1: back(r.tp1), tp2: back(r.tp2), risk: r.risk, rr1: r.rrEff,
       zone: { lo: zlo, hi: zhi, mid: (zlo + zhi) / 2, strength: r.q.z.strength, flip: r.q.flip, touches: r.q.z.touches },
@@ -255,18 +337,26 @@
   }
 
   /* ---------- จำลองผลไม้: เข้าที่ open ของแท่งถัดไป ---------- */
+  // เก็บข้อมูลประกอบทุกไม้: slipR (open หนีจากจุดเข้าในแผนกี่ R) · mfe/mae (ราคาไปทางที่ได้/เสียสุดกี่ R ก่อนจบ) · both (แท่งที่จบแตะทั้ง SL และ TP1 = กำกวม นับเป็นแพ้) · gap (open ข้าม SL)
   function simulate(d, i, s) {
     const n = d.length, dir = s.dir, e = d[i + 1].o, riskA = dir * (e - s.sl);
-    if (!(riskA > 0.4 * s.risk) || riskA > 1.6 * s.risk || dir * (s.tp1 - e) <= 0) return { skip: true };   // ราคาเปิดหนีแผนไปแล้ว
+    const slipR = s.entry != null && s.risk > 0 ? dir * (e - s.entry) / s.risk : 0;
+    if (!(riskA > 0.4 * s.risk)) return { skip: true, why: 'near_sl', slipR };           // ราคาเปิดมาชิด/ทะลุ SL แล้ว
+    if (riskA > 1.6 * s.risk) return { skip: true, why: 'far_from_sl', slipR };          // ราคาเปิดหนีแผนไปทางที่ได้เปรียบ/ไกลเกิน
+    if (dir * (s.tp1 - e) <= 0) return { skip: true, why: 'past_tp1', slipR };          // เปิดเลยเป้าไปแล้ว
     const cost = CFG.spreadPct * Math.abs(e) / riskA, end = Math.min(n - 1, i + CFG.maxHold);
-    const fin = (j, kind, r) => ({ exitI: j, exitT: d[j].t + MIN, kind, r, win: r > 0, entry: e, riskA });
+    let mfe = 0, mae = 0;
+    const fin = (j, kind, r, both, gap) => ({ exitI: j, exitT: d[j].t + MIN, kind, r, win: r > 0, entry: e, riskA, cost, slipR, mfe, mae, bars: j - i, both: !!both, gap: !!gap });
     for (let j = i + 1; j <= end; j++) {
       const b = d[j];
-      if (dir > 0 ? b.l <= s.sl : b.h >= s.sl) return fin(j, 'sl', -1 - cost);                  // ชน SL ก่อนเสมอถ้าแตะทั้งคู่
-      if (dir > 0 ? b.h >= s.tp1 : b.l <= s.tp1) return fin(j, 'tp1', dir * (s.tp1 - e) / riskA - cost);
+      const fav = dir > 0 ? (b.h - e) / riskA : (e - b.l) / riskA, adv = dir > 0 ? (e - b.l) / riskA : (b.h - e) / riskA;
+      if (fav > mfe) mfe = fav; if (adv > mae) mae = adv;
+      const hitSL = dir > 0 ? b.l <= s.sl : b.h >= s.sl, hitTP = dir > 0 ? b.h >= s.tp1 : b.l <= s.tp1;
+      if (hitSL) return fin(j, 'sl', -1 - cost, hitTP, dir > 0 ? b.o <= s.sl : b.o >= s.sl);   // ชน SL ก่อนเสมอถ้าแตะทั้งคู่ (ไม่ได้จำลองราคาสลิปเมื่อ gap — แค่ติดธง gap)
+      if (hitTP) return fin(j, 'tp1', dir * (s.tp1 - e) / riskA - cost, false, false);
     }
-    if (i + CFG.maxHold <= n - 1) return fin(end, 'time', dir * (d[end].c - e) / riskA - cost);
-    return { open: true, entry: e, riskA };
+    if (i + CFG.maxHold <= n - 1) return fin(end, 'time', dir * (d[end].c - e) / riskA - cost, false, false);
+    return { open: true, entry: e, riskA, slipR, cost };
   }
   // ตรวจไม้ที่ยังเปิดอยู่กับแท่งที่กำลังวิ่ง (ยังไม่ปิด) เพื่อแสดงผลสดในแอป
   function liveCheck(t, bar) {
@@ -278,18 +368,33 @@
   }
 
   // ย้อนดูทุกแท่ง → ไม้ที่จบแล้ว (res) · สัญญาณของแท่งล่าสุด (last) · เตรียมพร้อมสำหรับแท่งถัดไป (prep) · ไม้ที่ยังถืออยู่ (open)
+  // + ข้อมูลสำหรับ journal: near (แตะโซนแต่ถูกคัดออก · lowscore มีผลสมมติ) · blocked (ควรเป็นสัญญาณแต่ติด kill/cool พร้อมผลสมมติ) · skips (ราคาเปิดหนีแผน) · gates (นับแท่งที่ถูกกรองตามเหตุผล)
   function analyze(ctx) {
     const d = ctx.d, n = d.length, res = [], st = { zoneLast: [], coolUntil: 0, killUntil: 0 };
+    const near = [], blocked = [], skips = [], gates = {};
     let last = nope('warm'), open = null, prep = null, seen = false;
+    const shadow = (s) => { const x = simulate(d, s.i, s); return x.skip || x.open ? { sh: null, skipWhy: x.skip ? x.why : null } : { sh: { kind: x.kind, r: x.r, cost: x.cost, bars: x.bars, mfe: x.mfe, mae: x.mae, both: x.both, slipR: x.slipR, entry: x.entry } }; };
     for (let i = CFG.warm; i < n; i++) {
       const s = signalAt(ctx, i, st);
       if (i === n - 1) { last = s; seen = true; if (!s.dir) prep = prepAt(ctx, i, st); break; }
-      if (!s.dir) continue;
+      if (!s.dir) {
+        gates[s.status] = (gates[s.status] || 0) + 1;
+        if (s.near && i + 1 < n) for (const nr of s.near) if (nr.miss === 'lowscore') near.push(Object.assign({}, nr, shadow(Object.assign({ dir: nr.dir }, nr)))); else near.push(nr);
+        if ((s.status === 'kill' || s.status === 'cool') && i + 1 < n) {   // บล็อกเพราะสถานะ (พักหลังแพ้/kill-switch) — ถ้าไม่ถูกบล็อกจะเป็นสัญญาณไหม? จำลองผลไว้ดูว่าตัวกรองช่วยหรือเสียโอกาส
+          const w = signalAt(ctx, i, { zoneLast: st.zoneLast, coolUntil: 0, killUntil: 0 });
+          if (w.dir) blocked.push(Object.assign({ reason: s.status, dir: w.dir, i, bar: w.bar, score: w.score, grade: w.grade, setup: w.setup, parts: w.parts, feat: w.feat, sig: w.sig, trigCode: w.trigCode,
+            entry: w.entry, sl: w.sl, tp1: w.tp1, tp2: w.tp2, risk: w.risk, zone: [w.zone.lo, w.zone.hi, w.zone.strength, w.zone.touches, w.zone.flip ? 1 : 0] }, shadow(w)));
+        }
+        continue;
+      }
       const sim = simulate(d, i, s);
-      if (sim.skip) continue;
-      if (sim.open) { open = Object.assign({}, s, { entryFill: sim.entry, riskA: sim.riskA, entryT: d[i + 1].t }); break; }
-      res.push({ i, t: d[i + 1].t, dir: s.dir, win: sim.win, r: sim.r, kind: sim.kind, exitI: sim.exitI, exitT: sim.exitT, lvl: s.lvl, grade: s.grade, conf: s.conf,
-        entry: sim.entry, sl: s.sl, tp1: s.tp1, tp2: s.tp2, setup: s.setup, zmid: s.zone.mid });
+      if (sim.skip) { skips.push({ i, bar: s.bar, dir: s.dir, why: sim.why, slipR: sim.slipR, score: s.score, grade: s.grade, sig: s.sig, entry: s.entry, sl: s.sl, tp1: s.tp1, tp2: s.tp2, risk: s.risk, parts: s.parts, feat: s.feat, trigCode: s.trigCode, zone: [s.zone.lo, s.zone.hi, s.zone.strength, s.zone.touches, s.zone.flip ? 1 : 0] }); continue; }
+      if (sim.open) { open = Object.assign({}, s, { entryFill: sim.entry, riskA: sim.riskA, entryT: d[i + 1].t, slipR: sim.slipR }); break; }
+      res.push({ i, bar: s.bar, t: d[i + 1].t, dir: s.dir, win: sim.win, r: sim.r, kind: sim.kind, exitI: sim.exitI, exitT: sim.exitT, lvl: s.lvl, grade: s.grade, conf: s.conf,
+        entry: sim.entry, sl: s.sl, tp1: s.tp1, tp2: s.tp2, setup: s.setup, zmid: s.zone.mid,
+        // ข้อมูลประกอบสำหรับ journal
+        score: s.score, parts: s.parts, feat: s.feat, sig: s.sig, trigCode: s.trigCode, risk: s.risk, plan: s.entry, zone: [s.zone.lo, s.zone.hi, s.zone.strength, s.zone.touches, s.zone.flip ? 1 : 0],
+        cost: sim.cost, slipR: sim.slipR, mfe: sim.mfe, mae: sim.mae, bars: sim.bars, both: sim.both, gap: sim.gap, riskA: sim.riskA });
       st.zoneLast.push({ i: sim.exitI, zmid: s.zone.mid });
       if (st.zoneLast.length > 12) st.zoneLast.shift();
       if (!sim.win) st.coolUntil = sim.exitI + CFG.lossCool;
@@ -301,7 +406,7 @@
     }
     if (open) last = nope('open');
     else if (!seen && n > CFG.warm) { last = signalAt(ctx, n - 1, st); if (!last.dir) prep = prepAt(ctx, n - 1, st); }   // ไม้เพิ่งจบที่แท่งล่าสุด
-    return { res, last, prep, open, cooled: last.status === 'kill' || last.status === 'cool', status: st };
+    return { res, last, prep, open, cooled: last.status === 'kill' || last.status === 'cool', status: st, near, blocked, skips, gates };
   }
 
   /* ---------- สรุปผล ---------- */
@@ -322,6 +427,6 @@
 
   function run(data, opts) { const ctx = prepare(data, opts); return Object.assign({ ctx }, analyze(ctx)); }
 
-  root.NoarEngine = { CFG, prepare, signalAt, prepAt, analyze, simulate, liveCheck, stats, lossStreak, maxStreak, zonesAt, run };
+  root.NoarEngine = { CFG, cfgHash, prepare, signalAt, prepAt, analyze, simulate, liveCheck, stats, lossStreak, maxStreak, zonesAt, run };
   if (typeof module !== 'undefined') module.exports = root.NoarEngine;
 })(typeof window !== 'undefined' ? window : globalThis);

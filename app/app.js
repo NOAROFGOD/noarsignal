@@ -45,6 +45,9 @@
   let streak = 0, armed = false, lastAlertBar = 0, closedLen = 0;
   let news = [], me = null, lastRes = null, lastResT = 0;
   const fired = {};
+  const J = window.NoarJournal;
+  let liveFrom = null;            // เวลาปิดของแท่งแรกที่คำนวณหลังเปิดแอป/สลับคู่ — ระเบียนก่อนหน้านี้นับเป็น replay
+  const jSeen = new Set();        // กันเขียนซ้ำในหน่วยความจำ (ฐานข้อมูลก็กันซ้ำด้วย key อยู่แล้ว)
 
   const now = () => Date.now() + off;
   const dec = () => S().dec;
@@ -71,6 +74,16 @@
       } catch (e) { err = e; }
     }
     throw err;
+  }
+  // Forex/ทอง: นาทีที่ไม่มีดีลจะไม่มีแท่ง → เติมแท่งเรียบจากราคาปิดก่อนหน้า (เฉพาะช่องว่างสั้น ≤ 5 นาที) ให้ลำดับแท่งต่อเนื่อง สัญญาณจะไม่หาย
+  function fillGaps(a) {
+    const out = [];
+    for (let i = 0; i < a.length; i++) {
+      const c = a[i], p = out[out.length - 1];
+      if (p) { const k = Math.round((c.t - p.t) / BAR) - 1; if (k > 0 && k <= 5) for (let j = 1; j <= k; j++) out.push({ t: p.t + j * BAR, o: p.c, h: p.c, l: p.c, c: p.c, f: 1 }); }
+      out.push(c);
+    }
+    return out;
   }
   const parseK = (k) => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4] });
   const kpath = (iv, n) => S().src === 'yf' ? '/api/candles?s=' + encodeURIComponent(S().api) : '/api/v3/klines?symbol=' + S().api + '&interval=' + iv + '&limit=' + n;
@@ -100,12 +113,58 @@
         if (j >= 0 && cs[j].t === c.t) cs[j] = c; // แทนแท่งที่เคยยังไม่ปิดด้วยค่าสุดท้าย
         else if (j === cs.length - 1) cs.push(c);
       }
+      if (src.src === 'yf') cs = fillGaps(cs);
       if (cs.length > KEEP) cs = cs.slice(-KEEP);
       tFetch = now(); lastFetch = Date.now(); online = true;
       recompute();
     } catch (e) { online = false; }
     finally { fetching = false; }
   }
+
+  /* ---------- บันทึกข้อมูล (ยังไม่ใช่สถิติ): ทุกสัญญาณ/ไม้/near-miss/blocked พร้อมบริบทและต้นทุน → IndexedDB ---------- */
+  function logJournal(A, ctx) {
+    if (!J) return;
+    try {
+      const recs = J.makeRecords(A, { sym: pref.sym, kind: S().kind, dec: S().dec, ctx, ver: E.CFG.version, cfg: E.cfgHash(), liveFrom });
+      const fresh = recs.filter((x) => { const g = x.key + '|' + x.st + '|' + (x.sh ? x.sh.xk : ''); if (jSeen.has(g)) return false; jSeen.add(g); return true; });
+      if (jSeen.size > 8000) jSeen.clear();
+      fresh.forEach((x) => { if (x.src === 'live') upQ.push(x); });
+      if (upQ.length > 600) upQ.splice(0, upQ.length - 600);
+      if (fresh.length) J.putMany(fresh).catch(() => { fresh.forEach((x) => jSeen.delete(x.key + '|' + x.st + '|' + (x.sh ? x.sh.xk : ''))); });
+    } catch (e) {}
+  }
+  // ส่งระเบียน live ขึ้นฐานข้อมูลกลาง (Cloudflare D1) ทุก ~20 วินาที · ส่งไม่ผ่านจะเก็บคิวไว้ลองใหม่ (ข้อมูลในเครื่องยังอยู่ครบ)
+  const upQ = []; let upBusy = false;
+  async function flushUp() {
+    if (upBusy || !upQ.length) return;
+    upBusy = true;
+    const batch = upQ.slice(0, 150);
+    try {
+      const r = await fetch('/api/journal', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ recs: batch }) });
+      if (r.status === 401) { location.replace('/'); return; }
+      if (r.ok || r.status === 400) upQ.splice(0, batch.length);   // 503 (ยังไม่ผูก DB) / ล่ม = เก็บคิวไว้
+    } catch (e) {} finally { upBusy = false; }
+  }
+  setInterval(flushUp, 20000);
+  async function renderJournal() {
+    const el = $('#jinfo'); if (!el || !J) return;
+    try {
+      const c = await J.counts();
+      el.textContent = 'บันทึกแล้ว ' + c.total + ' รายการ · สัญญาณ/ไม้ ' + c.T + ' · เกือบเข้า ' + c.N + ' · ถูกบล็อก ' + c.B + ' · live ' + c.live + ' / ย้อนหลัง ' + c.replay;
+    } catch (e) { el.textContent = 'เบราว์เซอร์นี้เก็บข้อมูลบนเครื่องไม่ได้ (โหมดส่วนตัว?)'; }
+  }
+  $('#jdl').addEventListener('click', async () => {
+    try {
+      const o = await J.exportBlob(), a = document.createElement('a');
+      a.href = URL.createObjectURL(o.blob); a.download = 'noar-journal-' + new Date().toISOString().slice(0, 10) + '.' + o.ext;
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    } catch (e) { hint('ดาวน์โหลดข้อมูลไม่สำเร็จ'); }
+  });
+  $('#jclr').addEventListener('click', async () => {
+    if (!window.confirm('ลบข้อมูลที่บันทึกไว้ทั้งหมดในเครื่องนี้? (กู้คืนไม่ได้ — ดาวน์โหลดเก็บไว้ก่อนได้)')) return;
+    try { await J.clear(); jSeen.clear(); } catch (e) {}
+    renderJournal();
+  });
 
   const KIND = { tp1: 'ถึงเป้า TP1', sl: 'โดน Stop Loss', time: 'ครบเวลาถือ ปิดที่ราคาตลาด' };
   const fmtR = (r) => (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(2) + 'R';
@@ -117,6 +176,8 @@
     const closed = cs.slice(0, m), I = E.prepare({ m1: closed }, { kind: S().kind });
     const A = E.analyze(I);
     closedLen = m; res = A.res; openT = A.open;
+    if (liveFrom == null) liveFrom = closed[m - 1].t + BAR;
+    logJournal(A, I);
     stats = E.stats(res, WINDOW);
     streak = E.lossStreak(res);
     const d0 = new Date(now()).toDateString();
@@ -199,6 +260,7 @@
     const sysOn = pref.sys && sysOK() && Notification.permission === 'granted';
     $('#sysb').setAttribute('aria-pressed', String(sysOn)); $('#sysb').textContent = 'แจ้งเตือนบนเครื่อง: ' + (sysOn ? 'เปิด' : 'ปิด');
     $('#wlb').setAttribute('aria-pressed', String(!!pref.wake)); $('#wlb').textContent = 'กันจอดับ: ' + (pref.wake ? 'เปิด' : 'ปิด');
+    renderJournal();
     $('#nl').innerHTML = notes.length
       ? notes.map((n) => '<div class="nit' + (n.read ? '' : ' un') + '"><div class="nic ' + n.type + '">' + (ICON[n.type] || '🔔') + '</div><div><b>' + esc(n.title) + '</b>' +
         (n.body ? '<p>' + esc(n.body) + '</p>' : '') + '<small>' + ago(n.t) + '</small></div></div>').join('')
@@ -388,7 +450,10 @@
   function render() {
     const n = now(), open = Math.floor(n / BAR) * BAR, left = open + BAR - n, el = n - open;
     const last = cs[cs.length - 1], run = last && last.t === open ? last : null;
-    const fresh = cur.bar === open && closedLen > E.CFG.warm + 25;
+    // Forex/ทอง: ฟีดมักช้ากว่าเวลาจริงเล็กน้อย → ยอมให้แท่งล่าสุดล้าหลังได้ไม่เกิน 2.5 นาที ไม่ปล่อยให้ขึ้น "…" แล้วสัญญาณหาย
+    const synced = cur.bar === open, lagOK = S().src === 'yf' && cur.bar > 0 && n - cur.bar < 150000;
+    const fresh = (synced || lagOK) && closedLen > E.CFG.warm + 25;
+    const since = n - cur.bar;
     const g = guard(n);
     setT('#symlab', S().label + ' · ' + S().name);
     if (last) { setT('#price', fmt(last.c)); setC('#price', run ? (run.c > run.o ? 'up' : run.c < run.o ? 'dn' : '') : ''); }
@@ -408,13 +473,13 @@
       cls += ' guard'; word = 'งดเทรด'; sm = true;
       sub = n < g.t ? 'ข่าวแรงใกล้ประกาศ งดเข้าไม้' : 'ข่าวเพิ่งออก รอราคานิ่ง';
       live = thTitle(g);
-    } else if (cur.dir) {
+    } else if (cur.dir && since < (S().src === 'yf' ? 2 * BAR : BAR)) {
       const buy = cur.dir > 0, P = cur.plan, moved = P.risk ? cur.dir * (px - P.entry) / P.risk : 0;
-      const late = el > ENTRY_WIN || moved > CHASE_R || moved < -0.5;
+      const late = since > ENTRY_WIN || moved > CHASE_R || moved < -0.5;
       cls += buy ? ' buy' : ' sell'; if (late) cls += ' late';
       word = buy ? 'BUY' : 'SELL'; plan = P;
-      sub = late ? (el > ENTRY_WIN ? 'เลยเวลาเข้า รอจังหวะถัดไป' : moved > CHASE_R ? 'ราคาหนีจุดเข้าไปแล้ว อย่าไล่' : 'ราคาสวนแผนแล้ว รอจังหวะถัดไป') : 'เข้าที่ราคาตลาดตอนนี้ · ตั้ง SL/TP ตามแผน';
-      if (run) live = 'จุดเข้าอ้างอิง ' + fmt(P.entry) + ' · ราคาตอนนี้ ' + fmt(px) + ' (' + (moved >= 0 ? '+' : '−') + Math.abs(moved).toFixed(2) + 'R)';
+      sub = late ? (since > ENTRY_WIN ? 'เลยเวลาเข้า รอจังหวะถัดไป' : moved > CHASE_R ? 'ราคาหนีจุดเข้าไปแล้ว อย่าไล่' : 'ราคาสวนแผนแล้ว รอจังหวะถัดไป') : 'เข้าที่ราคาตลาดตอนนี้ · ตั้ง SL/TP ตามแผน';
+      if (last) live = 'จุดเข้าอ้างอิง ' + fmt(P.entry) + ' · ราคาตอนนี้ ' + fmt(px) + ' (' + (moved >= 0 ? '+' : '−') + Math.abs(moved).toFixed(2) + 'R)';
       why = chips(cur.setup, cur.zone) + cur.why.map((w) => '<span>' + esc(w) + '</span>').join('');
     } else {
       word = 'WAIT'; sm = true; sub = waitText();
@@ -431,7 +496,7 @@
     setT('#sig', word);
     setT('#sub', sub);
     setH('#live', live.indexOf('<b') >= 0 ? live : esc(live));
-    setH('#why', why);
+    setH('#why', '');
 
     renderStats();
     renderResult();
@@ -521,7 +586,7 @@
     if (!SYMS[k] || k === pref.sym) return;
     pref.sym = k; savePref(); syncUI();
     cs = []; armed = false; cur = { dir: 0, lvl: 0, bar: 0, conf: 0, setup: '', why: [], status: '', info: null, cooled: false };
-    res = []; stats = E.stats([]); streak = 0; closedLen = 0; tFetch = 0; openT = null; lastPrepBar = 0;
+    res = []; stats = E.stats([]); streak = 0; closedLen = 0; tFetch = 0; openT = null; lastPrepBar = 0; liveFrom = null;
     lastRes = null; lastResT = 0; online = true; refresh(true);
   });
   function tick() {

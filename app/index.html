@@ -258,24 +258,31 @@ a{color:inherit}
 @keyframes aur2{to{transform:translate3d(6vw,4vh,0) scale(1.1);opacity:.7}}
 @media (prefers-reduced-motion:reduce){.logo,.aur2,.hero.buy .sig,.hero.sell .sig{animation:none}}
 
-/* ===== v12: สัญญาณตัวใหญ่ที่สุด · สถิติ Winrate/WL ===== */
-.hero .px{margin-bottom:2px}
-.sig{font-size:clamp(132px,46vw,250px);line-height:.86;letter-spacing:4px;margin-top:6px}
-.sig.sm{font-size:clamp(72px,24vw,130px);line-height:.95;opacity:.9}
-.hero.buy .sig,.hero.sell .sig{text-shadow:0 0 28px var(--c),0 0 90px var(--c),0 0 3px #fff;animation:pop .35s var(--ease),glow 1.8s ease-in-out .35s infinite}
-@keyframes glow{50%{text-shadow:0 0 44px var(--c),0 0 130px var(--c),0 0 3px #fff;transform:scale(1.015)}}
-.hero.buy .sig{background:linear-gradient(180deg,#b8ffe0,var(--green) 60%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 22px rgba(45,245,152,.55))}
-.hero.sell .sig{background:linear-gradient(180deg,#ffc2cf,#ff3b5c 60%);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 22px rgba(255,45,85,.55))}
-.hero.buy .sig,.hero.sell .sig{text-shadow:none}
-.wl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}
-.wl>div{background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:10px 4px 8px}
-.wl .v{display:block;font-family:var(--disp);font-size:clamp(34px,10vw,46px);line-height:1;font-variant-numeric:tabular-nums}
-.wl span{display:block;margin-top:3px;font-size:11px;letter-spacing:1.5px;color:var(--muted)}
-.wtd{margin-top:10px;font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:pre}
-.dots{display:flex;justify-content:center;flex-wrap:wrap;gap:5px;margin-top:8px;min-height:10px}
-.dots i{width:10px;height:10px;border-radius:50%}
-.dots i.w{background:var(--green);box-shadow:0 0 8px rgba(45,245,152,.7)}
-.dots i.l{background:#ff3b5c;box-shadow:0 0 8px rgba(255,59,92,.7)}
+/* ===== v12.1: เรียบหรู · สัญญาณขนาดพอดี · ไม่มีกล่องเหตุผล ===== */
+.hero .px{margin-bottom:0}
+.why{display:none!important}
+.sig{font-size:clamp(88px,29vw,148px);line-height:.9;letter-spacing:6px;margin-top:10px;font-weight:400}
+.sig.sm{font-size:clamp(46px,14vw,78px);line-height:1;letter-spacing:8px;opacity:.85}
+.hero.buy .sig{background:linear-gradient(180deg,#d7ffee,var(--green) 70%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 0 14px rgba(45,245,152,.38))}
+.hero.sell .sig{background:linear-gradient(180deg,#ffd9e0,#ff4d6d 70%);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none;filter:drop-shadow(0 0 14px rgba(255,77,109,.38))}
+.hero.buy,.hero.sell{box-shadow:0 18px 60px -26px var(--c)}
+.hero.late .sig{opacity:.4}
+.sub{font-size:14px;font-weight:400;letter-spacing:.2px;color:#cdbfc7}
+.live{font-size:13px}
+/* สถิติ: ไม่มีกล่อง เส้นบางๆ คั่นแทน */
+.wl{display:grid;grid-template-columns:repeat(3,1fr);margin-top:18px;padding-top:14px;border-top:1px solid rgba(255,255,255,.08)}
+.wl>div{background:none;border:0;border-radius:0;padding:0 4px}
+.wl>div+div{border-left:1px solid rgba(255,255,255,.08)}
+.wl .v{display:block;font-family:var(--disp);font-size:clamp(28px,8vw,36px);line-height:1;letter-spacing:1px;font-variant-numeric:tabular-nums}
+.wl span{display:block;margin-top:4px;font-size:10px;letter-spacing:2.5px;color:var(--muted)}
+.wtd{margin-top:12px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:pre}
+.dots{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin-top:10px;min-height:8px}
+.dots i{width:7px;height:7px;border-radius:50%}
+.dots i.w{background:var(--green)}
+.dots i.l{background:#ff4d6d}
+/* ลดความฉูดฉาดของโลโก้/การ์ด */
+.logo{animation:none;background:linear-gradient(110deg,#ff6b8a,#ffd9b0);-webkit-background-clip:text;background-clip:text;color:transparent;filter:none;letter-spacing:3px}
+.card{box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 20px 50px -30px rgba(0,0,0,.95)}
 </style>
 </head>
 <body>
@@ -362,6 +369,11 @@ a{color:inherit}
     <button type="button" id="sysb" aria-pressed="false">แจ้งเตือนบนเครื่อง: ปิด</button>
     <button type="button" id="wlb" aria-pressed="false">กันจอดับ: ปิด</button>
   </div>
+  <div class="srow">
+    <button type="button" id="jdl">ดาวน์โหลดข้อมูลที่บันทึก</button>
+    <button type="button" id="jclr">ล้างข้อมูลบันทึก</button>
+  </div>
+  <p class="snote" id="jinfo"></p>
   <p class="shint" id="shint" hidden></p>
   <p class="snote">สัญญาณคำนวณในเครื่องของคุณ จึงเตือนได้ตอนเปิดแอปค้างไว้ (พับไปแอปอื่นได้) · ประกาศจากผู้ดูแลจะเด้งขึ้นภายในประมาณ 30 วินาที</p>
   <div class="nl" id="nl"></div>
@@ -370,6 +382,7 @@ a{color:inherit}
 
 <script src="/snow.js" defer></script>
 <script src="engine.js"></script>
+<script src="journal.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
