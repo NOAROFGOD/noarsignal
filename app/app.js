@@ -246,33 +246,33 @@
     try { recs = await J.all(); } catch (e) { $('#lbn').textContent = 'เบราว์เซอร์นี้เก็บข้อมูลบนเครื่องไม่ได้ จึงแสดงอันดับไม่ได้'; return; }
     const by = {};
     for (const x of recs) {
-      if (x.k !== 'T' || x.st !== 'closed' || !Number.isFinite(x.nr)) continue;
+      if (x.k !== 'T' || x.st !== 'closed' || x.ver !== E.CFG.version || !Number.isFinite(x.nr)) continue;
       (by[x.sym] || (by[x.sym] = [])).push(x);
     }
-    const rows = Object.keys(by).map((sym) => {
-      const a = by[sym].sort((p, q) => (p.xt || p.t) - (q.xt || q.t));
+    const day = (t) => new Date(t + 7 * 3600000).toISOString().slice(0, 10), today = day(now());   // ตัดวันตามเวลาไทย
+    const rank = (only) => Object.keys(by).map((sym) => {
+      const a = by[sym].filter((x) => !only || day(x.xt || x.t) === today).sort((p, q) => (p.xt || p.t) - (q.xt || q.t));
       let sum = 0, w = 0;
-      const pts = a.map((x) => { sum += x.nr; if (x.nr > 0) w++; return [x.xt || x.t, +sum.toFixed(3)]; });
+      const pts = a.map((x) => { sum += x.nr; if (x.xk === 'tp1' || x.xk === 'tp2' || x.nr > 0) w++; return [x.xt || x.t, +sum.toFixed(3)]; });
       return { sym, n: a.length, w, sum, pts, label: SYMS[sym] ? SYMS[sym].label : sym };
-    }).sort((p, q) => q.sum - p.sum).slice(0, 4);
-    $('#lbs').textContent = rows.length ? 'หน่วย R · ' + Object.keys(by).length + ' คู่' : 'หน่วย R';
-    if (!rows.length) {
-      ol.innerHTML = '<li class="emp">ยังไม่มีไม้ที่ปิดแล้ว — เปิดแอปค้างไว้หรือสลับดูหลายคู่ แล้วอันดับจะขึ้นเองเมื่อมีไม้จบ</li>';
-      $('#lbc').hidden = true; $('#lbn').textContent = ''; return;
-    }
-    ol.innerHTML = rows.map((r, i) =>
+    }).filter((r) => r.n).sort((p, q) => q.sum - p.sum).slice(0, 4);
+    const rows = rank(true), long = rank(false);
+    $('#lbs').textContent = 'หน่วย R · วันนี้';
+    ol.innerHTML = rows.length ? rows.map((r, i) =>
       '<li class="lbr" style="--lc:' + LBC[i] + '"><div class="rk">' + (i + 1) + '</div><div class="nm"><b>' + esc(r.label) + '</b><span>' + r.n + ' ไม้ · ชนะ ' + Math.round((r.w / r.n) * 100) + '%</span></div>' +
-      '<div class="pf ' + (r.sum >= 0 ? 'pos' : 'neg') + '">' + f2(r.sum) + 'R<small>หลังหักต้นทุน</small></div></li>').join('');
-    $('#lbg').innerHTML = lbSvg(rows);
-    $('#lgd').innerHTML = rows.map((r, i) => '<span><i style="background:' + LBC[i] + '"></i>' + esc(r.label) + '</span>').join('');
-    $('#lbc').hidden = false;
-    $('#lbn').textContent = 'นับจากไม้ที่ปิดแล้วที่บันทึกในเครื่องนี้ (รวมที่คำนวณย้อนหลังจากแท่งที่โหลด) · เฉพาะคู่ที่เคยเปิดดู · ไม่ใช่ผลเทรดจริงและไม่รับประกันอนาคต';
-    if (rows.every((r) => r.sum < 0)) $('#lbn').textContent = 'ตอนนี้ทุกคู่ยังติดลบ · ' + $('#lbn').textContent;
+      '<div class="pf ' + (r.sum >= 0 ? 'pos' : 'neg') + '">' + f2(r.sum) + 'R<small>หลังหักต้นทุน</small></div></li>').join('')
+      : '<li class="emp">วันนี้ยังไม่มีไม้ที่ปิดแล้ว</li>';
+    $('#lbg').innerHTML = lbSvg(long);
+    $('#lgd').innerHTML = long.map((r, i) => '<span><i style="background:' + LBC[i] + '"></i>' + esc(r.label) + '</span>').join('');
+    $('#lbc').hidden = !long.length;
+    $('#lbn').textContent = long.length ? 'นับจากไม้ที่ปิดแล้วที่บันทึกในเครื่องนี้ เฉพาะคู่ที่เคยเปิดดู' : '';
   }
   const kickBoard = () => { clearTimeout(lbT); lbT = setTimeout(renderBoard, 600); };
   setInterval(() => { if (!document.hidden) renderBoard(); }, 15000);
 
-  const KIND = { tp1: 'ถึงเป้า TP1', sl: 'โดน Stop Loss', time: 'ครบเวลาถือ ปิดที่ราคาตลาด', be: 'ปิดที่จุดคุ้มทุน' };
+  const KIND = { tp2: 'ชนะ TP2', tp1: 'ชนะ TP1', sl: 'โดน Stop Loss', time: 'ครบเวลาถือ ปิดที่ราคาตลาด' };
+  const WHY = { giveback: 'ราคาย่อกลับเกินครึ่งทาง', reversal: 'เกิดแท่งกลับตัว (Engulfing)', stall: 'โมเมนตัมหมด ไม่ทำจุดใหม่', back: 'ราคาย้อนมาจุดเข้า', time: 'ครบเวลาถือ' };
+  const kindText = (x) => KIND[x.kind] + (x.why ? ' · ' + WHY[x.why] : '');
   const fmtR = (r) => (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(2) + 'R';
   function recompute() {
     // แท่งที่ "ปิดจริง" = ปิดก่อนเวลาที่ดึงข้อมูลมาอย่างน้อย 0.25 วินาที (กันเอาค่าที่ยังไม่นิ่งมาคิด)
@@ -291,11 +291,11 @@
     const d0 = new Date(now()).toDateString();
     todayS = E.stats(res.filter((x) => new Date(x.exitT).toDateString() === d0));
     const wasArmed = armed, lr = res[res.length - 1];
-    if (lr) lastRes = { t: lr.exitT, dir: lr.dir, win: lr.win, r: lr.r, kind: lr.kind, entry: lr.entry };
+    if (lr) lastRes = { t: lr.exitT, dir: lr.dir, win: lr.win, r: lr.r, kind: lr.kind, why: lr.why, entry: lr.entry };
     else lastRes = null;
     if (lr && proven() && wasArmed && lr.exitT !== lastResT && lastRes) {
       notify('res:' + pref.sym + ':' + lr.exitT, 'signal', (lr.win ? 'WIN ' : 'LOSE ') + S().label + ' · ' + (lr.dir > 0 ? 'BUY' : 'SELL'),
-        fmtR(lr.r) + ' · ' + KIND[lr.kind], { quiet: false });
+        fmtR(lr.r) + ' · ' + kindText(lr), { quiet: false });
     }
     lastResT = lr ? lr.exitT : 0;
     const s = A.last, bar = closed[m - 1].t + BAR;
@@ -572,11 +572,11 @@
       sub = !cs.length ? (online ? 'กำลังโหลดข้อมูล' : 'เชื่อมต่อไม่ได้ กำลังลองใหม่') : online ? 'กำลังซิงค์แท่งใหม่' : 'ออฟไลน์ กำลังลองใหม่';
     } else if (!proven()) {
       word = 'WAIT'; sm = true; sub = opt[pref.sym] ? 'ยังไม่มีจังหวะที่ได้เปรียบ' : 'กำลังวิเคราะห์';
-    } else if (openT && E.liveCheck(openT, run || last).state === 'open') {
+    } else if (openT) {
       const buy = openT.dir > 0, lc = E.liveCheck(openT, run || last), r = lc.r;
       cls += buy ? ' buy' : ' sell'; word = buy ? 'BUY' : 'SELL';
       plan = { entry: openT.entryFill, sl: openT.stop || openT.sl, tp1: openT.tp1, tp2: openT.tp2, tp3: openT.tp3, risk: openT.riskA, open: true };
-      sub = lc.state === 'tp1' ? 'ราคาถึง TP1 แล้ว รอยืนยันเมื่อแท่งปิด' : lc.state === 'sl' ? 'ราคาแตะ SL แล้ว รอยืนยันเมื่อแท่งปิด' : 'ถือไม้อยู่ · รอถึง TP1 หรือ SL';
+      sub = lc.state === 'tp2' ? 'ราคาถึง TP2 แล้ว รอยืนยันเมื่อแท่งปิด' : lc.state === 'sl' ? 'ราคาแตะ SL แล้ว รอยืนยันเมื่อแท่งปิด' : lc.state === 'tp1' ? 'ถึง TP1 แล้ว ถือต่อหา TP2' : 'ถือไม้อยู่ · รอถึง TP หรือ SL';
       live = 'ตอนนี้ <b class="' + rClass(r) + '">' + fmtR(r) + '</b> · เข้าที่ ' + fmt(openT.entryFill);
       why = chips(openT.setup, openT.zone) + openT.why.map((w) => '<span>' + esc(w) + '</span>').join('');
     } else if (g) {
@@ -607,7 +607,7 @@
     setC('#hero', cls);
     setC('#sig', 'sig' + (sm ? ' sm' : ''));
     setT('#sig', word);
-    if (word === 'BUY' || word === 'SELL') { if (openT) cls += ' late'; sub = ''; setC('#hero', cls); }
+    if (word === 'BUY' || word === 'SELL') { if (openT) cls += ' late'; if (!openT) sub = ''; setC('#hero', cls); }
     setT('#sub', sub);
     setH('#live', live.indexOf('<b') >= 0 ? live : esc(live));
     setH('#why', '');
@@ -634,7 +634,7 @@
     setC('#rb', 'rb ' + (r.win ? 'win' : 'lose') + (fresh ? ' fresh' : ''));
     setT('#rbt', r.win ? 'WIN' : 'LOSE');
     setT('#rbv', fmtR(r.r));
-    setT('#rbm', 'ไม้ล่าสุด · ' + (r.dir > 0 ? 'BUY' : 'SELL') + ' · ' + KIND[r.kind] + ' · ' +
+    setT('#rbm', 'ไม้ล่าสุด · ' + (r.dir > 0 ? 'BUY' : 'SELL') + ' · ' + kindText(r) + ' · ' +
       new Date(r.t).toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false }) + ' น.');
   }
 

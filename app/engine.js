@@ -10,7 +10,7 @@
   'use strict';
   const MIN = 900000;   // ความยาว 1 แท่ง = M15
   const CFG = {
-    version: 'v23-M15',
+    version: 'v25-M15',
     warm: 50, atrP: 14,
     piv: [2, 1],              // Swing pivot [ซ้าย, ขวา] — ยืนยันหลัง 1 แท่ง
     look: 300, halfLife: 160,
@@ -19,7 +19,8 @@
     minZone: 25, nearAtr: 10,
     touchAtr: 0.15, pierceAtr: 0.9, breakAtr: 0.3,
     slBufAtr: 0.15, minRiskAtr: 0.7, maxRiskAtr: 3.0,
-    rr1: 0.7, rr2: 1.5, minRoomR: 0.5, oppZone: 55,   // v20: TP1 ใกล้ขึ้น (0.7R) → ถึงเป้าบ่อยขึ้น/วินเรทสูงขึ้น (จุดคุ้มทุน ≈ 59%) · ห้องถึงแนวตรงข้ามขอแค่ 0.7R
+    rr1: 0.5, rr2: 1.0, minRoomR: 0.5, oppZone: 55,
+    stallBars: 8, giveBack: 0.5,   // หลังถึง TP1: ไม่ทำจุดใหม่กี่แท่ง / ย่อกลับเหลือกี่ส่วนของระยะ TP1 จึงปิด
     maxHold: 20,
     maxCostR: 0.25,            // v23: ข้ามไม้ที่ต้นทุน (สเปรด+ค่าธรรมเนียม) กินเกิน X R ของระยะ SL · 0 = ปิด
     trendOnly: false, beAt: 0, dayStopR: -6, minScore: 55, gradeA: 65, gradeAplus: 75,   // v20: ไม่บังคับตามเทรนด์ (สวนเทรนด์โดนหักคะแนนแทน) · ตัดไม้ที่คะแนนต่ำด้วย minScore 55
@@ -33,7 +34,7 @@
     pdLook: 240, pdFav: 0.4, pdUnfav: 0.6, wPdFav: 0, wPdUnfav: 0,   // Premium/Discount ของช่วง 240 แท่ง M1 — บันทึกอย่างเดียว (น้ำหนัก 0): ตรวจแล้วขัดกับปัจจัยเทรนด์ (ไม้ตามเทรนด์เกือบทั้งหมดอยู่ฝั่ง "ไม่ได้เปรียบ" จึงหักล้างกัน) รอข้อมูลจริงก่อนให้คะแนน
     kzLon: [7, 10], kzNy: [12, 15], wKz: 3,          // Killzone (UTC · ไม่ปรับ DST) +3
     // v22: SL คงที่เป็น "จุด" (point โบรกเกอร์ = 10^-ทศนิยมราคา) · TP1 ยืดหยุ่นตามโครงสร้าง = ระยะถึงโซนตรงข้ามที่ใกล้สุด ขั้นต่ำ tpMin สูงสุด tpMax (ไม่มีโซน = noTp) · ห้องถึงโซนน้อยกว่า minRoom = ข้ามไม้ · TP2/TP3 = ทวีคูณของ TP1 · ใช้เมื่อ prepare ส่ง opts.point
-    fixedPts: { sl: 1000, tpMin: 250, tpMax: 500, noTp: 250, minRoom: 200, m2: 2, m3: 3, hold: 40 },
+    fixedPts: { sl: 1000, tp1: 500, tp2: 1000, minRoom: 200, hold: 40 },
     effLook: 30, effTrend: 0.35, effRange: 0.15, volHi: 1.5, volLo: 0.7,   // จัดหมวด regime เพื่อบันทึกอย่างเดียว ไม่มีผลต่อคะแนน
   };
   // แฮชของค่าตั้ง (FNV-1a) ใช้ติดป้ายทุกระเบียนใน journal — แก้ CFG แล้วแฮชเปลี่ยน แยกข้อมูลคนละชุดได้
@@ -275,13 +276,7 @@
     for (const z of zones) { if (z.strength < CFG.oppZone) continue; const o = mzone(z, dir); if (o.lo > px + 0.2 * risk && o.lo < oppLo) oppLo = o.lo; }
     const room = oppLo - px - 0.1 * a;
     if (room < (FP ? FP.minRoom * ctx.point : CFG.minRoomR * risk)) return { miss: 'noroom', q };
-    let tp1 = px + Math.min(CFG.rr1 * risk, room);
-    let tp2 = px + CFG.rr2 * risk, tp3 = null;
-    if (FP) {
-      const rp = isFinite(room) ? room / ctx.point : 0, t1 = isFinite(room) ? Math.min(Math.max(rp, FP.tpMin), FP.tpMax) : FP.noTp;
-      tp1 = px + t1 * ctx.point; tp2 = px + t1 * FP.m2 * ctx.point; tp3 = px + t1 * FP.m3 * ctx.point;
-    }
-    else if (isFinite(oppLo)) tp2 = Math.min(tp2, Math.max(tp1, oppLo - 0.1 * a));
+    const tp1 = px + (FP ? FP.tp1 * ctx.point : CFG.rr1 * risk), tp2 = px + (FP ? FP.tp2 * ctx.point : CFG.rr2 * risk), tp3 = null;
     const rrEff = (tp1 - px) / risk;
     const trigPts = (engulf ? 20 : pin ? 18 : reclaim ? 14 : 10) + (pin && engulf ? 4 : 0) + (reclaim && (pin || engulf) ? 2 : 0);
     // v14: 3 ปัจจัยบริบทที่เป็นอิสระจากกัน (ไม่นับซ้ำกับโซน/ทริกเกอร์) — เป็นคะแนน soft ไม่ใช่ตัวบล็อก
@@ -365,27 +360,46 @@
     if (riskA > 1.6 * s.risk) return { skip: true, why: 'far_from_sl', slipR };          // ราคาเปิดหนีแผนไปทางที่ได้เปรียบ/ไกลเกิน
     if (dir * (s.tp1 - e) <= 0) return { skip: true, why: 'past_tp1', slipR };          // เปิดเลยเป้าไปแล้ว
     const cost = CFG.spreadPct * Math.abs(e) / riskA, end = Math.min(n - 1, i + CFG.maxHold);
-    let mfe = 0, mae = 0, stop = s.sl, be = false;
-    const fin = (j, kind, r, both, gap) => ({ exitI: j, exitT: d[j].t + MIN, kind, r, win: r > 0, entry: e, riskA, cost, slipR, mfe, mae, bars: j - i, both: !!both, gap: !!gap });
+    let mfe = 0, mae = 0, stop = s.sl, hit1 = 0, best = 0;
+    const tp2 = s.tp2 != null ? s.tp2 : s.tp1, tp1R = dir * (s.tp1 - e) / riskA;
+    // เมื่อถึง TP1 แล้ว ไม้นับเป็นชนะเสมอ · r = ราคาที่ปิดได้จริง
+    const fin = (j, kind, r, both, gap, why) => ({ exitI: j, exitT: d[j].t + MIN, kind, why: why || null, r, win: kind === 'tp1' || kind === 'tp2' || r > 0, entry: e, riskA, cost, slipR, mfe, mae, bars: j - i, both: !!both, gap: !!gap });
     for (let j = i + 1; j <= end; j++) {
       const b = d[j];
       const fav = dir > 0 ? (b.h - e) / riskA : (e - b.l) / riskA, adv = dir > 0 ? (e - b.l) / riskA : (b.h - e) / riskA;
+      const close = dir * (b.c - e) / riskA;
       if (fav > mfe) mfe = fav; if (adv > mae) mae = adv;
-      const hitSL = dir > 0 ? b.l <= stop : b.h >= stop, hitTP = dir > 0 ? b.h >= s.tp1 : b.l <= s.tp1;
-      if (hitSL) return fin(j, be ? 'be' : 'sl', (be ? 0 : -1) - cost, hitTP, dir > 0 ? b.o <= stop : b.o >= stop);   // ชน SL ก่อนเสมอถ้าแตะทั้งคู่ (ไม่ได้จำลองราคาสลิปเมื่อ gap — แค่ติดธง gap)
-      if (hitTP) return fin(j, 'tp1', dir * (s.tp1 - e) / riskA - cost, false, false);
-      if (CFG.beAt && !be && fav >= CFG.beAt) { be = true; stop = e; }   // เลื่อน SL มาทุน มีผลตั้งแต่แท่งถัดไป
+      const hitSL = dir > 0 ? b.l <= stop : b.h >= stop, hit2 = dir > 0 ? b.h >= tp2 : b.l <= tp2;
+      const gap = dir > 0 ? b.o <= stop : b.o >= stop;
+      if (hitSL) {   // แตะ stop กับเป้าในแท่งเดียว = นับ stop ก่อน
+        if (hit1) return fin(j, 'tp1', (gap ? dir * (b.o - e) / riskA : 0) - cost, hit2, gap, 'back');
+        return fin(j, 'sl', -1 - cost, dir > 0 ? b.h >= s.tp1 : b.l <= s.tp1, gap);
+      }
+      if (hit2) return fin(j, 'tp2', dir * (tp2 - e) / riskA - cost);
+      let fresh = false;
+      if (!hit1 && (dir > 0 ? b.h >= s.tp1 : b.l <= s.tp1)) { hit1 = j; best = fav; stop = e; fresh = true; }   // SL มาที่ทุน มีผลแท่งถัดไป
+      else if (hit1 && fav > best) { best = fav; hit1 = j; }   // hit1 = แท่งที่ทำจุดดีสุดล่าสุด
+      if (hit1) {
+        const o = dir * (b.o - e) / riskA, p = d[j - 1], po = dir * (p.o - e) / riskA, pc = dir * (p.c - e) / riskA;
+        let why = null;
+        if (close <= tp1R * CFG.giveBack) why = 'giveback';
+        else if (!fresh && close < o && pc > po && close <= po && o >= pc) why = 'reversal';
+        else if (j - hit1 >= CFG.stallBars) why = 'stall';
+        else if (j === i + CFG.maxHold) why = 'time';
+        if (why) return fin(j, 'tp1', close - cost, false, false, why);
+      }
     }
     if (i + CFG.maxHold <= n - 1) return fin(end, 'time', dir * (d[end].c - e) / riskA - cost, false, false);
-    return { open: true, entry: e, riskA, slipR, cost, stop: be ? e : null };
+    return { open: true, entry: e, riskA, slipR, cost, stop: hit1 ? e : null };
   }
   // ตรวจไม้ที่ยังเปิดอยู่กับแท่งที่กำลังวิ่ง (ยังไม่ปิด) เพื่อแสดงผลสดในแอป
   function liveCheck(t, bar) {
     if (!t || !bar) return { state: 'open', r: 0 };
-    const dir = t.dir, ra = t.riskA || t.risk, sl = t.stop || t.sl;
+    const dir = t.dir, ra = t.riskA || t.risk, sl = t.stop || t.sl, R = (p) => dir * (p - t.entryFill) / ra;
     if (dir > 0 ? bar.l <= sl : bar.h >= sl) return { state: 'sl', r: t.stop ? 0 : -1 };
-    if (dir > 0 ? bar.h >= t.tp1 : bar.l <= t.tp1) return { state: 'tp1', r: dir * (t.tp1 - t.entryFill) / ra };
-    return { state: 'open', r: dir * (bar.c - t.entryFill) / ra };
+    if (dir > 0 ? bar.h >= t.tp2 : bar.l <= t.tp2) return { state: 'tp2', r: R(t.tp2) };
+    if (t.stop || (dir > 0 ? bar.h >= t.tp1 : bar.l <= t.tp1)) return { state: 'tp1', r: R(bar.c) };
+    return { state: 'open', r: R(bar.c) };
   }
 
   // ย้อนดูทุกแท่ง → ไม้ที่จบแล้ว (res) · สัญญาณของแท่งล่าสุด (last) · เตรียมพร้อมสำหรับแท่งถัดไป (prep) · ไม้ที่ยังถืออยู่ (open)
@@ -413,7 +427,7 @@
       const sim = simulate(d, i, s);
       if (sim.skip) { skips.push({ i, bar: s.bar, dir: s.dir, why: sim.why, slipR: sim.slipR, score: s.score, grade: s.grade, sig: s.sig, entry: s.entry, sl: s.sl, tp1: s.tp1, tp2: s.tp2, risk: s.risk, parts: s.parts, feat: s.feat, trigCode: s.trigCode, zone: [s.zone.lo, s.zone.hi, s.zone.strength, s.zone.touches, s.zone.flip ? 1 : 0] }); continue; }
       if (sim.open) { open = Object.assign({}, s, { entryFill: sim.entry, riskA: sim.riskA, entryT: d[i + 1].t, slipR: sim.slipR, stop: sim.stop }); break; }
-      res.push({ i, bar: s.bar, t: d[i + 1].t, dir: s.dir, win: sim.win, r: sim.r, kind: sim.kind, exitI: sim.exitI, exitT: sim.exitT, lvl: s.lvl, grade: s.grade, conf: s.conf,
+      res.push({ i, bar: s.bar, t: d[i + 1].t, dir: s.dir, win: sim.win, r: sim.r, kind: sim.kind, why: sim.why, exitI: sim.exitI, exitT: sim.exitT, lvl: s.lvl, grade: s.grade, conf: s.conf,
         entry: sim.entry, sl: s.sl, tp1: s.tp1, tp2: s.tp2, tp3: s.tp3, setup: s.setup, zmid: s.zone.mid,
         // ข้อมูลประกอบสำหรับ journal
         score: s.score, parts: s.parts, feat: s.feat, sig: s.sig, trigCode: s.trigCode, risk: s.risk, plan: s.entry, zone: [s.zone.lo, s.zone.hi, s.zone.strength, s.zone.touches, s.zone.flip ? 1 : 0],

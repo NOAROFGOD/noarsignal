@@ -34,7 +34,7 @@
     // ไม้ที่จบแล้ว
     for (const x of A.res || []) {
       const o = base('T', x.bar, x.dir, x.i, x);
-      o.st = 'closed'; o.ef = P(x.entry); o.xt = x.exitT; o.xk = x.kind; o.nb = x.bars; o.c = R(x.cost); o.nr = R(x.r); o.gr = R(x.r + x.cost);
+      o.st = 'closed'; o.ef = P(x.entry); o.xt = x.exitT; o.xk = x.kind; o.xw = x.why || null; o.nb = x.bars; o.c = R(x.cost); o.nr = R(x.r); o.gr = R(x.r + x.cost);
       o.mfe = R(x.mfe); o.mae = R(x.mae); o.amb = x.both ? 1 : 0; o.gap = x.gap ? 1 : 0; o.slip = R(x.slipR); o.ra = P(x.riskA);
       out.push(o);
     }
