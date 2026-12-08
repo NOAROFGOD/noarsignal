@@ -5,9 +5,9 @@
   /* ---------- รายการสินทรัพย์ (ดึงจาก Binance ทั้งหมด) ---------- */
   const C = (api, label, name, dec, g) => ({ g: g || 'Crypto ยอดนิยม', label, name, src: 'bn', api, dec, kind: 'crypto', cur: ['USD'] });
   const FX = (s, name, g, dec) => ({ g: g || 'คู่เงิน Forex', label: s, name: name || s.slice(0, 3) + '/' + s.slice(3), src: 'yf', api: s + '=X', dec: dec != null ? dec : (s.endsWith('JPY') ? 3 : 5), kind: 'fx', cur: [s.slice(0, 3), s.slice(3)] });
-  const SYMS = {
-    ...Object.fromEntries('EURUSD GBPUSD USDJPY AUDUSD USDCAD USDCHF NZDUSD EURJPY GBPJPY AUDJPY EURGBP'.split(' ').map((k) => [k, FX(k)])),
+  const SYMS = {   // v22: Crypto (BTC ก่อน) แสดงเป็นกลุ่มแรกในรายการ แล้วตามด้วย Forex
     BTC: C('BTCUSDT', 'BTC', 'Bitcoin', 1), ETH: C('ETHUSDT', 'ETH', 'Ethereum', 2), SOL: C('SOLUSDT', 'SOL', 'Solana', 2), XRP: C('XRPUSDT', 'XRP', 'XRP', 4),
+    ...Object.fromEntries('EURUSD GBPUSD USDJPY AUDUSD USDCAD USDCHF NZDUSD EURJPY GBPJPY AUDJPY EURGBP'.split(' ').map((k) => [k, FX(k)])),
   };
   const HOSTS = {
     bn: ['https://data-api.binance.vision', 'https://api.binance.com', 'https://api-gcp.binance.com', 'https://api1.binance.com'],
@@ -25,7 +25,7 @@
   const setW = (id, v) => { const el = $(id); if (el && cache[id + 'w'] !== v) { cache[id + 'w'] = v; el.style.width = v; } };
 
   /* ---------- ค่าที่ผู้ใช้ตั้ง ---------- */
-  const pref = { sym: 'EURUSD', sound: false, sys: false, wake: false };
+  const pref = { sym: 'BTC', sound: false, sys: false, wake: false };
   try {
     const old = JSON.parse(localStorage.getItem('noar_m1') || '{}');
     if (SYMS[old.sym]) pref.sym = old.sym;
@@ -127,7 +127,7 @@
   const proven = () => true;   // แสดง/แจ้งสัญญาณเฉพาะเมื่อกลยุทธ์ผ่านการทดสอบ
   function applyStrategy() {
     const r = opt[pref.sym];
-    Object.assign(E.CFG, BASE, { spreadPct: O.COST[S().kind] }, USE_OPT && r && r.ok ? r.p : null);
+    Object.assign(E.CFG, BASE, { spreadPct: O.COST[S().kind] }, S().kind === 'fx' ? { maxHold: E.CFG.fixedPts.hold } : null, USE_OPT && r && r.ok ? r.p : null);
   }
   async function history(src) {
     if (src.src === 'yf') return (await fetchJSON('/api/candles?h=1&s=' + encodeURIComponent(src.api), 20000)).candles.map(parseK);

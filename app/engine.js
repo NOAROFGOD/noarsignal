@@ -10,7 +10,7 @@
   'use strict';
   const MIN = 900000;   // ความยาว 1 แท่ง = M15
   const CFG = {
-    version: 'v20-M15',
+    version: 'v22-M15',
     warm: 50, atrP: 14,
     piv: [2, 1],              // Swing pivot [ซ้าย, ขวา] — ยืนยันหลัง 1 แท่ง
     look: 300, halfLife: 160,
@@ -31,7 +31,8 @@
     wBiasWith: 6, wBiasAgainst: -15,                  // ตามเทรนด์ +6 · สวนเทรนด์ −8 · เป็นกลาง 0 (ปัจจัยแบบ soft ไม่ใช่ตัวบล็อก)
     pdLook: 240, pdFav: 0.4, pdUnfav: 0.6, wPdFav: 0, wPdUnfav: 0,   // Premium/Discount ของช่วง 240 แท่ง M1 — บันทึกอย่างเดียว (น้ำหนัก 0): ตรวจแล้วขัดกับปัจจัยเทรนด์ (ไม้ตามเทรนด์เกือบทั้งหมดอยู่ฝั่ง "ไม่ได้เปรียบ" จึงหักล้างกัน) รอข้อมูลจริงก่อนให้คะแนน
     kzLon: [7, 10], kzNy: [12, 15], wKz: 3,          // Killzone (UTC · ไม่ปรับ DST) +3
-    fixedPts: { sl: 1000, tp1: 500, tp2: 1000, tp3: 1500 },   // v21: SL/TP ระยะคงที่ หน่วย "จุด" (point โบรกเกอร์ = 10^-ทศนิยมราคา) ใช้เมื่อ prepare ส่ง opts.point · ไม่ส่ง = ใช้ ATR แบบเดิม
+    // v22: SL คงที่เป็น "จุด" (point โบรกเกอร์ = 10^-ทศนิยมราคา) · TP1 ยืดหยุ่นตามโครงสร้าง = ระยะถึงโซนตรงข้ามที่ใกล้สุด ขั้นต่ำ tpMin สูงสุด tpMax (ไม่มีโซน = noTp) · ห้องถึงโซนน้อยกว่า minRoom = ข้ามไม้ · TP2/TP3 = ทวีคูณของ TP1 · ใช้เมื่อ prepare ส่ง opts.point
+    fixedPts: { sl: 1000, tpMin: 250, tpMax: 500, noTp: 250, minRoom: 200, m2: 2, m3: 3, hold: 40 },
     effLook: 30, effTrend: 0.35, effRange: 0.15, volHi: 1.5, volLo: 0.7,   // จัดหมวด regime เพื่อบันทึกอย่างเดียว ไม่มีผลต่อคะแนน
   };
   // แฮชของค่าตั้ง (FNV-1a) ใช้ติดป้ายทุกระเบียนใน journal — แก้ CFG แล้วแฮชเปลี่ยน แยกข้อมูลคนละชุดได้
@@ -271,10 +272,13 @@
     let oppLo = Infinity;
     for (const z of zones) { if (z.strength < CFG.oppZone) continue; const o = mzone(z, dir); if (o.lo > px + 0.2 * risk && o.lo < oppLo) oppLo = o.lo; }
     const room = oppLo - px - 0.1 * a;
-    if (room < (FP ? FP.tp1 * ctx.point : CFG.minRoomR * risk)) return { miss: 'noroom', q };
+    if (room < (FP ? FP.minRoom * ctx.point : CFG.minRoomR * risk)) return { miss: 'noroom', q };
     let tp1 = px + Math.min(CFG.rr1 * risk, room);
     let tp2 = px + CFG.rr2 * risk, tp3 = null;
-    if (FP) { tp1 = px + FP.tp1 * ctx.point; tp2 = px + FP.tp2 * ctx.point; tp3 = px + FP.tp3 * ctx.point; }
+    if (FP) {
+      const rp = isFinite(room) ? room / ctx.point : 0, t1 = isFinite(room) ? Math.min(Math.max(rp, FP.tpMin), FP.tpMax) : FP.noTp;
+      tp1 = px + t1 * ctx.point; tp2 = px + t1 * FP.m2 * ctx.point; tp3 = px + t1 * FP.m3 * ctx.point;
+    }
     else if (isFinite(oppLo)) tp2 = Math.min(tp2, Math.max(tp1, oppLo - 0.1 * a));
     const rrEff = (tp1 - px) / risk;
     const trigPts = (engulf ? 20 : pin ? 18 : reclaim ? 14 : 10) + (pin && engulf ? 4 : 0) + (reclaim && (pin || engulf) ? 2 : 0);
