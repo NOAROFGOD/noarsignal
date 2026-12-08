@@ -54,7 +54,7 @@
         out.push(o); continue;
       }
       const z0 = P(x.zone[0]), prev = prevBy[x.dir + x.miss];
-      if (prev && Math.abs(prev.z0 - z0) <= 0.5 * (meta.ctx ? meta.ctx.atr[x.i] : 0) && x.bar - prev.last <= 3 * 60000) { prev.rec.rep++; prev.last = x.bar; continue; }
+      if (prev && Math.abs(prev.z0 - z0) <= 0.5 * (meta.ctx ? meta.ctx.atr[x.i] : 0) && x.bar - prev.last <= 3 * 900000) { prev.rec.rep++; prev.last = x.bar; continue; }
       const o = { key: meta.sym + ':N:' + x.bar + ':' + x.dir, k: 'N', sym: meta.sym, kd: meta.kind, t: x.bar, dir: x.dir, ver: meta.ver, cfg: meta.cfg, src: srcOf(x.bar), sv: SCHEMA, dq: dq(x.i),
         miss: x.miss, st: 'na', z: zoneOf(x.zone), rep: 1 };
       out.push(o); prevBy[x.dir + x.miss] = { z0, last: x.bar, rec: o };

@@ -8,9 +8,9 @@
  */
 (function (root) {
   'use strict';
-  const MIN = 60000;
+  const MIN = 900000;   // ความยาว 1 แท่ง = M15
   const CFG = {
-    version: 'v14-M1',
+    version: 'v16-M15',
     warm: 50, atrP: 14,
     piv: [2, 1],              // Swing pivot [ซ้าย, ขวา] — ยืนยันหลัง 1 แท่ง
     look: 300, halfLife: 160,
@@ -81,7 +81,7 @@
 
   // รวม M1 → M15 (จากแท่ง M1 ที่มีเท่านั้น ไม่ใช้ฟีดอื่น) · ptr[i] = แท่ง M15 ล่าสุดที่ "ปิดแล้ว" ณ เวลาปิดของแท่ง M1 ที่ i (ไม่เคยแตะแท่งที่กำลังก่อตัว)
   function buildM15(d) {
-    const B = 15 * MIN, bars = [];
+    const B = 4 * MIN, bars = [];
     for (let i = 0; i < d.length; i++) {
       const b = Math.floor(d[i].t / B), x = bars[bars.length - 1];
       if (!x || x.b !== b) bars.push({ b, c: d[i].c });
@@ -303,6 +303,11 @@
       if (z.mid < c.c) { if (!info.sup || z.mid > info.sup.mid) info.sup = z; } else if (!info.res || z.mid < info.res.mid) info.res = z;
     }
     if (!zones.length) return nope('nozone', info);
+    const learned = (dir, r) => {   // เงื่อนไขที่ผลจริงใน DB บอกว่าแพ้ (ใช้เฉพาะแท่งตั้งแต่เปิดแอป ไม่แก้สถิติย้อนหลัง)
+      const f = r.feat, b = ctx.block;
+      if (!b || !b.size || c.t + MIN <= ctx.blockFrom) return false;
+      return b.has('dir:' + dir) || b.has('ss:' + f.ss) || b.has('trend:' + (!f.bias ? 'neutral' : f.bias === dir ? 'with' : 'against')) || b.has('reg:' + f.reg) || b.has('tr:' + r.trigCode);
+    };
     let best = null, why = 'nozone';
     const near = [], zOf = (dir, q) => (dir > 0 ? [q.lo, q.hi] : [-q.hi, -q.lo]), bk = (dir, v) => (dir > 0 ? v : -v);
     for (const dir of [1, -1]) {
@@ -313,6 +318,7 @@
         if (r.miss !== 'trigger') near.push({ dir, miss: r.miss, i, bar: c.t + MIN, zone: zOf(dir, r.q).concat([r.q.z.strength, r.q.z.touches, r.q.flip ? 1 : 0]) });
         continue;
       }
+      if (r.score >= CFG.minScore && learned(dir, r)) { why = 'learn'; continue; }
       if (r.score < CFG.minScore) {   // มีแผนครบ แต่คะแนนไม่ถึง → เก็บแผนไว้ให้ journal จำลองผล (ใช้ประเมินว่า minScore เหมาะไหม)
         why = 'lowscore';
         near.push({ dir, miss: 'lowscore', i, bar: c.t + MIN, score: r.score, parts: r.parts, feat: r.feat, sig: r.sig, trigCode: r.trigCode,
@@ -380,8 +386,10 @@
       if (!s.dir) {
         gates[s.status] = (gates[s.status] || 0) + 1;
         if (s.near && i + 1 < n) for (const nr of s.near) if (nr.miss === 'lowscore') near.push(Object.assign({}, nr, shadow(Object.assign({ dir: nr.dir }, nr)))); else near.push(nr);
-        if ((s.status === 'kill' || s.status === 'cool') && i + 1 < n) {   // บล็อกเพราะสถานะ (พักหลังแพ้/kill-switch) — ถ้าไม่ถูกบล็อกจะเป็นสัญญาณไหม? จำลองผลไว้ดูว่าตัวกรองช่วยหรือเสียโอกาส
+        if ((s.status === 'kill' || s.status === 'cool' || s.status === 'learn') && i + 1 < n) {   // บล็อกเพราะสถานะ (พักหลังแพ้/kill-switch) — ถ้าไม่ถูกบล็อกจะเป็นสัญญาณไหม? จำลองผลไว้ดูว่าตัวกรองช่วยหรือเสียโอกาส
+          const keep = ctx.block; ctx.block = null;
           const w = signalAt(ctx, i, { zoneLast: st.zoneLast, coolUntil: 0, killUntil: 0 });
+          ctx.block = keep;
           if (w.dir) blocked.push(Object.assign({ reason: s.status, dir: w.dir, i, bar: w.bar, score: w.score, grade: w.grade, setup: w.setup, parts: w.parts, feat: w.feat, sig: w.sig, trigCode: w.trigCode,
             entry: w.entry, sl: w.sl, tp1: w.tp1, tp2: w.tp2, risk: w.risk, zone: [w.zone.lo, w.zone.hi, w.zone.strength, w.zone.touches, w.zone.flip ? 1 : 0] }, shadow(w)));
         }

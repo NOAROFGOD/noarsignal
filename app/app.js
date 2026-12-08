@@ -6,15 +6,14 @@
   const C = (api, label, name, dec, g) => ({ g: g || 'Crypto ยอดนิยม', label, name, src: 'bn', api, dec, kind: 'crypto', cur: ['USD'] });
   const FX = (s, name, g, dec) => ({ g: g || 'คู่เงิน Forex', label: s, name: name || s.slice(0, 3) + '/' + s.slice(3), src: 'yf', api: s + '=X', dec: dec != null ? dec : (s.endsWith('JPY') ? 3 : 5), kind: 'fx', cur: [s.slice(0, 3), s.slice(3)] });
   const SYMS = {
-    XAUUSD: Object.assign(FX('XAUUSD', 'Gold / ทองคำ', 'ทองคำ', 2), { cur: ['USD'] }),
     ...Object.fromEntries('EURUSD GBPUSD USDJPY AUDUSD USDCAD USDCHF NZDUSD EURJPY GBPJPY AUDJPY EURGBP'.split(' ').map((k) => [k, FX(k)])),
     BTC: C('BTCUSDT', 'BTC', 'Bitcoin', 1), ETH: C('ETHUSDT', 'ETH', 'Ethereum', 2), SOL: C('SOLUSDT', 'SOL', 'Solana', 2), XRP: C('XRPUSDT', 'XRP', 'XRP', 4),
   };
   const HOSTS = {
     bn: ['https://data-api.binance.vision', 'https://api.binance.com', 'https://api-gcp.binance.com', 'https://api1.binance.com'],
   };
-  const BAR = 60000, ENTRY_WIN = 20000, KEEP = 1000, WINDOW = 200, CHASE_R = 0.35;
-  const GUARD_BEFORE = 3 * 60000, GUARD_AFTER = 5 * 60000; // งดเทรดรอบข่าวแรง
+  const BAR = 900000, ENTRY_WIN = 120000, KEEP = 1000, WINDOW = 200, CHASE_R = 0.35;
+  const GUARD_BEFORE = 15 * 60000, GUARD_AFTER = 15 * 60000; // งดเทรดรอบข่าวแรง
 
   const $ = (s) => document.querySelector(s);
   const pad = (n) => String(n).padStart(2, '0');
@@ -26,14 +25,14 @@
   const setW = (id, v) => { const el = $(id); if (el && cache[id + 'w'] !== v) { cache[id + 'w'] = v; el.style.width = v; } };
 
   /* ---------- ค่าที่ผู้ใช้ตั้ง ---------- */
-  const pref = { sym: 'XAUUSD', sound: false, sys: false, wake: false };
+  const pref = { sym: 'EURUSD', sound: false, sys: false, wake: false };
   try {
     const old = JSON.parse(localStorage.getItem('noar_m1') || '{}');
     if (SYMS[old.sym]) pref.sym = old.sym;
     if (old.sound) pref.sound = true;
     Object.assign(pref, JSON.parse(localStorage.getItem('noar_m2') || '{}'));
   } catch (e) {}
-  if (!SYMS[pref.sym]) pref.sym = 'XAUUSD';
+  if (!SYMS[pref.sym]) pref.sym = 'EURUSD';
   const savePref = () => { try { localStorage.setItem('noar_m2', JSON.stringify(pref)); } catch (e) {} };
   const S = () => SYMS[pref.sym];
 
@@ -75,7 +74,7 @@
     }
     throw err;
   }
-  // Forex/ทอง: นาทีที่ไม่มีดีลจะไม่มีแท่ง → เติมแท่งเรียบจากราคาปิดก่อนหน้า (เฉพาะช่องว่างสั้น ≤ 5 นาที) ให้ลำดับแท่งต่อเนื่อง สัญญาณจะไม่หาย
+  // Forex: นาทีที่ไม่มีดีลจะไม่มีแท่ง → เติมแท่งเรียบจากราคาปิดก่อนหน้า (เฉพาะช่องว่างสั้น ≤ 5 นาที) ให้ลำดับแท่งต่อเนื่อง สัญญาณจะไม่หาย
   function fillGaps(a) {
     const out = [];
     for (let i = 0; i < a.length; i++) {
@@ -102,7 +101,7 @@
       const need = full || !cs.length;
       let raw;
       if (src.src === 'yf') { const d = await fetchJSON(kpath(), 9000); if (!d.ok) throw new Error('feed'); raw = d.candles; }
-      else raw = await getJSON(kpath('1m', need ? KEEP : 6), src.src);
+      else raw = await getJSON(kpath('15m', need ? KEEP : 6), src.src);
       const arr = raw.map(parseK);
       if (sym !== pref.sym || !arr.length) return;
       if (!need && arr[0].t > cs[cs.length - 1].t + BAR) { cs = []; return; } // ขาดหายหลายแท่ง → โหลดใหม่ทั้งชุด
@@ -121,6 +120,58 @@
     finally { fetching = false; }
   }
 
+  /* ---------- กลยุทธ์อัตโนมัติ: ดึงประวัติ → ให้ worker เลือกค่า → ใช้เฉพาะชุดที่ผ่านข้อมูลทดสอบ ---------- */
+  const O = window.NoarOptimizer, BASE = Object.assign({}, E.CFG), opt = {};
+  let worker = null, optBusy = false;
+  function applyStrategy() {
+    const r = opt[pref.sym];
+    Object.assign(E.CFG, BASE, { spreadPct: O.COST[S().kind] }, r && r.ok ? r.p : null);
+  }
+  async function history(src) {
+    if (src.src === 'yf') return (await fetchJSON('/api/candles?h=1&s=' + encodeURIComponent(src.api), 20000)).candles.map(parseK);
+    let all = [], end = '';
+    for (let i = 0; i < 8; i++) {
+      const raw = await getJSON('/api/v3/klines?symbol=' + src.api + '&interval=15m&limit=1000' + end);
+      if (!raw.length) break;
+      all = raw.map(parseK).concat(all); end = '&endTime=' + (raw[0][0] - 1);
+    }
+    return all;
+  }
+  async function runOptimizer() {
+    const sym = pref.sym, src = S();
+    if (optBusy || !window.Worker || (opt[sym] && Date.now() - opt[sym].at < 3 * 3600000)) return;
+    optBusy = true;
+    try {
+      let h = (await history(src)).filter((c) => c.t + BAR < now());
+      if (src.src === 'yf') h = fillGaps(h);
+      worker = worker || new Worker('optimizer.js');
+      const r = await new Promise((ok, no) => { worker.onmessage = (e) => ok(e.data); worker.onerror = no; worker.postMessage({ sym, candles: h, kind: src.kind }); });
+      opt[sym] = Object.assign(r, { at: Date.now() });
+      if (sym === pref.sym) { applyStrategy(); armed = false; liveFrom = null; if (cs.length) recompute(); }
+    } catch (e) { worker = null; } finally { optBusy = false; }
+  }
+  const learn = {};
+  async function loadLearn() {
+    const kind = S().kind;
+    try { learn[kind] = await fetchJSON('/api/learn?kind=' + kind, 9000); } catch (e) { learn[kind] = { err: 1 }; }
+  }
+  setInterval(loadLearn, 30 * 60000);
+  function learnText() {
+    const L = learn[S().kind];
+    if (!L) return '';
+    if (L.err) return ' · ยังอ่าน DB ไม่ได้';
+    if (L.total < L.need) return ' · เก็บผลจริง ' + L.total + '/' + L.need + ' ก่อนเริ่มกรอง';
+    return ' · เรียนจาก ' + L.total + ' ไม้ · ตัด ' + L.block.length + ' เงื่อนไข';
+  }
+  function optText() {
+    const r = opt[pref.sym];
+    if (!r) return 'กำลังวิเคราะห์กลยุทธ์…';
+    if (r.why) return 'วิเคราะห์ไม่ได้: ' + r.why + ' · ใช้ค่ามาตรฐาน';
+    const t = 'ทดสอบ ' + r.n + ' ไม้ · ชนะ ' + Math.round(r.win * 100) + '% · เฉลี่ย ' + fmtR(r.te);
+    return r.ok ? 'กลยุทธ์อัตโนมัติ · ' + t : '⚠️ ยังไม่พบกลยุทธ์ที่ได้กำไร (' + t + ') · ไม่แนะนำให้เข้าไม้';
+  }
+  setInterval(runOptimizer, 30000);
+
   /* ---------- บันทึกข้อมูล (ยังไม่ใช่สถิติ): ทุกสัญญาณ/ไม้/near-miss/blocked พร้อมบริบทและต้นทุน → IndexedDB ---------- */
   function logJournal(A, ctx) {
     if (!J) return;
@@ -128,7 +179,8 @@
       const recs = J.makeRecords(A, { sym: pref.sym, kind: S().kind, dec: S().dec, ctx, ver: E.CFG.version, cfg: E.cfgHash(), liveFrom });
       const fresh = recs.filter((x) => { const g = x.key + '|' + x.st + '|' + (x.sh ? x.sh.xk : ''); if (jSeen.has(g)) return false; jSeen.add(g); return true; });
       if (jSeen.size > 8000) jSeen.clear();
-      fresh.forEach((x) => { if (x.src === 'live') upQ.push(x); });
+      // replay ที่จบแล้วส่งไปเติมผลให้ระเบียน live เดิมใน DB (กรณีปิดแอปก่อนไม้จบ)
+      fresh.forEach((x) => { if (x.src === 'live' || (x.st === 'closed' && x.k !== 'N' && x.t > now() - 2 * 864e5)) upQ.push(x); });
       if (upQ.length > 600) upQ.splice(0, upQ.length - 600);
       if (fresh.length) J.putMany(fresh).catch(() => { fresh.forEach((x) => jSeen.delete(x.key + '|' + x.st + '|' + (x.sh ? x.sh.xk : ''))); });
     } catch (e) {}
@@ -174,6 +226,8 @@
     while (m > 0 && cs[m - 1].t + BAR > tFetch - 250) m--;
     if (m < E.CFG.warm + 30) { closedLen = m; return; }
     const closed = cs.slice(0, m), I = E.prepare({ m1: closed }, { kind: S().kind });
+    const L = learn[S().kind];
+    I.block = new Set((L && L.block) || []); I.blockFrom = (liveFrom || closed[m - 1].t + BAR) - 1;
     const A = E.analyze(I);
     closedLen = m; res = A.res; openT = A.open;
     if (liveFrom == null) liveFrom = closed[m - 1].t + BAR;
@@ -433,7 +487,7 @@
 
   /* ---------- วาดหน้าจอ ---------- */
   const STATUS = {
-    warm: 'กำลังรวบรวมแท่ง M1', quiet: 'ตลาดนิ่งเกินไป ไม่มีจังหวะ', wild: 'ตลาดวิ่งผิดปกติ รอให้นิ่งก่อน', rollover: 'ช่วงรอยต่อวัน (สเปรดกว้าง) งดเทรด',
+    warm: 'กำลังรวบรวมแท่ง M15', learn: 'ข้ามจังหวะนี้: ผลจริงที่ผ่านมาแพ้', quiet: 'ตลาดนิ่งเกินไป ไม่มีจังหวะ', wild: 'ตลาดวิ่งผิดปกติ รอให้นิ่งก่อน', rollover: 'ช่วงรอยต่อวัน (สเปรดกว้าง) งดเทรด',
     kill: 'พักสัญญาณ: ผลล่าสุดแย่กว่าปกติ', cool: 'พักสั้นๆ หลังไม้แพ้', nozone: 'ยังไม่มีแนวรับ/แนวต้านใกล้ราคา', trigger: 'ราคาอยู่ที่แนว รอแท่งปฏิเสธราคา',
     wide: 'SL ไกลเกินไป ข้ามไม้นี้', noroom: 'แนวตรงข้ามใกล้เกินไป RR ไม่คุ้ม', lowscore: 'เจอแนวแล้วแต่คะแนนยังไม่ถึงเกณฑ์',
     open: 'กำลังถือไม้อยู่',
@@ -450,8 +504,8 @@
   function render() {
     const n = now(), open = Math.floor(n / BAR) * BAR, left = open + BAR - n, el = n - open;
     const last = cs[cs.length - 1], run = last && last.t === open ? last : null;
-    // Forex/ทอง: ฟีดมักช้ากว่าเวลาจริงเล็กน้อย → ยอมให้แท่งล่าสุดล้าหลังได้ไม่เกิน 2.5 นาที ไม่ปล่อยให้ขึ้น "…" แล้วสัญญาณหาย
-    const synced = cur.bar === open, lagOK = S().src === 'yf' && cur.bar > 0 && n - cur.bar < 150000;
+    // Forex: ฟีดมักช้ากว่าเวลาจริงเล็กน้อย → ยอมให้แท่งล่าสุดล้าหลังได้ไม่เกิน 2.5 นาที ไม่ปล่อยให้ขึ้น "…" แล้วสัญญาณหาย
+    const synced = cur.bar === open, lagOK = S().src === 'yf' && cur.bar > 0 && n - cur.bar < BAR + 150000;
     const fresh = (synced || lagOK) && closedLen > E.CFG.warm + 25;
     const since = n - cur.bar;
     const g = guard(n);
@@ -498,6 +552,7 @@
     setH('#live', live.indexOf('<b') >= 0 ? live : esc(live));
     setH('#why', '');
 
+    setT('#opt', optText() + learnText());
     renderStats();
     renderResult();
     renderNews(n);
@@ -587,7 +642,7 @@
     pref.sym = k; savePref(); syncUI();
     cs = []; armed = false; cur = { dir: 0, lvl: 0, bar: 0, conf: 0, setup: '', why: [], status: '', info: null, cooled: false };
     res = []; stats = E.stats([]); streak = 0; closedLen = 0; tFetch = 0; openT = null; lastPrepBar = 0; liveFrom = null;
-    lastRes = null; lastResT = 0; online = true; refresh(true);
+    lastRes = null; lastResT = 0; online = true; applyStrategy(); loadLearn(); refresh(true); runOptimizer();
   });
   function tick() {
     const n = now(), open = Math.floor(n / BAR) * BAR, t = Date.now();
@@ -599,7 +654,7 @@
   }
 
   buildPair(); syncUI(); renderBell(); render();
-  loadMe(); loadNews(); loadNotices(); syncTime().then(() => refresh(true));
+  loadMe(); loadNews(); loadNotices(); applyStrategy(); loadLearn(); syncTime().then(() => { refresh(true); runOptimizer(); });
   setInterval(tick, 250);
   setInterval(loadNews, 10 * 60000);
   setInterval(() => { if (!document.hidden) loadNotices(); }, 30000);
