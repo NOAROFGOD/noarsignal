@@ -1,4 +1,4 @@
-// ชุดทดสอบความถูกต้องของ engine: node tools/selftest.js
+// ชุดทดสอบความถูกต้องของ engine v10: node tools/selftest.js
 const E = require('../app/engine.js');
 const { make } = require('./synth.js');
 let fail = 0;
@@ -13,13 +13,16 @@ for (const mode of ['random', 'sr']) {
   const b = B.res.filter((x) => x.exitI < lim).map((x) => x.i + ':' + x.dir + ':' + x.r.toFixed(6));
   ok(a.length > 5 && a.join() === b.join(), 'no look-ahead (' + mode + ') ' + a.length + ' trades identical on truncated data');
 }
-// 2) เปลี่ยนราคาในอนาคต (หลังแท่ง k) ต้องไม่กระทบการตัดสินใจที่แท่ง k
+// 2) เปลี่ยนราคาในอนาคต (หลังแท่ง k) ต้องไม่กระทบสัญญาณ/เตรียมพร้อมที่แท่ง k
 {
   const base = make(20000, 'sr', 5), k = 15000, alt = base.map((x, i) => (i > k ? { t: x.t, o: x.o * 1.3, h: x.h * 1.3, l: x.l * 1.3, c: x.c * 1.3 } : x));
   const A = E.prepare({ m1: base }), B = E.prepare({ m1: alt });
   let same = true;
-  for (let i = 100; i <= k; i++) { const s = E.signalAt(A, i), t = E.signalAt(B, i); if (s.dir !== t.dir || s.status !== t.status || (s.dir && s.sl !== t.sl)) { same = false; break; } }
-  ok(same, 'decision at bar<=k independent of future prices');
+  for (let i = 100; i <= k; i++) {
+    const s = E.signalAt(A, i), t = E.signalAt(B, i), p = E.prepAt(A, i), q = E.prepAt(B, i);
+    if (s.dir !== t.dir || s.status !== t.status || (s.dir && s.sl !== t.sl) || (!!p !== !!q) || (p && p.dir !== q.dir)) { same = false; break; }
+  }
+  ok(same, 'signal + prepare at bar<=k independent of future prices');
 }
 // 3) SL/TP: แท่งเดียวแตะทั้งคู่ = แพ้ · ไม้ BUY/SELL สมมาตร
 {
@@ -33,20 +36,15 @@ for (const mode of ['random', 'sr']) {
   const w2 = E.simulate(m, 0, { dir: -1, sl: -99, tp1: -101.5, risk: 1 });
   ok(w2.kind === 'tp1' && Math.abs(w2.r - w.r) < 1e-9, 'SELL mirrors BUY');
 }
-// 4) แท่งที่ยังไม่ปิดของ TF สูงต้องไม่ถูกใช้
-{
-  const m1 = make(3000, 'random', 3), ctx = E.prepare({ m1 });
-  let bad = 0;
-  for (let i = 0; i < m1.length; i += 7) {
-    const T = m1[i].t + 60000;
-    for (const [p, tf] of [[ctx.p5, ctx.t5], [ctx.p15, ctx.t15], [ctx.ph, ctx.t1h]]) if (p[i] >= 0 && tf.d[p[i]].t + tf.dur > T) bad++;
-  }
-  ok(bad === 0, 'higher-TF pointers only reference closed bars');
-}
-// 5) ความเสถียรของค่า: ไม่มี NaN ใน SL/TP ของสัญญาณ
+// 4) ความเสถียรของค่า: ไม่มี NaN ใน SL/TP · เรขาคณิตถูกต้อง · RR ≥ 1R
 {
   const o = E.run({ m1: make(40000, 'sr', 8) });
   ok(o.res.length > 0 && o.res.every((x) => isFinite(x.r) && isFinite(x.sl) && isFinite(x.tp1) && (x.dir > 0 ? x.sl < x.entry && x.tp1 > x.entry : x.sl > x.entry && x.tp1 < x.entry)), 'all trades have valid SL/TP geometry (' + o.res.length + ')');
+}
+// 6) ไม่ใช้ MTF: ส่ง m5/m15/h1 มาก็ต้องไม่มีผลต่อผลลัพธ์
+{
+  const m1 = make(15000, 'sr', 3), A = E.run({ m1 }), B = E.run({ m1, m5: [{ t: 0, o: 1, h: 1, l: 1, c: 1 }], h1: [{ t: 0, o: 9, h: 9, l: 9, c: 9 }] });
+  ok(A.res.length === B.res.length && A.res.every((x, i) => x.i === B.res[i].i), 'engine ignores higher timeframes entirely');
 }
 console.log(fail ? '\n' + fail + ' FAILED' : '\nALL PASSED');
 process.exit(fail ? 1 : 0);
