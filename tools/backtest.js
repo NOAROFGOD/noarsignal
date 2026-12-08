@@ -2,11 +2,13 @@
 //   node tools/backtest.js                       → ข้อมูลสังเคราะห์ random walk (ต้องไม่ได้เปรียบ)
 //   node tools/backtest.js --synth sr            → ข้อมูลสังเคราะห์ที่มี S/R (ทดสอบกลไก)
 //   node tools/backtest.js klines.json [fx|crypto] [--cost 0.00003] [--minscore 62]
+//   เพิ่ม --journal out.jsonl [--sym XAUUSD] เพื่อบันทึกทุกสัญญาณ/near-miss/blocked รูปแบบเดียวกับที่แอปบันทึก (src=backtest)
 //     klines.json = ผลของ https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1m&limit=1000
 //                   (ต่อหลายไฟล์ได้ด้วยการรวมอาร์เรย์เอง) หรืออาร์เรย์ {t,o,h,l,c}
 //   แนะนำ M1 ≥ 7 วัน ≈ 10,000 แท่ง ขึ้นไป · ปรับค่าด้วย --minscore / --cost / --rr1
 const fs = require('fs');
 const E = require('../app/engine.js');
+const J = require('../app/journal.js');
 const { make } = require('./synth.js');
 
 const args = process.argv.slice(2), opt = {}, pos = [];
@@ -39,3 +41,9 @@ const half = Math.floor(cs.length / 2), a = out.res.filter((x) => x.i < half), b
 const qa = E.stats(a), qb = E.stats(b);
 console.log('ครึ่งแรก  n=' + qa.n, 'ชนะ', pct(qa.wins, qa.n), 'avgR', f2(qa.avgR), '| ครึ่งหลัง n=' + qb.n, 'ชนะ', pct(qb.wins, qb.n), 'avgR', f2(qb.avgR));
 console.log('สัญญาณล่าสุด:', out.last.status, out.last.dir || '', '· เตรียมพร้อมล่าสุด:', out.prep ? (out.prep.dir > 0 ? 'BUY' : 'SELL') : '—');
+if (opt.journal) {
+  const recs = J.makeRecords(out, { sym: opt.sym || 'TEST', kind, dec: +(opt.dec || 5), ctx: out.ctx, ver: E.CFG.version, cfg: E.cfgHash(), src: 'backtest' });
+  fs.writeFileSync(opt.journal, J.toJSONL(recs));
+  const c = {}; recs.forEach((x) => { const g = x.k + ':' + x.st; c[g] = (c[g] || 0) + 1; });
+  console.log('journal →', opt.journal, recs.length, 'รายการ', JSON.stringify(c), '· gates', JSON.stringify(out.gates));
+}
