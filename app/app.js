@@ -245,19 +245,14 @@
     return s + '</svg>';
   }
   async function renderBoard() {
-    const ol = $('#lbl'); if (!ol || !J) return;
-    let recs;
-    try { recs = await J.all(); } catch (e) { $('#lbn').textContent = 'เบราว์เซอร์นี้เก็บข้อมูลบนเครื่องไม่ได้ จึงแสดงอันดับไม่ได้'; return; }
+    const ol = $('#lbl'); if (!ol) return;
     const by = {};
-    for (const x of recs) {
-      if (x.k !== 'T' || x.st !== 'closed' || x.ver !== E.CFG.version || !Number.isFinite(x.nr)) continue;
-      (by[x.sym] || (by[x.sym] = [])).push(x);
-    }
+    for (const k of Object.keys(scan.trades)) if (SYMS[k] && scan.trades[k].length) by[k] = scan.trades[k];
     const day = (t) => new Date(t + 7 * 3600000).toISOString().slice(0, 10), today = day(now());   // ตัดวันตามเวลาไทย
     const rank = (only) => Object.keys(by).map((sym) => {
-      const a = by[sym].filter((x) => !only || day(x.xt || x.t) === today).sort((p, q) => (p.xt || p.t) - (q.xt || q.t));
+      const a = by[sym].filter((x) => !only || day(x.xt) === today).sort((p, q) => p.xt - q.xt);
       let sum = 0, w = 0;
-      const pts = a.map((x) => { sum += x.nr; if (x.xk === 'tp1' || x.xk === 'tp2' || x.nr > 0) w++; return [x.xt || x.t, +sum.toFixed(3)]; });
+      const pts = a.map((x) => { sum += x.nr; if (x.xk === 'tp1' || x.xk === 'tp2' || x.nr > 0) w++; return [x.xt, +sum.toFixed(3)]; });
       return { sym, n: a.length, w, sum, pts, label: SYMS[sym] ? SYMS[sym].label : sym };
     }).filter((r) => r.n).sort((p, q) => q.sum - p.sum).slice(0, 4);
     const rows = rank(true), long = rank(false);
@@ -269,7 +264,7 @@
     $('#lbg').innerHTML = lbSvg(long);
     $('#lgd').innerHTML = long.map((r, i) => '<span><i style="background:' + LBC[i] + '"></i>' + esc(r.label) + '</span>').join('');
     $('#lbc').hidden = !long.length;
-    $('#lbn').textContent = long.length ? 'นับจากไม้ที่ปิดแล้วที่บันทึกในเครื่องนี้ เฉพาะคู่ที่เคยเปิดดู' : '';
+    $('#lbn').textContent = long.length ? 'คำนวณจากแท่ง M15 ล่าสุดของทุกคู่ (ราว 5–10 วัน) ด้วย Engine ตัวเดียวกัน · อัปเดตทุกแท่งที่ปิด' : '';
   }
   const kickBoard = () => { clearTimeout(lbT); lbT = setTimeout(renderBoard, 600); };
   setInterval(() => { if (!document.hidden) renderBoard(); }, 15000);
@@ -340,14 +335,11 @@
   try { notes = JSON.parse(localStorage.getItem('noar_notes') || '[]'); if (!Array.isArray(notes)) notes = []; } catch (e) { notes = []; }
   const saveNotes = () => { try { localStorage.setItem('noar_notes', JSON.stringify(notes)); } catch (e) {} };
   const ICON = { news: '📰', signal: '📈', system: '⚠️', license: '🔑', notice: '📢' };
+  let toastT;
   function toast(n) {
-    const box = $('#toast'), el = document.createElement('div');
-    el.className = 'tst';
+    const el = $('#toast');
     el.innerHTML = '<b>' + esc(n.title) + '</b>' + (n.body ? esc(n.body) : '');
-    const drop = () => { el.remove(); box.hidden = !box.children.length; };
-    el.onclick = () => { drop(); if (n.sym) switchSym(n.sym); };
-    box.prepend(el); while (box.children.length > 4) box.lastChild.remove();
-    box.hidden = false; setTimeout(drop, 8000);
+    el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 4500);
   }
   function notify(id, type, title, body, o) {
     o = o || {};
@@ -443,8 +435,8 @@
       s.setup + ' · Entry ' + fmt(s.entry) + ' · SL ' + fmt(s.sl) + ' · TP1 ' + fmt(s.tp1), { t: Date.now(), sym: pref.sym });
   }
 
-  /* ---------- v26: สแกนทุกคู่หลังแท่ง M15 ปิด → toast + กระดิ่ง ---------- */
-  const scan = { slot: 0, done: new Set(), busy: false, last: 0, fail: new Set(), ok: new Set() };
+  /* ---------- v27: ดึงผลไม้ที่ปิดแล้วของ "ทุกคู่" ทันทีที่เปิดเว็บ → Leaderboard + กราฟกำไรสะสม (ไม่มี toast/กระดิ่ง ไม่บันทึก journal) ---------- */
+  const scan = { slot: 0, done: new Set(), busy: false, last: 0, fail: new Set(), ok: new Set(), trades: {} };
   async function scanOne(k) {
     const y = SYMS[k];
     let raw;
@@ -454,29 +446,21 @@
     if (y.src === 'yf') a = fillGaps(a);
     const t = now(), c = a.slice(-KEEP).filter((x) => x.t + BAR <= t - 250);
     if (c.length < E.CFG.warm + 30) throw new Error('short');
-    const bar = c[c.length - 1].t + BAR;
     if (y.auto) y.dec = autoDec(c[c.length - 1].c);
-    let s;
+    let A;
     // ตั้งค่า engine ของคู่นี้ คำนวณ แล้วคืนค่าของคู่ที่เปิดอยู่ (ไม่มี await คั่นกลาง)
     try {
       applyStrategy(k);
       const I = E.prepare({ m1: c }, { kind: y.kind, point: y.kind === 'fx' ? Math.pow(10, -y.dec) : 0 });
       I.sym = k; I.block = new Set();
-      s = E.analyze(I).last;
+      A = E.analyze(I);
     } finally { applyStrategy(); }
-    if (k !== pref.sym && s.dir && t - bar < 5 * 60000 && !guard(t, y)) {
-      const id = 'sig:' + k + ':' + bar + ':' + s.dir;
-      if (!notes.some((n) => n.id === id)) {
-        alertSignal(s.dir);
-        notify(id, 'signal', (s.dir > 0 ? 'BUY ' : 'SELL ') + y.label, 'แท่งปิด ' + hhmm(bar) + ' น. · Entry ' + fmt(s.entry, y.dec) + ' · SL ' + fmt(s.sl, y.dec) + ' · TP1 ' + fmt(s.tp1, y.dec), { sym: k });
-      }
-    }
-    return bar;
+    scan.trades[k] = A.res.filter((x) => Number.isFinite(x.r)).map((x) => ({ xt: x.exitT, nr: x.r, xk: x.kind }));
   }
   async function scanAll() {
     const slot = Math.floor((now() - 3000) / BAR) * BAR;
     const fresh = slot !== scan.slot;
-    if (scan.busy || (!fresh && (now() - slot > 5 * 60000 || Date.now() - scan.last < 60000))) return;
+    if (scan.busy || (!fresh && Date.now() - scan.last < 60000)) return;
     if (fresh) { scan.slot = slot; scan.done.clear(); }
     const q = Object.keys(SYMS).filter((k) => !scan.done.has(k));
     if (!q.length) return;
@@ -484,16 +468,16 @@
     const run = async () => {
       while (q.length) {
         const k = q.shift();
-        try { const bar = await scanOne(k); scan.fail.delete(k); scan.ok.add(k); if (bar >= slot) scan.done.add(k); }
+        try { await scanOne(k); scan.fail.delete(k); scan.ok.add(k); scan.done.add(k); }
         catch (e) { scan.fail.add(k); scan.ok.delete(k); }
         await new Promise((r) => setTimeout(r, 30));
       }
     };
-    try { await Promise.all([run(), run(), run(), run()]); } finally { scan.busy = false; scan.last = Date.now(); scanInfo(); }
+    try { await Promise.all([run(), run(), run(), run()]); } finally { scan.busy = false; scan.last = Date.now(); scanInfo(); kickBoard(); }
   }
   function scanInfo() {
     const f = [...scan.fail];
-    setT('#scan', 'สแกนได้ ' + scan.ok.size + '/' + Object.keys(SYMS).length + ' คู่' + (f.length ? ' · ดึงไม่ได้: ' + f.join(', ') : ''));
+    setT('#scan', 'ดึงผลได้ ' + scan.ok.size + '/' + Object.keys(SYMS).length + ' คู่' + (f.length ? ' · ดึงไม่ได้: ' + f.join(', ') : ''));
   }
 
   /* ---------- ข่าว ---------- */
