@@ -299,6 +299,30 @@ header>a.nlogo b{font-size:clamp(42px,10vw,58px)}
 @keyframes ntw{0%,100%{opacity:0;transform:scale(.3)}50%{opacity:1;transform:scale(1.2)}}
 @media (prefers-reduced-motion:reduce){.nlogo b,.nlogo small::before,.nlogo small::after,.nlogo::before,.nlogo::after{animation:none}}
 </style>
+<style>
+/* ---- v24: Leaderboard + กราฟกำไรสะสม ---- */
+.lb .ch small{white-space:nowrap}
+.lbl{display:grid;gap:8px;list-style:none;padding:0}
+.lbr{display:grid;grid-template-columns:30px 1fr auto;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.06);position:relative;overflow:hidden}
+.lbr::before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--lc,#888)}
+.lbr .rk{font-family:var(--disp);font-size:26px;line-height:1;text-align:center;color:var(--lc,#888)}
+.lbr .nm b{font-size:15px;font-weight:700;letter-spacing:.3px}
+.lbr .nm span{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.lbr .pf{font-family:var(--disp);font-size:24px;line-height:1;text-align:right;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+.lbr .pf small{display:block;font-family:'Noto Sans Thai',sans-serif;font-size:10px;color:var(--muted);letter-spacing:0;margin-top:3px}
+.lbr:first-child{background:linear-gradient(90deg,rgba(255,209,102,.14),rgba(255,255,255,.03));border-color:rgba(255,209,102,.3)}
+.lbc{margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.08)}
+.lbc h4{font-size:12px;font-weight:500;color:var(--muted);margin-bottom:6px}
+.lbc svg{display:block;width:100%;height:auto;overflow:visible}
+.lbc .gl{stroke:rgba(255,255,255,.08);stroke-width:1}
+.lbc .z0{stroke:rgba(255,255,255,.28);stroke-dasharray:3 3}
+.lbc text{fill:#9a8f96;font-size:9px;font-family:'Noto Sans Thai',sans-serif}
+.lbc .ln{fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.lgd{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;font-size:12px}
+.lgd i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+.lb .emp{font-size:13px;color:var(--muted);line-height:1.6;padding:6px 0 2px}
+.lb .nt{font-size:10.5px;color:var(--muted);margin-top:10px;line-height:1.5}
+</style>
 </head>
 <body>
 <div class="bg" aria-hidden="true"></div><div class="aur2" aria-hidden="true"></div><div class="stars" aria-hidden="true"></div><canvas id="snow" aria-hidden="true"></canvas>
@@ -360,6 +384,13 @@ header>a.nlogo b{font-size:clamp(42px,10vw,58px)}
     <div class="wtd" id="wtd"></div>
     <div class="dots" id="dots" aria-label="ผลไม้ล่าสุด"></div>
     <div class="rb" id="rb" hidden><span class="t" id="rbt">WIN</span><div><b id="rbv"></b><small id="rbm"></small></div></div>
+  </section>
+
+  <section class="card lb" id="lb" aria-label="อันดับกำไร">
+    <div class="ch"><h3><i></i>TOP 4 กำไรสูงสุด</h3><small id="lbs">หน่วย R</small></div>
+    <ol class="lbl" id="lbl"></ol>
+    <div class="lbc" id="lbc" hidden><h4>กำไรสะสม (R) ตามเวลาปิดไม้</h4><div id="lbg"></div><div class="lgd" id="lgd"></div></div>
+    <p class="nt" id="lbn"></p>
   </section>
 
   <section class="card news" id="news">

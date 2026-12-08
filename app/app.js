@@ -170,7 +170,7 @@
       // replay ที่จบแล้วส่งไปเติมผลให้ระเบียน live เดิมใน DB (กรณีปิดแอปก่อนไม้จบ)
       fresh.forEach((x) => { if (x.src === 'live' || (x.st === 'closed' && x.k !== 'N' && x.t > now() - 2 * 864e5)) upQ.push(x); });
       if (upQ.length > 600) upQ.splice(0, upQ.length - 600);
-      if (fresh.length) J.putMany(fresh).catch(() => { fresh.forEach((x) => jSeen.delete(x.key + '|' + x.st + '|' + (x.sh ? x.sh.xk : ''))); });
+      if (fresh.length) J.putMany(fresh).then(() => kickBoard()).catch(() => { fresh.forEach((x) => jSeen.delete(x.key + '|' + x.st + '|' + (x.sh ? x.sh.xk : ''))); });
     } catch (e) {}
   }
   // ส่งระเบียน live ขึ้นฐานข้อมูลกลาง (Cloudflare D1) ทุก ~20 วินาที · ส่งไม่ผ่านจะเก็บคิวไว้ลองใหม่ (ข้อมูลในเครื่องยังอยู่ครบ)
@@ -205,6 +205,72 @@
     try { await J.clear(); jSeen.clear(); } catch (e) {}
     renderJournal();
   });
+
+
+  /* ---------- v24: Leaderboard TOP 4 + กราฟกำไรสะสม (หน่วย R จากไม้ที่ปิดแล้วใน journal ของเครื่องนี้) ---------- */
+  const LBC = ['#ffd166', '#2df598', '#5ac8fa', '#ff4fd8'];
+  let lbT = 0;
+  const f2 = (v) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2);
+  function lbSvg(rows) {
+    const W = 340, H = 170, L = 30, Rr = 8, T = 8, B = 18, pw = W - L - Rr, ph = H - T - B;
+    const pts = rows.map((r) => r.pts);
+    const all = [].concat(...pts);
+    if (!all.length) return '';
+    let t0 = Infinity, t1 = -Infinity, lo = 0, hi = 0;
+    all.forEach((p) => { if (p[0] < t0) t0 = p[0]; if (p[0] > t1) t1 = p[0]; if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; });
+    if (t1 === t0) t1 = t0 + 1;
+    if (hi - lo < 1) { hi += 0.5; lo -= 0.5; }
+    const pad = (hi - lo) * 0.08; hi += pad; lo -= pad;
+    const X = (t) => L + ((t - t0) / (t1 - t0)) * pw, Y = (v) => T + (1 - (v - lo) / (hi - lo)) * ph;
+    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="กราฟกำไรสะสมของ 4 อันดับแรก">';
+    for (let i = 0; i <= 3; i++) {
+      const v = lo + ((hi - lo) * i) / 3, y = Y(v);
+      s += '<line class="gl" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '"/><text x="' + (L - 4) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="end">' + v.toFixed(1) + '</text>';
+    }
+    if (lo < 0 && hi > 0) s += '<line class="z0" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '"/>';
+    const fmtD = (t) => { const d = new Date(t); return d.getDate() + '/' + (d.getMonth() + 1) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+    s += '<text x="' + L + '" y="' + (H - 4) + '" text-anchor="start">' + fmtD(t0) + '</text><text x="' + (W - Rr) + '" y="' + (H - 4) + '" text-anchor="end">' + fmtD(t1) + '</text>';
+    rows.forEach((r, i) => {
+      // เริ่มที่ 0 ก่อนไม้แรก แล้วเป็นเส้นขั้นบันไดตามเวลาปิดไม้
+      let d = 'M' + X(r.pts[0][0]).toFixed(1) + ' ' + Y(0).toFixed(1);
+      r.pts.forEach((p) => { d += ' L' + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1); });
+      s += '<path class="ln" d="' + d + '" stroke="' + LBC[i] + '"/>';
+      const e = r.pts[r.pts.length - 1];
+      s += '<circle cx="' + X(e[0]).toFixed(1) + '" cy="' + Y(e[1]).toFixed(1) + '" r="3" fill="' + LBC[i] + '"/>';
+    });
+    return s + '</svg>';
+  }
+  async function renderBoard() {
+    const ol = $('#lbl'); if (!ol || !J) return;
+    let recs;
+    try { recs = await J.all(); } catch (e) { $('#lbn').textContent = 'เบราว์เซอร์นี้เก็บข้อมูลบนเครื่องไม่ได้ จึงแสดงอันดับไม่ได้'; return; }
+    const by = {};
+    for (const x of recs) {
+      if (x.k !== 'T' || x.st !== 'closed' || !Number.isFinite(x.nr)) continue;
+      (by[x.sym] || (by[x.sym] = [])).push(x);
+    }
+    const rows = Object.keys(by).map((sym) => {
+      const a = by[sym].sort((p, q) => (p.xt || p.t) - (q.xt || q.t));
+      let sum = 0, w = 0;
+      const pts = a.map((x) => { sum += x.nr; if (x.nr > 0) w++; return [x.xt || x.t, +sum.toFixed(3)]; });
+      return { sym, n: a.length, w, sum, pts, label: SYMS[sym] ? SYMS[sym].label : sym };
+    }).sort((p, q) => q.sum - p.sum).slice(0, 4);
+    $('#lbs').textContent = rows.length ? 'หน่วย R · ' + Object.keys(by).length + ' คู่' : 'หน่วย R';
+    if (!rows.length) {
+      ol.innerHTML = '<li class="emp">ยังไม่มีไม้ที่ปิดแล้ว — เปิดแอปค้างไว้หรือสลับดูหลายคู่ แล้วอันดับจะขึ้นเองเมื่อมีไม้จบ</li>';
+      $('#lbc').hidden = true; $('#lbn').textContent = ''; return;
+    }
+    ol.innerHTML = rows.map((r, i) =>
+      '<li class="lbr" style="--lc:' + LBC[i] + '"><div class="rk">' + (i + 1) + '</div><div class="nm"><b>' + esc(r.label) + '</b><span>' + r.n + ' ไม้ · ชนะ ' + Math.round((r.w / r.n) * 100) + '%</span></div>' +
+      '<div class="pf ' + (r.sum >= 0 ? 'pos' : 'neg') + '">' + f2(r.sum) + 'R<small>หลังหักต้นทุน</small></div></li>').join('');
+    $('#lbg').innerHTML = lbSvg(rows);
+    $('#lgd').innerHTML = rows.map((r, i) => '<span><i style="background:' + LBC[i] + '"></i>' + esc(r.label) + '</span>').join('');
+    $('#lbc').hidden = false;
+    $('#lbn').textContent = 'นับจากไม้ที่ปิดแล้วที่บันทึกในเครื่องนี้ (รวมที่คำนวณย้อนหลังจากแท่งที่โหลด) · เฉพาะคู่ที่เคยเปิดดู · ไม่ใช่ผลเทรดจริงและไม่รับประกันอนาคต';
+    if (rows.every((r) => r.sum < 0)) $('#lbn').textContent = 'ตอนนี้ทุกคู่ยังติดลบ · ' + $('#lbn').textContent;
+  }
+  const kickBoard = () => { clearTimeout(lbT); lbT = setTimeout(renderBoard, 600); };
+  setInterval(() => { if (!document.hidden) renderBoard(); }, 15000);
 
   const KIND = { tp1: 'ถึงเป้า TP1', sl: 'โดน Stop Loss', time: 'ครบเวลาถือ ปิดที่ราคาตลาด', be: 'ปิดที่จุดคุ้มทุน' };
   const fmtR = (r) => (r >= 0 ? '+' : '−') + Math.abs(r).toFixed(2) + 'R';
@@ -646,7 +712,7 @@
     render();
   }
 
-  buildPair(); syncUI(); renderBell(); render();
+  buildPair(); syncUI(); renderBell(); render(); kickBoard();
   loadMe(); loadNews(); loadNotices(); applyStrategy(); loadLearn(); syncTime().then(() => { refresh(true); runOptimizer(); });
   setInterval(tick, 250);
   setInterval(loadNews, 10 * 60000);
