@@ -224,8 +224,12 @@ a{color:inherit}
 .nit p{font-size:13px;color:#c2b6bd;line-height:1.5;margin-top:1px;overflow-wrap:anywhere;white-space:pre-line}
 .nit small{font-size:11px;color:#776b72}
 .nempty{padding:34px 16px;text-align:center;color:var(--muted);font-size:14px;line-height:1.7}
-#toast{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:70;background:rgba(30,20,26,.96);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:10px 14px;font-size:13px;max-width:92vw;width:max-content;box-shadow:0 10px 34px rgba(0,0,0,.6),0 0 0 1px rgba(255,45,85,.15)}
-#toast b{display:block;font-size:14px}
+#toast{position:fixed;left:50%;top:calc(66px + env(safe-area-inset-top));transform:translateX(-50%);z-index:70;display:flex;flex-direction:column;gap:8px;width:min(92vw,380px)}
+#toast[hidden]{display:none}
+.tst{background:rgba(30,20,26,.96);border:1px solid rgba(255,255,255,.12);border-radius:14px;padding:10px 14px;font-size:13px;cursor:pointer;box-shadow:0 10px 34px rgba(0,0,0,.6),0 0 0 1px rgba(255,45,85,.15)}
+.tst b{display:block;font-size:14px}
+#pq{width:100%;box-sizing:border-box;padding:10px 12px;margin-bottom:6px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:#0d090c;color:#fff;font-size:16px}
+#scan{font-size:12px;color:#776b72;padding:4px 8px}
 /* ---- ป๊อปอัปประกาศจากแอดมิน ---- */
 .nov{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.6);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);animation:fade .2s}
 @keyframes fade{from{opacity:0}}
@@ -445,6 +449,7 @@ header>a.nlogo b{font-size:clamp(42px,10vw,58px)}
   <p class="snote" id="jinfo"></p>
   <p class="shint" id="shint" hidden></p>
   <p class="snote">สัญญาณคำนวณในเครื่องของคุณ จึงเตือนได้ตอนเปิดแอปค้างไว้ (พับไปแอปอื่นได้) · ประกาศจากผู้ดูแลจะเด้งขึ้นภายในประมาณ 30 วินาที</p>
+  <div id="scan">กำลังสแกนทุกคู่…</div>
   <div class="nl" id="nl"></div>
 </section>
 <div id="toast" hidden role="status"></div>

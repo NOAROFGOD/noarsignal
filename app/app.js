@@ -7,7 +7,8 @@
   const FX = (s, name, g, dec) => ({ g: g || 'คู่เงิน Forex', label: s, name: name || s.slice(0, 3) + '/' + s.slice(3), src: 'yf', api: s + '=X', dec: dec != null ? dec : (s.endsWith('JPY') ? 3 : 5), kind: 'fx', cur: [s.slice(0, 3), s.slice(3)] });
   const SYMS = {   // v22: Crypto (BTC ก่อน) แสดงเป็นกลุ่มแรกในรายการ แล้วตามด้วย Forex
     BTC: C('BTCUSDT', 'BTC', 'Bitcoin', 1), ETH: C('ETHUSDT', 'ETH', 'Ethereum', 2), SOL: C('SOLUSDT', 'SOL', 'Solana', 2), XRP: C('XRPUSDT', 'XRP', 'XRP', 4),
-    ...Object.fromEntries('EURUSD GBPUSD USDJPY AUDUSD USDCAD USDCHF NZDUSD EURJPY GBPJPY AUDJPY EURGBP'.split(' ').map((k) => [k, FX(k)])),
+    ...Object.fromEntries('BNB:BNB DOGE:Dogecoin ADA:Cardano TRX:TRON AVAX:Avalanche LINK:Chainlink DOT:Polkadot TON:Toncoin SUI:Sui SHIB:Shiba_Inu LTC:Litecoin BCH:Bitcoin_Cash NEAR:NEAR UNI:Uniswap APT:Aptos ICP:Internet_Computer ETC:Ethereum_Classic XLM:Stellar HBAR:Hedera PEPE:Pepe FIL:Filecoin ARB:Arbitrum OP:Optimism ATOM:Cosmos INJ:Injective RENDER:Render AAVE:Aave POL:Polygon TAO:Bittensor FET:Fetch.ai SEI:Sei TIA:Celestia WLD:Worldcoin JUP:Jupiter ENA:Ethena ONDO:Ondo BONK:Bonk WIF:dogwifhat FLOKI:Floki ALGO:Algorand VET:VeChain GRT:The_Graph LDO:Lido_DAO CRV:Curve SAND:The_Sandbox MANA:Decentraland AXS:Axie_Infinity THETA:Theta STX:Stacks IMX:Immutable RUNE:THORChain PENDLE:Pendle ENS:ENS GALA:Gala CHZ:Chiliz S:Sonic ZEC:Zcash DASH:Dash'.split(' ').map((x) => { const [k, n] = x.split(':'); return [k, Object.assign(C(k + 'USDT', k, n.replace(/_/g, ' '), 4, 'Crypto อื่นๆ'), { auto: true })]; })),
+    ...Object.fromEntries('EURUSD GBPUSD USDJPY AUDUSD USDCAD USDCHF NZDUSD EURJPY GBPJPY AUDJPY EURGBP EURCHF EURAUD EURCAD EURNZD GBPAUD GBPCAD GBPCHF GBPNZD AUDCAD AUDCHF AUDNZD CADJPY CHFJPY NZDJPY CADCHF NZDCAD NZDCHF'.split(' ').map((k) => [k, FX(k)])),
   };
   const HOSTS = {
     bn: ['https://data-api.binance.vision', 'https://api.binance.com', 'https://api-gcp.binance.com', 'https://api1.binance.com'],
@@ -84,6 +85,7 @@
     }
     return out;
   }
+  const autoDec = (p) => (p >= 1000 ? 1 : p >= 20 ? 2 : p >= 1 ? 4 : p >= 0.1 ? 5 : p >= 0.01 ? 6 : 8);
   const parseK = (k) => ({ t: k[0], o: +k[1], h: +k[2], l: +k[3], c: +k[4] });
   const kpath = (iv, n) => S().src === 'yf' ? '/api/candles?s=' + encodeURIComponent(S().api) : '/api/v3/klines?symbol=' + S().api + '&interval=' + iv + '&limit=' + n;
   async function syncTime() {
@@ -115,6 +117,7 @@
       if (src.src === 'yf') cs = fillGaps(cs);
       if (cs.length > KEEP) cs = cs.slice(-KEEP);
       tFetch = now(); lastFetch = Date.now(); online = true;
+      if (src.auto) src.dec = autoDec(cs[cs.length - 1].c);
       recompute();
     } catch (e) { online = false; }
     finally { fetching = false; }
@@ -125,9 +128,10 @@
   let worker = null, optBusy = false;
   const USE_OPT = false;   // v20: ปิด Auto-strategy/ด่านตรวจ optimizer — เดิมต้องผ่านด่านนี้ก่อนถึงจะโชว์สัญญาณ ทำให้ออกไม้น้อยมาก
   const proven = () => true;   // แสดง/แจ้งสัญญาณเฉพาะเมื่อกลยุทธ์ผ่านการทดสอบ
-  function applyStrategy() {
-    const r = opt[pref.sym];
-    Object.assign(E.CFG, BASE, { spreadPct: O.COST[S().kind] }, S().kind === 'fx' ? { maxHold: E.CFG.fixedPts.hold } : null, USE_OPT && r && r.ok ? r.p : null);
+  function applyStrategy(k) {
+    k = k || pref.sym;
+    const r = opt[k], kind = SYMS[k].kind;
+    Object.assign(E.CFG, BASE, { spreadPct: O.COST[kind] }, kind === 'fx' ? { maxHold: E.CFG.fixedPts.hold } : null, USE_OPT && r && r.ok ? r.p : null);
   }
   async function history(src) {
     if (src.src === 'yf') return (await fetchJSON('/api/candles?h=1&s=' + encodeURIComponent(src.api), 20000)).candles.map(parseK);
@@ -336,17 +340,20 @@
   try { notes = JSON.parse(localStorage.getItem('noar_notes') || '[]'); if (!Array.isArray(notes)) notes = []; } catch (e) { notes = []; }
   const saveNotes = () => { try { localStorage.setItem('noar_notes', JSON.stringify(notes)); } catch (e) {} };
   const ICON = { news: '📰', signal: '📈', system: '⚠️', license: '🔑', notice: '📢' };
-  let toastT;
   function toast(n) {
-    const el = $('#toast');
+    const box = $('#toast'), el = document.createElement('div');
+    el.className = 'tst';
     el.innerHTML = '<b>' + esc(n.title) + '</b>' + (n.body ? esc(n.body) : '');
-    el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 4500);
+    const drop = () => { el.remove(); box.hidden = !box.children.length; };
+    el.onclick = () => { drop(); if (n.sym) switchSym(n.sym); };
+    box.prepend(el); while (box.children.length > 4) box.lastChild.remove();
+    box.hidden = false; setTimeout(drop, 8000);
   }
   function notify(id, type, title, body, o) {
     o = o || {};
     if (notes.some((n) => n.id === id)) return;
-    const n = { id, type, title, body: body || '', t: o.t || Date.now(), read: false };
-    notes.unshift(n); notes.sort((a, b) => b.t - a.t); notes = notes.slice(0, 40);
+    const n = { id, type, title, body: body || '', t: o.t || Date.now(), read: false, sym: o.sym };
+    notes.unshift(n); notes.sort((a, b) => b.t - a.t); notes = notes.slice(0, 150);
     saveNotes(); renderBell();
     if (!o.quiet) sysShow(n);
     if (!o.quiet && $('#sheet').hidden) toast(n);
@@ -370,7 +377,7 @@
     $('#wlb').setAttribute('aria-pressed', String(!!pref.wake)); $('#wlb').textContent = 'กันจอดับ: ' + (pref.wake ? 'เปิด' : 'ปิด');
     renderJournal();
     $('#nl').innerHTML = notes.length
-      ? notes.map((n) => '<div class="nit' + (n.read ? '' : ' un') + '"><div class="nic ' + n.type + '">' + (ICON[n.type] || '🔔') + '</div><div><b>' + esc(n.title) + '</b>' +
+      ? notes.map((n) => '<div class="nit' + (n.read ? '' : ' un') + '" data-s="' + esc(n.sym || '') + '"><div class="nic ' + n.type + '">' + (ICON[n.type] || '🔔') + '</div><div><b>' + esc(n.title) + '</b>' +
         (n.body ? '<p>' + esc(n.body) + '</p>' : '') + '<small>' + ago(n.t) + '</small></div></div>').join('')
       : '<div class="nempty">ยังไม่มีแจ้งเตือน<br>ข่าวแรง สัญญาณใหม่ และประกาศจากแอดมินจะมาแสดงที่นี่</div>';
   }
@@ -420,6 +427,7 @@
   document.addEventListener('visibilitychange', () => { if (!document.hidden && pref.wake && !wl && 'wakeLock' in navigator) wlOn(); });
   if (pref.sys && sysOK()) getSW();
 
+  $('#nl').addEventListener('click', (e) => { const it = e.target.closest('.nit'); if (it && SYMS[it.dataset.s]) { closeSheet(); switchSym(it.dataset.s); } });
   $('#bell').addEventListener('click', openSheet);
   $('#cls').addEventListener('click', closeSheet);
   $('#ov').addEventListener('click', closeSheet);
@@ -432,7 +440,60 @@
     alertSignal(s.dir);
     const l = S().label, nm = s.dir > 0 ? 'BUY' : 'SELL';
     notify('sig:' + pref.sym + ':' + bar + ':' + s.dir, 'signal', nm + ' ' + l + '',
-      s.setup + ' · Entry ' + fmt(s.entry) + ' · SL ' + fmt(s.sl) + ' · TP1 ' + fmt(s.tp1), { t: Date.now() });
+      s.setup + ' · Entry ' + fmt(s.entry) + ' · SL ' + fmt(s.sl) + ' · TP1 ' + fmt(s.tp1), { t: Date.now(), sym: pref.sym });
+  }
+
+  /* ---------- v26: สแกนทุกคู่หลังแท่ง M15 ปิด → toast + กระดิ่ง ---------- */
+  const scan = { slot: 0, done: new Set(), busy: false, last: 0, fail: new Set(), ok: new Set() };
+  async function scanOne(k) {
+    const y = SYMS[k];
+    let raw;
+    if (y.src === 'yf') { const d = await fetchJSON('/api/candles?s=' + encodeURIComponent(y.api), 9000); if (!d.ok) throw new Error('feed'); raw = d.candles; }
+    else raw = await getJSON('/api/v3/klines?symbol=' + y.api + '&interval=15m&limit=' + KEEP);
+    let a = raw.map(parseK);
+    if (y.src === 'yf') a = fillGaps(a);
+    const t = now(), c = a.slice(-KEEP).filter((x) => x.t + BAR <= t - 250);
+    if (c.length < E.CFG.warm + 30) throw new Error('short');
+    const bar = c[c.length - 1].t + BAR;
+    if (y.auto) y.dec = autoDec(c[c.length - 1].c);
+    let s;
+    // ตั้งค่า engine ของคู่นี้ คำนวณ แล้วคืนค่าของคู่ที่เปิดอยู่ (ไม่มี await คั่นกลาง)
+    try {
+      applyStrategy(k);
+      const I = E.prepare({ m1: c }, { kind: y.kind, point: y.kind === 'fx' ? Math.pow(10, -y.dec) : 0 });
+      I.sym = k; I.block = new Set();
+      s = E.analyze(I).last;
+    } finally { applyStrategy(); }
+    if (k !== pref.sym && s.dir && t - bar < 5 * 60000 && !guard(t, y)) {
+      const id = 'sig:' + k + ':' + bar + ':' + s.dir;
+      if (!notes.some((n) => n.id === id)) {
+        alertSignal(s.dir);
+        notify(id, 'signal', (s.dir > 0 ? 'BUY ' : 'SELL ') + y.label, 'แท่งปิด ' + hhmm(bar) + ' น. · Entry ' + fmt(s.entry, y.dec) + ' · SL ' + fmt(s.sl, y.dec) + ' · TP1 ' + fmt(s.tp1, y.dec), { sym: k });
+      }
+    }
+    return bar;
+  }
+  async function scanAll() {
+    const slot = Math.floor((now() - 3000) / BAR) * BAR;
+    const fresh = slot !== scan.slot;
+    if (scan.busy || (!fresh && (now() - slot > 5 * 60000 || Date.now() - scan.last < 60000))) return;
+    if (fresh) { scan.slot = slot; scan.done.clear(); }
+    const q = Object.keys(SYMS).filter((k) => !scan.done.has(k));
+    if (!q.length) return;
+    scan.busy = true;
+    const run = async () => {
+      while (q.length) {
+        const k = q.shift();
+        try { const bar = await scanOne(k); scan.fail.delete(k); scan.ok.add(k); if (bar >= slot) scan.done.add(k); }
+        catch (e) { scan.fail.add(k); scan.ok.delete(k); }
+        await new Promise((r) => setTimeout(r, 30));
+      }
+    };
+    try { await Promise.all([run(), run(), run(), run()]); } finally { scan.busy = false; scan.last = Date.now(); scanInfo(); }
+  }
+  function scanInfo() {
+    const f = [...scan.fail];
+    setT('#scan', 'สแกนได้ ' + scan.ok.size + '/' + Object.keys(SYMS).length + ' คู่' + (f.length ? ' · ดึงไม่ได้: ' + f.join(', ') : ''));
   }
 
   /* ---------- ข่าว ---------- */
@@ -448,8 +509,8 @@
     [/Powell|Fed Chair/i, 'ประธานเฟดกล่าว'], [/Employment Change|Employment/i, 'การจ้างงาน'],
   ];
   const thTitle = (e) => { let s = e.title; for (const [re, t] of TH) if (re.test(e.title)) { s = t; break; } return (e.cur && e.cur !== 'USD' ? '[' + e.cur + '] ' : '') + s; };
-  const evs = () => news.filter((e) => S().cur.indexOf(e.cur || 'USD') >= 0);
-  const guard = (n) => evs().find((e) => e.impact === 'high' && n >= e.t - GUARD_BEFORE && n <= e.t + GUARD_AFTER) || null;
+  const evs = (y) => news.filter((e) => (y || S()).cur.indexOf(e.cur || 'USD') >= 0);
+  const guard = (n, y) => evs(y).find((e) => e.impact === 'high' && n >= e.t - GUARD_BEFORE && n <= e.t + GUARD_AFTER) || null;
 
   async function loadNews() {
     try {
@@ -681,7 +742,12 @@
       if (y.g !== g) { g = y.g; h += '<div class="pgl">' + esc(g) + '</div>'; }
       h += '<button type="button" class="pi" role="option" data-k="' + k + '"><b>' + esc(y.label) + '</b><span>' + esc(y.name) + '</span>' + CK + '</button>';
     });
-    $('#pm').innerHTML = h;
+    $('#pm').innerHTML = '<input id="pq" type="search" placeholder="ค้นหาคู่ เช่น DOGE, EUR" aria-label="ค้นหาคู่">' + h;
+    $('#pq').addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      document.querySelectorAll('#pm .pi').forEach((el) => { el.style.display = el.textContent.toLowerCase().includes(q) ? '' : 'none'; });
+      document.querySelectorAll('#pm .pgl').forEach((el) => { el.style.display = q ? 'none' : ''; });
+    });
   }
   function syncUI() {
     setT('#pairLab', S().label);
@@ -696,13 +762,15 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#pm').hidden) { openPair(false); $('#pairBtn').focus(); } });
   $('#pm').addEventListener('click', (e) => {
     const it = e.target.closest('.pi'); if (!it) return;
-    const k = it.dataset.k; openPair(false);
+    openPair(false); switchSym(it.dataset.k);
+  });
+  function switchSym(k) {
     if (!SYMS[k] || k === pref.sym) return;
     pref.sym = k; savePref(); syncUI();
     cs = []; armed = false; cur = { dir: 0, lvl: 0, bar: 0, conf: 0, setup: '', why: [], status: '', info: null, cooled: false };
     res = []; stats = E.stats([]); streak = 0; closedLen = 0; tFetch = 0; openT = null; lastPrepBar = 0; liveFrom = null;
     lastRes = null; lastResT = 0; online = true; applyStrategy(); loadLearn(); refresh(true); runOptimizer();
-  });
+  }
   function tick() {
     const n = now(), open = Math.floor(n / BAR) * BAR, t = Date.now();
     if (!fetching) {
@@ -713,7 +781,8 @@
   }
 
   buildPair(); syncUI(); renderBell(); render(); kickBoard();
-  loadMe(); loadNews(); loadNotices(); applyStrategy(); loadLearn(); syncTime().then(() => { refresh(true); runOptimizer(); });
+  loadMe(); loadNews(); loadNotices(); applyStrategy(); loadLearn(); syncTime().then(() => { refresh(true); runOptimizer(); loadNews().then(scanAll); });
+  setInterval(scanAll, 5000);
   setInterval(tick, 250);
   setInterval(loadNews, 10 * 60000);
   setInterval(() => { if (!document.hidden) loadNotices(); }, 30000);
