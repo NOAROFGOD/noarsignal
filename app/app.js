@@ -223,7 +223,7 @@
 
 
   /* ---------- v24: Leaderboard TOP 4 (หน่วย R จากไม้ที่ปิดแล้วใน journal ของเครื่องนี้) · v37: เอากราฟกำไรสะสมออก ---------- */
-  const LBC = ['#ffd166', '#2df598', '#5ac8fa', '#ff4fd8'];
+  const LBC = ['#FF5A1F', '#D9DCE1', '#2df598', '#9aa3b0'];
   let lbT = 0;
   const f2 = (v) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2);
   async function renderBoard() {
@@ -763,8 +763,9 @@
       if (tok !== azTok) return;
       if (r.status === 401) { location.replace('/'); return; }
       const d = await r.json().catch(() => null);
+      if (!d) { out.innerHTML = '<p class="az-msg err">เซิร์ฟเวอร์ตอบกลับผิดรูปแบบ (HTTP ' + r.status + ') — ถ้าเป็น 404 แปลว่าไฟล์ functions/api/analyze.js ยังไม่ถูกดีพลอย</p>'; return; }
       if (tok !== azTok) return;
-      if (!d || !d.ok) { out.innerHTML = '<p class="az-msg err">' + esc((d && d.error) || 'วิเคราะห์ไม่สำเร็จ ลองใหม่อีกครั้ง') + '</p>'; return; }
+      if (!d || !d.ok) { out.innerHTML = '<p class="az-msg err">' + esc((d && d.error) || 'วิเคราะห์ไม่สำเร็จ (HTTP ' + r.status + ')') + '</p>'; return; }
       const rep = AZ.analyze(d);
       if (!rep.ok) { out.innerHTML = '<p class="az-msg err">' + esc(rep.error) + '</p>'; return; }
       rep.alts = d.alts || []; rep.news = (d.news || []).slice(0, 6);
