@@ -5,9 +5,11 @@
   /* ---------- รายการสินทรัพย์ (ดึงจาก Binance ทั้งหมด) ---------- */
   const C = (api, label, name, dec, g) => ({ g: g || 'Crypto ยอดนิยม', label, name, src: 'bn', api, dec, kind: 'crypto', cur: ['USD'] });
   const FX = (s, name, g, dec) => ({ g: g || 'คู่เงิน Forex', label: s, name: name || s.slice(0, 3) + '/' + s.slice(3), src: 'yf', api: s + '=X', dec: dec != null ? dec : (s.endsWith('JPY') ? 3 : 5), kind: 'fx', cur: [s.slice(0, 3), s.slice(3)] });
+  const M = (s, name, dec, pt) => ({ g: 'ทองคำ & เงิน (Spot)', label: s, name, src: 'yf', api: s + '=X', dec, pt, kind: 'fx', cur: ['USD'] });   // โลหะ Spot (ไม่ใช่ฟิวเจอร์ส) · pt = ขนาด 1 จุดของ SL/TP คงที่
   const SYMS = {   // v22: Crypto (BTC ก่อน) แสดงเป็นกลุ่มแรกในรายการ แล้วตามด้วย Forex
     BTC: C('BTCUSDT', 'BTC', 'Bitcoin', 1), ETH: C('ETHUSDT', 'ETH', 'Ethereum', 2), SOL: C('SOLUSDT', 'SOL', 'Solana', 2), XRP: C('XRPUSDT', 'XRP', 'XRP', 4),
     ...Object.fromEntries('BNB:BNB DOGE:Dogecoin ADA:Cardano TRX:TRON AVAX:Avalanche LINK:Chainlink DOT:Polkadot TON:Toncoin SUI:Sui SHIB:Shiba_Inu LTC:Litecoin BCH:Bitcoin_Cash NEAR:NEAR UNI:Uniswap APT:Aptos ICP:Internet_Computer ETC:Ethereum_Classic XLM:Stellar HBAR:Hedera PEPE:Pepe FIL:Filecoin ARB:Arbitrum OP:Optimism ATOM:Cosmos INJ:Injective RENDER:Render AAVE:Aave POL:Polygon TAO:Bittensor FET:Fetch.ai SEI:Sei TIA:Celestia WLD:Worldcoin JUP:Jupiter ENA:Ethena ONDO:Ondo BONK:Bonk WIF:dogwifhat FLOKI:Floki ALGO:Algorand VET:VeChain GRT:The_Graph LDO:Lido_DAO CRV:Curve SAND:The_Sandbox MANA:Decentraland AXS:Axie_Infinity THETA:Theta STX:Stacks IMX:Immutable RUNE:THORChain PENDLE:Pendle ENS:ENS GALA:Gala CHZ:Chiliz S:Sonic ZEC:Zcash DASH:Dash'.split(' ').map((x) => { const [k, n] = x.split(':'); return [k, Object.assign(C(k + 'USDT', k, n.replace(/_/g, ' '), 4, 'Crypto อื่นๆ'), { auto: true })]; })),
+    XAUUSD: M('XAUUSD', 'Gold Spot', 2, 0.05), XAGUSD: M('XAGUSD', 'Silver Spot', 3, 0.0005),
     ...Object.fromEntries('EURUSD GBPUSD USDJPY AUDUSD USDCAD USDCHF NZDUSD EURJPY GBPJPY AUDJPY EURGBP EURCHF EURAUD EURCAD EURNZD GBPAUD GBPCAD GBPCHF GBPNZD AUDCAD AUDCHF AUDNZD CADJPY CHFJPY NZDJPY CADCHF NZDCAD NZDCHF'.split(' ').map((k) => [k, FX(k)])),
   };
   const HOSTS = {
@@ -257,7 +259,7 @@
     let m = cs.length;
     while (m > 0 && cs[m - 1].t + BAR > tFetch - 250) m--;
     if (m < E.CFG.warm + 30) { closedLen = m; return; }
-    const closed = cs.slice(0, m), I = E.prepare({ m5: closed }, { kind: S().kind, point: S().kind === 'fx' ? Math.pow(10, -S().dec) : 0 });   // SL/TP คงที่เป็นจุด ใช้กับ Forex (คริปโตยังใช้ ATR)
+    const closed = cs.slice(0, m), I = E.prepare({ m5: closed }, { kind: S().kind, point: S().kind === 'fx' ? (S().pt || Math.pow(10, -S().dec)) : 0 });   // SL/TP คงที่เป็นจุด ใช้กับ Forex (คริปโตยังใช้ ATR)
     const L = learn[S().kind];
     I.sym = pref.sym; I.block = new Set();   // v20: ไม่ตัดเงื่อนไขตามผล DB เก่า (เก็บมาจากค่าตั้งเดิม RR 1.5) I.blockFrom = (liveFrom || closed[m - 1].t + BAR) - 1;
     const A = E.analyze(I);
@@ -430,7 +432,7 @@
     // ตั้งค่า engine ของคู่นี้ คำนวณ แล้วคืนค่าของคู่ที่เปิดอยู่ (ไม่มี await คั่นกลาง)
     try {
       applyStrategy(k);
-      const I = E.prepare({ m5: c }, { kind: y.kind, point: y.kind === 'fx' ? Math.pow(10, -y.dec) : 0 });
+      const I = E.prepare({ m5: c }, { kind: y.kind, point: y.kind === 'fx' ? (y.pt || Math.pow(10, -y.dec)) : 0 });
       I.sym = k; I.block = new Set();
       A = E.analyze(I);
     } finally { applyStrategy(); }
@@ -691,7 +693,7 @@
   }
   /* ---------- v37: วิเคราะห์ (Tradeify) — ค้นหาสัญลักษณ์ → /api/analyze → NoarAnalyze.analyze → วาดรายงาน ---------- */
   const AZ = window.NoarAnalyze;
-  const AZ_ALIAS = { GOLD: 'GC=F', XAUUSD: 'GC=F', XAU: 'GC=F', SILVER: 'SI=F', XAGUSD: 'SI=F', OIL: 'CL=F', WTI: 'CL=F', US30: '^DJI', DOW: '^DJI', NAS100: '^NDX', NASDAQ: '^IXIC', SPX: '^GSPC', SP500: '^GSPC', SET: '^SET.BK', NIKKEI: '^N225' };
+  const AZ_ALIAS = { GOLD: 'XAUUSD=X', XAUUSD: 'XAUUSD=X', XAU: 'XAUUSD=X', SILVER: 'XAGUSD=X', XAGUSD: 'XAGUSD=X', XAG: 'XAGUSD=X', OIL: 'CL=F', WTI: 'CL=F', US30: '^DJI', DOW: '^DJI', NAS100: '^NDX', NASDAQ: '^IXIC', SPX: '^GSPC', SP500: '^GSPC', SET: '^SET.BK', NIKKEI: '^N225' };
   const AZ_CHIPS = ['BTC', 'ETH', 'NVDA', 'AAPL', 'TSLA', 'PTT.BK', 'GOLD', 'EURUSD'];
   let azTok = 0, azRep = null, azTab = 'follow';
   function azResolve(raw) {
