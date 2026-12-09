@@ -222,39 +222,10 @@
   });
 
 
-  /* ---------- v24: Leaderboard TOP 4 + กราฟกำไรสะสม (หน่วย R จากไม้ที่ปิดแล้วใน journal ของเครื่องนี้) ---------- */
+  /* ---------- v24: Leaderboard TOP 4 (หน่วย R จากไม้ที่ปิดแล้วใน journal ของเครื่องนี้) · v37: เอากราฟกำไรสะสมออก ---------- */
   const LBC = ['#ffd166', '#2df598', '#5ac8fa', '#ff4fd8'];
   let lbT = 0;
   const f2 = (v) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2);
-  function lbSvg(rows) {
-    const W = 340, H = 170, L = 30, Rr = 8, T = 8, B = 18, pw = W - L - Rr, ph = H - T - B;
-    const pts = rows.map((r) => r.pts);
-    const all = [].concat(...pts);
-    if (!all.length) return '';
-    let t0 = Infinity, t1 = -Infinity, lo = 0, hi = 0;
-    all.forEach((p) => { if (p[0] < t0) t0 = p[0]; if (p[0] > t1) t1 = p[0]; if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; });
-    if (t1 === t0) t1 = t0 + 1;
-    if (hi - lo < 1) { hi += 0.5; lo -= 0.5; }
-    const pad = (hi - lo) * 0.08; hi += pad; lo -= pad;
-    const X = (t) => L + ((t - t0) / (t1 - t0)) * pw, Y = (v) => T + (1 - (v - lo) / (hi - lo)) * ph;
-    let s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="กราฟกำไรสะสมของ 4 อันดับแรก">';
-    for (let i = 0; i <= 3; i++) {
-      const v = lo + ((hi - lo) * i) / 3, y = Y(v);
-      s += '<line class="gl" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + y.toFixed(1) + '" y2="' + y.toFixed(1) + '"/><text x="' + (L - 4) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="end">' + v.toFixed(1) + '</text>';
-    }
-    if (lo < 0 && hi > 0) s += '<line class="z0" x1="' + L + '" x2="' + (W - Rr) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '"/>';
-    const fmtD = (t) => { const d = new Date(t); return d.getDate() + '/' + (d.getMonth() + 1) + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
-    s += '<text x="' + L + '" y="' + (H - 4) + '" text-anchor="start">' + fmtD(t0) + '</text><text x="' + (W - Rr) + '" y="' + (H - 4) + '" text-anchor="end">' + fmtD(t1) + '</text>';
-    rows.forEach((r, i) => {
-      // เริ่มที่ 0 ก่อนไม้แรก แล้วเป็นเส้นขั้นบันไดตามเวลาปิดไม้
-      let d = 'M' + X(r.pts[0][0]).toFixed(1) + ' ' + Y(0).toFixed(1);
-      r.pts.forEach((p) => { d += ' L' + X(p[0]).toFixed(1) + ' ' + Y(p[1]).toFixed(1); });
-      s += '<path class="ln" d="' + d + '" stroke="' + LBC[i] + '"/>';
-      const e = r.pts[r.pts.length - 1];
-      s += '<circle cx="' + X(e[0]).toFixed(1) + '" cy="' + Y(e[1]).toFixed(1) + '" r="3" fill="' + LBC[i] + '"/>';
-    });
-    return s + '</svg>';
-  }
   async function renderBoard() {
     const ol = $('#lbl'); if (!ol) return;
     const by = {};
@@ -266,16 +237,13 @@
       const pts = a.map((x) => { sum += x.nr; if (x.xk === 'tp1' || x.xk === 'tp2' || x.nr > 0) w++; return [x.xt, +sum.toFixed(3)]; });
       return { sym, n: a.length, w, sum, pts, label: SYMS[sym] ? SYMS[sym].label : sym };
     }).filter((r) => r.n).sort((p, q) => q.sum - p.sum).slice(0, 4);
-    const rows = rank(true), long = rank(false);
+    const rows = rank(true);
     $('#lbs').textContent = 'หน่วย R · วันนี้';
     ol.innerHTML = rows.length ? rows.map((r, i) =>
       '<li class="lbr" style="--lc:' + LBC[i] + '"><div class="rk">' + (i + 1) + '</div><div class="nm"><b>' + esc(r.label) + '</b><span>' + r.n + ' ไม้ · ชนะ ' + Math.round((r.w / r.n) * 100) + '%</span></div>' +
       '<div class="pf ' + (r.sum >= 0 ? 'pos' : 'neg') + '">' + f2(r.sum) + 'R<small>หลังหักต้นทุน</small></div></li>').join('')
       : '<li class="emp">วันนี้ยังไม่มีไม้ที่ปิดแล้ว</li>';
-    $('#lbg').innerHTML = lbSvg(long);
-    $('#lgd').innerHTML = long.map((r, i) => '<span><i style="background:' + LBC[i] + '"></i>' + esc(r.label) + '</span>').join('');
-    $('#lbc').hidden = !long.length;
-    $('#lbn').textContent = long.length ? 'คำนวณจากแท่ง M5 ล่าสุดของทุกคู่ (ราว 5–10 วัน) · บริบท M15/H1/H4 ด้วย Engine ตัวเดียวกัน · อัปเดตทุกแท่งที่ปิด' : '';
+    $('#lbn').textContent = rows.length ? 'คำนวณจากแท่ง M5 ล่าสุดของทุกคู่ · บริบท M15/H1/H4 ด้วย Engine ตัวเดียวกัน · อัปเดตทุกแท่งที่ปิด' : '';
   }
   const kickBoard = () => { clearTimeout(lbT); lbT = setTimeout(renderBoard, 600); };
   setInterval(() => { if (!document.hidden) renderBoard(); }, 15000);
@@ -721,6 +689,100 @@
     if (ex) setW('#ub', Math.min(100, Math.max(0, ((t - a) / (ex - a)) * 100)).toFixed(1) + '%');
     if (ex && lf <= 3) notify('lic:' + new Date().toISOString().slice(0, 10), 'license', lf <= 0 ? 'คีย์ของคุณหมดอายุวันนี้' : 'คีย์ของคุณเหลืออีก ' + lf + ' วัน', 'ติดต่อผู้ดูแลเพื่อต่ออายุก่อนใช้งานไม่ได้');
   }
+  /* ---------- v37: วิเคราะห์ (Tradeify) — ค้นหาสัญลักษณ์ → /api/analyze → NoarAnalyze.analyze → วาดรายงาน ---------- */
+  const AZ = window.NoarAnalyze;
+  const AZ_ALIAS = { GOLD: 'GC=F', XAUUSD: 'GC=F', XAU: 'GC=F', SILVER: 'SI=F', XAGUSD: 'SI=F', OIL: 'CL=F', WTI: 'CL=F', US30: '^DJI', DOW: '^DJI', NAS100: '^NDX', NASDAQ: '^IXIC', SPX: '^GSPC', SP500: '^GSPC', SET: '^SET.BK', NIKKEI: '^N225' };
+  const AZ_CHIPS = ['BTC', 'ETH', 'NVDA', 'AAPL', 'TSLA', 'PTT.BK', 'GOLD', 'EURUSD'];
+  let azTok = 0, azRep = null, azTab = 'follow';
+  function azResolve(raw) {
+    const q = String(raw || '').trim().toUpperCase().replace(/\s+/g, '');
+    if (!q) return null;
+    if (AZ_ALIAS[q]) return { s: AZ_ALIAS[q] };
+    if (SYMS[q] && SYMS[q].kind === 'fx') return { s: SYMS[q].api };
+    const base = q.replace(/-?USDT?$/, '');
+    if (base.length > 1 && SYMS[base] && SYMS[base].kind === 'crypto') return { s: base + '-USD' };
+    return { q: String(raw).trim() };
+  }
+  const azN = (v, dp) => Number(v).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  const azP = (v) => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(2) + '%';
+  const azAge = (t) => { if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 60 ? Math.max(1, m) + ' นาทีที่แล้ว' : m < 1440 ? Math.round(m / 60) + ' ชม.ที่แล้ว' : Math.round(m / 1440) + ' วันที่แล้ว'; };
+  const AZ_T = { up: ['ขาขึ้น', 'up'], down: ['ขาลง', 'down'], side: ['Sideway', 'side'] };
+  const azLis = (a) => a.map((x) => '<li class="' + (x.d > 0 ? 'u' : x.d < 0 ? 'd' : '') + '"><i>' + (x.d > 0 ? '▲' : x.d < 0 ? '▼' : '•') + '</i><span>' + esc(x.t) + '</span></li>').join('');
+  function azPlan(r, key) {
+    const pl = r.plans[key], dp = r.dp;
+    return pl.legs.map((g) =>
+      '<div class="az-leg"><div class="az-lh"><span class="az-side ' + g.side + '">' + (g.side === 'BUY' ? 'BUY ซื้อ' : 'SELL ขาย') + '</span><b>' + esc(g.label) + '</b><span class="az-st' + (g.status === 'พร้อมเข้า' ? ' go' : '') + '">' + esc(g.status) + '</span></div>' +
+      '<p class="az-cond">' + esc(g.cond) + '</p>' +
+      '<div class="az-lv"><div><small>ENTRY</small><b>' + azN(g.entry, dp) + '</b></div><div class="s"><small>SL</small><b>' + azN(g.sl, dp) + '</b></div><div class="t"><small>TP1</small><b>' + azN(g.tp1, dp) + '</b></div><div class="t"><small>TP2</small><b>' + azN(g.tp2, dp) + '</b></div><div><small>R:R</small><b>1:' + g.rr1 + ' / 1:' + g.rr2 + '</b></div></div></div>'
+    ).join('') + '<ul class="az-nt">' + pl.notes.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>';
+  }
+  function azRender(r, req) {
+    const [tl, tc] = AZ_T[r.trend], ring = r.trend === 'side' ? 'var(--amber)' : r.trend === 'up' ? 'var(--green)' : '#ff5b7a';
+    const m = r.mood, rl = { high: 'สูง', med: 'ปานกลาง', low: 'ต่ำ' }[r.riskLevel];
+    const alts = r.alts && r.alts.length ? '<div class="az-chips"><span class="lab">หมายถึงตัวนี้ไหม?</span>' + r.alts.map((a) => '<button type="button" data-s="' + esc(a.symbol) + '" title="' + esc(a.name) + '">' + esc(a.symbol) + '</button>').join('') + '</div>' : '';
+    const news = r.news.length ? '<section class="card"><div class="ch"><h3><i></i>ข่าวล่าสุด</h3><small>จาก Yahoo Finance</small></div><ul class="az-news">' + r.news.map((n) => '<li>' + (n.link && /^https?:\/\//.test(n.link) ? '<a href="' + esc(n.link) + '" target="_blank" rel="noopener noreferrer">' + esc(n.title) + '</a>' : '<span class="t">' + esc(n.title) + '</span>') + '<small>' + esc(n.pub || '') + (n.t ? ' · ' + azAge(n.t) : '') + '</small></li>').join('') + '</ul></section>' : '';
+    return '' +
+      '<section class="card az-hero t-' + tc + '"><div class="az-top"><div><b class="az-sym">' + esc(r.sym) + '</b><span class="az-nm">' + esc(r.name) + (r.exchange ? ' · ' + esc(r.exchange) : '') + (r.currency ? ' · ' + esc(r.currency) : '') + '</span></div>' +
+      '<div class="az-px"><b>' + azN(r.price, r.dp) + '</b><em class="' + (r.chg1d >= 0 ? 'pos' : 'neg') + '">' + azP(r.chg1d) + '</em></div></div>' +
+      '<div class="az-trend"><div><small>แนวโน้มหลัก</small><span class="tv">' + tl + '</span><p>' + esc(r.why) + '</p></div>' +
+      '<div class="az-ring" style="--p:' + r.confidence.pct + ';--rc:' + ring + '"><b>' + r.confidence.pct + '%</b><span>มั่นใจ</span></div></div>' +
+      '<p class="az-sum">' + esc(r.summary) + '</p><p class="az-asof">ข้อมูลแท่งรายวัน ' + r.bars + ' แท่ง · ล่าสุด ' + new Date(r.asOf).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' }) + '</p>' + alts + '</section>' +
+
+      '<section class="card"><div class="ch"><h3><i></i>เหตุผลหลัก</h3><small>เทคนิค + พื้นฐาน</small></div>' +
+      '<div class="az-sub">ด้านเทคนิค</div><ul class="az-ul">' + azLis(r.techReasons) + '</ul>' +
+      '<div class="az-sub">ด้านปัจจัยพื้นฐาน / ข่าว / ภาพรวมตลาด</div><ul class="az-ul">' + azLis(r.fundReasons) + '</ul>' +
+      '<p class="az-key">▲ หนุนขาขึ้น · ▼ กดขาลง · • กลาง/ข้อมูลประกอบ</p></section>' +
+
+      '<section class="card"><div class="ch"><h3><i></i>อารมณ์ตลาดตอนนี้</h3><small>กลัว · รอจังหวะ · โลภ</small></div>' +
+      '<div class="az-mood ' + m.key + '"><b>' + m.label + '</b><span>ดัชนี ' + m.score + '/100</span></div>' +
+      '<div class="az-gauge"><i style="left:' + m.score + '%"></i></div><div class="az-gl"><span>กลัว</span><span>รอจังหวะ</span><span>โลภ</span></div>' +
+      '<p class="az-mnote">' + esc(m.note) + '</p><p class="az-cp">ปัจจัยที่ดันอารมณ์มากสุด: ' + m.why.map(esc).join(' · ') + '</p></section>' +
+
+      '<section class="card"><div class="ch"><h3><i></i>แผนเทรด 2 แบบ</h3><small>ราคาอ้างอิงแท่งรายวัน</small></div>' +
+      '<div class="az-seg" role="group" aria-label="เลือกแผน"><button type="button" data-tab="follow" aria-pressed="' + (azTab === 'follow') + '">Follow trend</button><button type="button" data-tab="contra" aria-pressed="' + (azTab === 'contra') + '">Contrarian</button></div>' +
+      '<div id="azPlan">' + azPlan(r, azTab) + '</div></section>' +
+
+      '<section class="card"><div class="ch"><h3><i></i>ความเสี่ยง</h3><small class="az-badge ' + r.riskLevel + '">ระดับรวม: ' + rl + '</small></div>' +
+      '<ul class="az-rk">' + r.risks.map((x) => '<li class="' + x.lv + '"><em>' + { high: 'สูง', med: 'กลาง', low: 'ต่ำ' }[x.lv] + '</em><span>' + esc(x.t) + '</span></li>').join('') + '</ul></section>' +
+
+      '<section class="card"><div class="ch"><h3><i></i>ระดับความมั่นใจ</h3><small>ความสอดคล้องของสัญญาณ</small></div>' +
+      '<div class="az-mood ' + (r.trend === 'side' ? 'wait' : r.trend === 'up' ? 'greed' : 'fear') + '"><b>' + r.confidence.pct + '%</b><span>ว่าแนวโน้ม "' + tl + '" ถูกต้องตามสัญญาณที่มี</span></div>' +
+      '<ul class="az-nt" style="margin-top:10px">' + r.confidence.parts.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' +
+      '<p class="az-cp">เปอร์เซ็นต์นี้วัดว่าตัวชี้วัดเห็นตรงกันแค่ไหน (จำกัดไว้ 30–85%) ไม่ใช่โอกาสทำกำไร และเกณฑ์ทั้งหมดยังไม่ได้ backtest</p></section>' +
+      news +
+      '<p class="az-foot">Tradeify เป็นเครื่องมือช่วยประกอบการตัดสินใจ ไม่ใช่คำแนะนำการลงทุน · ใช้ข้อมูลแท่งรายวันจาก Yahoo Finance อาจล่าช้า/ผิดพลาด · ผลในอดีตไม่รับประกันอนาคต · ลงทุนมีความเสี่ยง</p>';
+  }
+  async function azRun(req) {
+    const out = $('#azOut'), tok = ++azTok, btn = $('#azGo');
+    btn.disabled = true;
+    out.innerHTML = '<section class="card"><div class="az-skel" style="width:40%"></div><div class="az-skel" style="width:70%;height:34px"></div><div class="az-skel"></div><div class="az-skel" style="width:85%"></div></section><p class="az-msg">กำลังดึงราคา ข่าว และงบ แล้ววิเคราะห์…</p>';
+    try {
+      const qs = req.s ? 's=' + encodeURIComponent(req.s) : 'q=' + encodeURIComponent(req.q);
+      const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 25000);
+      let r; try { r = await fetch('/api/analyze?' + qs, { cache: 'no-store', signal: ac.signal }); } finally { clearTimeout(timer); }
+      if (tok !== azTok) return;
+      if (r.status === 401) { location.replace('/'); return; }
+      const d = await r.json().catch(() => null);
+      if (tok !== azTok) return;
+      if (!d || !d.ok) { out.innerHTML = '<p class="az-msg err">' + esc((d && d.error) || 'วิเคราะห์ไม่สำเร็จ ลองใหม่อีกครั้ง') + '</p>'; return; }
+      const rep = AZ.analyze(d);
+      if (!rep.ok) { out.innerHTML = '<p class="az-msg err">' + esc(rep.error) + '</p>'; return; }
+      rep.alts = d.alts || []; rep.news = (d.news || []).slice(0, 6);
+      azRep = rep; out.innerHTML = azRender(rep);
+      $('#azQ').value = rep.sym;
+    } catch (e) {
+      if (tok === azTok) out.innerHTML = '<p class="az-msg err">' + (e && e.name === 'AbortError' ? 'ใช้เวลานานเกินไป ลองใหม่อีกครั้ง' : 'เชื่อมต่อไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่') + '</p>';
+    } finally { if (tok === azTok) btn.disabled = false; }
+  }
+  $('#azChips').innerHTML = AZ_CHIPS.map((k) => '<button type="button" data-q="' + k + '">' + k + '</button>').join('');
+  $('#azForm').addEventListener('submit', (e) => { e.preventDefault(); const rq = azResolve($('#azQ').value); if (!rq) { $('#azQ').focus(); return; } $('#azQ').blur(); azRun(rq); });
+  $('#azChips').addEventListener('click', (e) => { const b = e.target.closest('button[data-q]'); if (!b) return; $('#azQ').value = b.dataset.q; azRun(azResolve(b.dataset.q)); });
+  $('#azOut').addEventListener('click', (e) => {
+    const a = e.target.closest('button[data-s]'); if (a) { azRun({ s: a.dataset.s }); return; }
+    const t = e.target.closest('button[data-tab]');
+    if (t && azRep) { azTab = t.dataset.tab; document.querySelectorAll('#azOut .az-seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === azTab))); $('#azPlan').innerHTML = azPlan(azRep, azTab); }
+  });
+
   /* ---------- แถบเมนูล่าง: สลับหน้า ---------- */
   function setPage(name) {
     if (!document.querySelector('.page[data-page="' + name + '"]')) name = 'home';

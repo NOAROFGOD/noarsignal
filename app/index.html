@@ -342,7 +342,7 @@ body{padding-bottom:calc(var(--nav) + 22px + env(safe-area-inset-bottom))}
 .soon h3{font-size:18px;color:#fff}
 .soon p{font-size:14px}
 #toast{bottom:calc(var(--nav) + 18px + env(safe-area-inset-bottom))}
-body[data-page=user] #pairBtn,body[data-page=stats] #pairBtn{display:none}
+body[data-page=user] #pairBtn,body[data-page=analyze] #pairBtn{display:none}
 </style>
 <style>
 /* ---- v28: ตัวกรองในรายการเลือกคู่ ---- */
@@ -364,6 +364,92 @@ body[data-page=user] #pairBtn,body[data-page=stats] #pairBtn{display:none}
 .bnav button[aria-current=page] span{color:#fff}
 .nind{position:absolute;z-index:0;top:-25px;left:14px;width:calc((100% - 28px)/3);height:58px;display:grid;place-items:center;pointer-events:none;transition:transform .5s cubic-bezier(.34,1.4,.5,1);will-change:transform}
 .nind::before{content:"";width:58px;height:58px;border-radius:50%;background:var(--grad);border:4px solid var(--bg);box-shadow:0 10px 26px -6px rgba(255,45,85,.75),0 0 22px -4px rgba(255,79,216,.55)}
+</style>
+<style>
+/* ---- v37: หน้า วิเคราะห์ (Tradeify) ---- */
+#pgAnalyze{gap:14px}
+.az-form{display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:4px}
+.az-form input{min-width:0;height:46px;padding:0 14px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#fff;font:inherit;font-size:16px;outline:0;-webkit-appearance:none;appearance:none}
+.az-form input:focus{border-color:var(--pink);box-shadow:0 0 0 3px rgba(255,79,216,.18)}
+.az-form input::placeholder{color:var(--muted);font-size:13px}
+.az-form button{height:46px;padding:0 18px;border:0;border-radius:14px;background:var(--grad);color:#fff;font-weight:700;font-size:14px;-webkit-tap-highlight-color:transparent}
+.az-form button:active{transform:scale(.96)}
+.az-form button:disabled{opacity:.55}
+.az-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.az-chips button{padding:6px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:#ddd;font-size:12px;font-weight:600}
+.az-chips button:active{background:rgba(255,255,255,.12)}
+.az-chips .lab{font-size:11px;color:var(--muted);align-self:center}
+#azOut{display:grid;gap:14px;min-width:0}
+.az-msg{font-size:14px;color:var(--muted);line-height:1.6;text-align:center;padding:26px 8px}
+.az-msg.err{color:#ff8da1}
+.az-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.az-sym{display:block;font-family:var(--disp);font-size:30px;letter-spacing:1px;line-height:1;word-break:break-all}
+.az-nm{display:block;margin-top:4px;font-size:12px;color:var(--muted);line-height:1.4}
+.az-px{text-align:right;white-space:nowrap}
+.az-px b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.az-px em{font-style:normal;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
+.az-px em.pos,.az-pos{color:var(--green)}.az-px em.neg,.az-neg{color:#ff5b7a}
+.az-trend{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center;margin-top:16px}
+.az-trend small{font-size:11px;color:var(--muted);letter-spacing:.4px}
+.az-trend .tv{display:block;font-family:var(--disp);font-size:44px;line-height:1.05;letter-spacing:1px;margin:2px 0 4px}
+.az-trend p{font-size:12.5px;color:var(--muted);line-height:1.5}
+.az-hero.t-up .tv{color:var(--green);text-shadow:0 0 24px rgba(45,245,152,.45)}
+.az-hero.t-down .tv{color:#ff5b7a;text-shadow:0 0 24px rgba(255,45,85,.5)}
+.az-hero.t-side .tv{color:var(--amber);text-shadow:0 0 24px rgba(255,176,32,.4)}
+.az-ring{--p:0;--rc:var(--green);position:relative;width:88px;height:88px;border-radius:50%;background:conic-gradient(var(--rc) calc(var(--p)*1%),rgba(255,255,255,.1) 0);display:flex;flex-direction:column;align-items:center;justify-content:center}
+.az-ring::before{content:'';position:absolute;inset:7px;border-radius:50%;background:#140d12}
+.az-ring b,.az-ring span{position:relative;line-height:1.1}
+.az-ring b{font-family:var(--disp);font-size:26px;font-weight:400}
+.az-ring span{font-size:10px;color:var(--muted)}
+.az-sum{margin-top:14px;padding-top:12px;border-top:1px solid rgba(255,255,255,.08);font-size:13px;line-height:1.6}
+.az-asof{margin-top:8px;font-size:11px;color:var(--muted)}
+.az-sub{font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.3px;margin:14px 0 6px}
+.az-sub:first-of-type{margin-top:2px}
+.az-ul{list-style:none;padding:0;display:grid;gap:7px}
+.az-ul li{display:grid;grid-template-columns:16px 1fr;gap:8px;font-size:13px;line-height:1.5}
+.az-ul li i{font-style:normal;font-size:11px;line-height:20px;text-align:center;color:var(--muted)}
+.az-ul li.u i{color:var(--green)}.az-ul li.d i{color:#ff5b7a}
+.az-key{margin-top:10px;font-size:11px;color:var(--muted)}
+.az-gauge{position:relative;height:12px;border-radius:7px;margin:18px 0 6px;background:linear-gradient(90deg,#ff2d55,#ffb020 50%,#2df598)}
+.az-gauge i{position:absolute;top:-5px;width:4px;height:22px;margin-left:-2px;border-radius:2px;background:#fff;box-shadow:0 0 0 2px rgba(0,0,0,.55),0 0 12px #fff}
+.az-gl{display:flex;justify-content:space-between;font-size:11px;color:var(--muted)}
+.az-mood{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.az-mood b{font-family:var(--disp);font-size:34px;line-height:1;letter-spacing:1px}
+.az-mood span{font-size:12px;color:var(--muted)}
+.az-mood.greed b{color:var(--green)}.az-mood.fear b{color:#ff5b7a}.az-mood.wait b{color:var(--amber)}
+.az-mnote{font-size:13px;line-height:1.55;margin-top:10px}
+.az-seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:14px;background:rgba(255,255,255,.05);margin-bottom:12px}
+.az-seg button{height:38px;border:0;border-radius:10px;background:none;color:var(--muted);font-size:13px;font-weight:700}
+.az-seg button[aria-pressed=true]{background:var(--grad);color:#fff}
+.az-leg{padding:12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.07);margin-bottom:10px}
+.az-lh{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.az-side{padding:3px 9px;border-radius:7px;font-size:11px;font-weight:800;letter-spacing:.5px}
+.az-side.BUY{background:rgba(45,245,152,.16);color:var(--green)}.az-side.SELL{background:rgba(255,45,85,.18);color:#ff5b7a}
+.az-lh b{font-size:14px}
+.az-st{margin-left:auto;font-size:11px;padding:3px 8px;border-radius:7px;background:rgba(255,176,32,.16);color:var(--amber)}
+.az-st.go{background:rgba(45,245,152,.16);color:var(--green)}
+.az-cond{font-size:12.5px;line-height:1.55;color:#d9d2d6;margin:8px 0 10px}
+.az-lv{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;text-align:center}
+.az-lv div{padding:7px 2px;border-radius:10px;background:rgba(0,0,0,.28)}
+.az-lv small{display:block;font-size:10px;color:var(--muted)}
+.az-lv b{display:block;margin-top:2px;font-size:12px;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis}
+.az-lv .s b{color:#ff8da1}.az-lv .t b{color:var(--green)}
+.az-nt{list-style:none;padding:0;display:grid;gap:6px;margin-top:4px}
+.az-nt li{font-size:12px;line-height:1.5;color:var(--muted);padding-left:12px;position:relative}
+.az-nt li::before{content:'';position:absolute;left:0;top:7px;width:5px;height:5px;border-radius:50%;background:var(--muted)}
+.az-rk{list-style:none;padding:0;display:grid;gap:8px}
+.az-rk li{display:grid;grid-template-columns:44px 1fr;gap:10px;font-size:13px;line-height:1.5;align-items:start}
+.az-rk em{font-style:normal;font-size:10px;font-weight:800;text-align:center;padding:3px 0;border-radius:6px;margin-top:2px}
+.az-rk .high em{background:rgba(255,45,85,.2);color:#ff8da1}.az-rk .med em{background:rgba(255,176,32,.18);color:var(--amber)}.az-rk .low em{background:rgba(255,255,255,.08);color:var(--muted)}
+.az-badge{font-size:12px;font-weight:700}
+.az-badge.high{color:#ff5b7a}.az-badge.med{color:var(--amber)}.az-badge.low{color:var(--green)}
+.az-news{list-style:none;padding:0;display:grid;gap:10px}
+.az-news a,.az-news span.t{color:#fff;text-decoration:none;font-size:13px;line-height:1.45;display:block}
+.az-news small{display:block;margin-top:2px;font-size:11px;color:var(--muted)}
+.az-cp{font-size:12px;color:var(--muted);line-height:1.6;margin-top:10px}
+.az-foot{font-size:11px;color:var(--muted);line-height:1.6;text-align:center;padding:0 6px 6px}
+.az-skel{height:14px;border-radius:7px;background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,.14),rgba(255,255,255,.05));background-size:200% 100%;animation:azsk 1.2s linear infinite;margin:10px 0}
+@keyframes azsk{to{background-position:-200% 0}}
 </style>
 </head>
 <body>
@@ -431,15 +517,9 @@ body[data-page=user] #pairBtn,body[data-page=stats] #pairBtn{display:none}
   <section class="card lb" id="lb" aria-label="อันดับกำไร">
     <div class="ch"><h3><i></i>TOP 4 กำไรวันนี้</h3><small id="lbs">หน่วย R</small></div>
     <ol class="lbl" id="lbl"></ol>
-    <div class="lbc" id="lbc" hidden><h4>กำไรสะสมระยะยาว (R)</h4><div id="lbg"></div><div class="lgd" id="lgd"></div></div>
     <p class="nt" id="lbn"></p>
   </section>
 
-  <section class="card news" id="news">
-    <span class="bar"></span>
-    <div><div class="t" id="nt">กำลังโหลดข่าว…</div><div class="m" id="nm"></div></div>
-    <div class="n" id="nn"></div>
-  </section>
   <p class="foot">สัญญาณเป็นเครื่องมือช่วยตัดสินใจ ไม่ใช่คำแนะนำการลงทุน · ไม่รับประกันผล</p>
   </main>
   <section class="page" id="pgUser" data-page="user" hidden aria-label="บัญชีของฉัน">
@@ -459,12 +539,16 @@ body[data-page=user] #pairBtn,body[data-page=stats] #pairBtn{display:none}
     <a class="out" href="/api/logout">ออกจากระบบ</a>
     <p class="foot">สัญญาณเป็นเครื่องมือช่วยตัดสินใจ ไม่ใช่คำแนะนำการลงทุน · ผลคิดเป็น R (ความเสี่ยงต่อไม้) ตาม SL/TP ที่แสดง ไม่รวมสเปรดที่โบรกเกอร์ของคุณ และไม่รับประกันผล</p>
   </section>
-  <section class="page" id="pgStats" data-page="stats" hidden aria-label="สถิติ">
-    <div class="card soon">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>
-      <h3>ระบบเช็คสถิติ</h3>
-      <p>เร็วๆ นี้</p>
-    </div>
+  <section class="page" id="pgAnalyze" data-page="analyze" hidden aria-label="วิเคราะห์">
+    <section class="card az-head">
+      <div class="ch"><h3><i></i>Tradeify</h3><small>วิเคราะห์แนวโน้มตลาด</small></div>
+      <form class="az-form" id="azForm" autocomplete="off">
+        <input id="azQ" type="search" enterkeyhint="search" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="40" placeholder="ค้นหาหุ้น/คริปโต/คู่เงิน เช่น NVDA, PTT.BK, BTC" aria-label="ค้นหาสัญลักษณ์ที่ต้องการวิเคราะห์">
+        <button type="submit" id="azGo">วิเคราะห์</button>
+      </form>
+      <div class="az-chips" id="azChips" aria-label="ตัวอย่างสัญลักษณ์"></div>
+    </section>
+    <div id="azOut" aria-live="polite"></div>
   </section>
 </div>
 
@@ -474,7 +558,7 @@ body[data-page=user] #pairBtn,body[data-page=stats] #pairBtn{display:none}
   <i class="nind" id="nind" aria-hidden="true" style="transform:translateX(100%)"></i>
   <button type="button" data-go="user" aria-label="บัญชีผู้ใช้"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span>ผู้ใช้</span></button>
   <button type="button" data-go="home" class="home" aria-label="หน้าหลัก" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>หน้าหลัก</span></button>
-  <button type="button" data-go="stats" aria-label="สถิติ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span>สถิติ</span></button>
+  <button type="button" data-go="analyze" aria-label="วิเคราะห์"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/><path d="M7.5 13l2.5-2.5 2 1.5 3-3.5"/></svg><span>วิเคราะห์</span></button>
 </nav>
 <div class="ov" id="ov" hidden></div>
 <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="การแจ้งเตือน" hidden>
@@ -503,6 +587,7 @@ body[data-page=user] #pairBtn,body[data-page=stats] #pairBtn{display:none}
 
 <script src="/snow.js" defer></script>
 <script src="engine.js"></script>
+<script src="analyze.js"></script>
 <script src="journal.js"></script>
 <script src="optimizer.js"></script>
 <script src="app.js"></script>
