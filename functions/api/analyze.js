@@ -68,7 +68,7 @@ async function fundamentals(sym, cache) {
   return Object.values(out).some((x) => x != null) ? out : null;
 }
 
-export async function onRequestGet({ request, env, waitUntil }) {
+async function handle({ request, env, waitUntil }) {
   const sid = /(?:^|;\s*)noar_session=([\w-]+)/.exec(request.headers.get('Cookie') || '')?.[1];
   if (!sid || !env.KEYS || !(await env.KEYS.get('sess:' + sid, { cacheTtl: 60 }))) return json({ error: 'unauthorized' }, 401);
 
@@ -130,4 +130,9 @@ export async function onRequestGet({ request, env, waitUntil }) {
   const p = cache.put(ck, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' } }));
   if (waitUntil) waitUntil(p); else await p;
   return json(out);
+}
+
+export async function onRequestGet(ctx) {
+  try { return await handle(ctx); }
+  catch (e) { return json({ ok: false, error: 'เซิร์ฟเวอร์วิเคราะห์ผิดพลาด: ' + String((e && e.message) || e).slice(0, 120) }, 500); }
 }
