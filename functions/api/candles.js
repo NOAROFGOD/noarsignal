@@ -20,7 +20,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
   if (hit) return new Response(hit.body, { status: 200, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
   const staleKey = new Request('https://noar.internal/candles-stale/' + encodeURIComponent(s) + (hist ? '/h' : ''));
-  const path = '/v8/finance/chart/' + encodeURIComponent(s) + '?interval=15m&range=' + (hist ? '60d' : '10d') + '&includePrePost=false';
+  const path = '/v8/finance/chart/' + encodeURIComponent(s) + '?interval=5m&range=' + (hist ? '60d' : '10d') + '&includePrePost=false';
   // ลองหลายโฮสต์ของ Yahoo (ถ้าตัวแรกโดนจำกัด/ล่ม ตัวถัดไปรับช่วง) แล้วค่อยถอยไปใช้ข้อมูลล่าสุดที่เก็บไว้ (ไม่เกิน 3 นาที) ไม่ให้สัญญาณขาดหาย
   let lastErr = null;
   for (const host of ['query1', 'query2']) {
@@ -36,12 +36,12 @@ export async function onRequestGet({ request, env, waitUntil }) {
       for (let i = 0; i < res.timestamp.length; i++) {
         const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
         if (o == null || h == null || l == null || c == null) continue; // ข้ามแท่งที่ไม่มีราคา (ฝั่งแอปจะเติมช่องว่างให้)
-        const t = Math.floor(res.timestamp[i] / 900) * 900000, p = out[out.length - 1];
+        const t = Math.floor(res.timestamp[i] / 300) * 300000, p = out[out.length - 1];
         if (p && p[0] === t) { p[2] = Math.max(p[2], h); p[3] = Math.min(p[3], l); p[4] = c; }   // Yahoo มักแถมจุดราคาล่าสุดที่ไม่ตรงขอบแท่ง
         else out.push([t, o, h, l, c]);
       }
       if (!out.length) throw new Error('empty');
-      const body = JSON.stringify({ ok: true, serverTime: Date.now(), candles: out.slice(hist ? -8000 : -1000) });
+      const body = JSON.stringify({ ok: true, serverTime: Date.now(), candles: out.slice(hist ? -17000 : -2500) });
       const p1 = cache.put(cacheKey, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3' } }));
       const p2 = cache.put(staleKey, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=180' } }));
       const pp = Promise.all([p1, p2]);
