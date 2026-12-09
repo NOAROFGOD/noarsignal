@@ -452,64 +452,102 @@ body[data-page=user] #pairBtn,body[data-page=analyze] #pairBtn{display:none}
 @keyframes azsk{to{background-position:-200% 0}}
 </style>
 <style>
-/* ---- v39: ไม่มีพื้นหลังฟุ้ง เหลือแต่หิมะ · เมนูล่าง 4 ปุ่ม · หน้า Home ใหม่ ---- */
+/* ---- v40: พื้นหลังเรียบ เหลือแต่หิมะ · เมนูล่าง 4 ปุ่ม · หน้า Home (ข่าว · KPI · แท่ง · Kanban) ---- */
 html,body{background:#23262b}
 .nlogo b{filter:none}.nlogo::before,.nlogo::after{display:none}
 .card,.hero.buy,.hero.sell{box-shadow:0 18px 40px -30px rgba(0,0,0,.9)}
 .badge{box-shadow:0 0 0 2px var(--bg)}
-.bnav{grid-template-columns:repeat(4,1fr);background:rgba(35,38,43,.94)}
-.nind{width:calc((100% - 28px)/4)}
-.nind::before{box-shadow:0 8px 16px -8px rgba(255,90,31,.6)}
-body:not([data-page=signal]) #pairBtn{display:none}
 .top{background:rgba(35,38,43,.82)}
+body:not([data-page=signal]) #pairBtn{display:none}
 
-.hm{gap:16px}
-.hm-hello{padding:10px 2px 2px}
+/* เมนูล่าง: ไอคอนอยู่กลางวงกลมของปุ่มเอง จึงตรงกลางปุ่มเสมอ */
+.bnav{grid-template-columns:repeat(4,1fr);background:rgba(35,38,43,.95);overflow:visible}
+.bnav button{gap:2px;padding:0}
+.bnav button svg,.bnav button[aria-current=page] svg{width:23px;height:23px;transform:none;transition:none}
+.ni{position:relative;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;overflow:hidden;
+ transition:transform .5s cubic-bezier(.34,1.56,.5,1),background-color .25s,box-shadow .35s}
+.bnav button[aria-current=page] .ni{transform:translateY(-16px);background:var(--grad);color:#fff;box-shadow:0 0 0 4px #23262b,0 10px 18px -6px rgba(255,90,31,.7)}
+.bnav button span{transition:color .25s,transform .45s cubic-bezier(.34,1.56,.5,1)}
+.bnav button[aria-current=page] span{transform:translateY(-12px)}
+.bnav button:not([aria-current=page]):active .ni{transform:scale(.86);background:rgba(255,255,255,.08)}
+
+/* ริปเปิลตอนกด + เปลี่ยนหน้านุ่มๆ */
+.rp{position:relative;overflow:hidden}
+.rip{position:absolute;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.28);transform:scale(0);animation:rip .55s ease-out forwards}
+@keyframes rip{to{transform:scale(1);opacity:0}}
+.page.pin{animation:pin .42s var(--ease)}
+@keyframes pin{from{opacity:0;transform:translateY(14px)}}
+
+.hm{gap:18px}
+.hm-hello{padding:10px 2px 0}
 .hm-date{font-size:13px;color:var(--muted);margin-bottom:6px}
-.hm-hello h1{font-size:clamp(30px,9.5vw,40px);line-height:1.2;font-weight:700;color:#fff;letter-spacing:-.2px}
+.hm-hello h1{font-size:clamp(30px,9.5vw,40px);line-height:1.2;font-weight:700;color:#fff}
 .hm-name{margin-top:4px;font-size:15px;color:var(--muted);overflow-wrap:anywhere}
 .hm-name:empty{display:none}
 
-.hm-live{position:relative;display:grid;gap:2px;width:100%;text-align:left;padding:20px 20px 16px;border-radius:28px;border:1px solid rgba(255,255,255,.12);background:linear-gradient(165deg,rgba(255,255,255,.09),rgba(255,255,255,.025) 55%,rgba(43,46,51,.85));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:inherit;overflow:hidden;transition:transform .15s}
-.hm-live:active{transform:scale(.985)}
-.hm-live::before{content:'';position:absolute;left:0;right:0;top:0;height:3px;background:var(--hc,rgba(255,255,255,.18))}
-.hm-lh{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.hm-sym{font-size:14px;font-weight:700;color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hm-tag{flex:none;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:12px;background:rgba(45,245,152,.12);color:var(--green);font-size:11px;font-weight:700;letter-spacing:1.5px}
-.hm-tag i{width:6px;height:6px;border-radius:50%;background:currentColor;animation:hmp 1.6s ease-in-out infinite}
-@keyframes hmp{50%{opacity:.25}}
-.hm-px{font-family:var(--disp);font-weight:400;font-size:clamp(30px,9vw,40px);letter-spacing:1px;line-height:1.1;margin-top:10px;font-variant-numeric:tabular-nums;color:#fff}
-.hm-px.up{color:var(--green)}.hm-px.dn{color:#ff5b7a}
-.hm-sig{font-family:var(--disp);font-size:clamp(96px,32vw,150px);line-height:.92;letter-spacing:4px;margin:6px 0 4px;color:#cfd3d9}
-.hm-live.buy .hm-sig{color:var(--green)}
-.hm-live.sell .hm-sig{color:#ff4d6d}
-.hm-live.sm .hm-sig{font-size:clamp(64px,22vw,100px)}
-.hm-sub{font-size:14px;color:var(--muted);min-height:20px}
-.hm-go{display:flex;align-items:center;gap:2px;justify-content:flex-end;margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.08);font-size:13px;font-weight:700;color:var(--orange)}
-.hm-go svg{width:16px;height:16px}
+/* Carousel ข่าว */
+.hm-car{display:grid;gap:12px;margin:0 -14px}
+.hm-track{position:relative;display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:0 14px;scroll-padding:0 14px;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.hm-track::-webkit-scrollbar{display:none}
+.hm-slide{position:relative;flex:0 0 calc(100% - 28px);min-height:272px;scroll-snap-align:center;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:20px;border-radius:28px;color:#fff;text-decoration:none;
+ background:linear-gradient(150deg,var(--g1,#3a4150),var(--g2,#1f2228));border:1px solid rgba(255,255,255,.1);transition:transform .18s}
+.hm-slide:active{transform:scale(.975)}
+.hm-slide img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .6s}
+.hm-slide img.ok{opacity:.55}
+.hm-slide::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,22,26,.05) 20%,rgba(20,22,26,.9));pointer-events:none}
+.hm-slide>*:not(img){position:relative;z-index:1}
+.hm-src{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;height:26px;padding:0 12px;border-radius:13px;background:rgba(255,255,255,.14);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:12px;font-weight:700}
+.hm-src em{font-style:normal;font-weight:400;color:#d4d8de}
+.hm-ttl{font-size:clamp(20px,6vw,25px);line-height:1.3;font-weight:700;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.hm-meta{font-size:13px;color:#cdd2d9}
+.hm-slide.skel{align-items:center;justify-content:center;color:var(--muted)}
+.hm-slide.skel::after{display:none}
+.hm-dots{display:flex;justify-content:center;gap:6px}
+.hm-dots i{width:6px;height:6px;border-radius:3px;background:rgba(255,255,255,.22);transition:width .35s var(--ease),background .3s}
+.hm-dots i.on{width:22px;background:var(--orange)}
 
-.hm-stats{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:18px;padding:16px 18px;border-radius:24px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
-.hm-ring{--p:0;--rc:var(--green);width:104px;height:104px;border-radius:50%;display:grid;place-content:center;text-align:center;background:radial-gradient(closest-side,#2c3036 80%,transparent 82%),conic-gradient(var(--rc) calc(var(--p)*1%),rgba(255,255,255,.09) 0)}
-.hm-ring b{font-family:var(--disp);font-weight:400;font-size:30px;line-height:1;letter-spacing:1px;font-variant-numeric:tabular-nums}
-.hm-ring span,.hm-wl span{display:block;font-size:10px;letter-spacing:2px;color:var(--muted);margin-top:3px}
-.hm-wl{display:grid;grid-template-columns:1fr 1fr;gap:10px 8px}
-.hm-wl b{display:block;font-family:var(--disp);font-weight:400;font-size:38px;line-height:1;letter-spacing:1px;font-variant-numeric:tabular-nums}
-.hm-wl .pos{color:var(--green)}.hm-wl .neg{color:#ff5b7a}
-.hm-today{grid-column:1/-1;font-size:12px;color:var(--muted);padding-top:10px;border-top:1px solid rgba(255,255,255,.08);font-variant-numeric:tabular-nums}
+/* KPI counter */
+.hm-kpi{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hm-kpi>div{display:grid;gap:2px;padding:14px 16px;border-radius:22px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09)}
+.hm-kpi span{font-size:12px;color:var(--muted)}
+.hm-kpi b{font-family:var(--disp);font-weight:400;font-size:clamp(38px,11vw,48px);line-height:1.05;letter-spacing:1px;font-variant-numeric:tabular-nums;color:#fff}
+.hm-kpi b.pos{color:var(--green)}.hm-kpi b.neg{color:#ff5b7a}
+.hm-kpi small{font-size:11px;color:var(--muted)}
 
-.hm-board{display:grid;gap:10px}
-.hm-bh{display:flex;align-items:baseline;justify-content:space-between;padding:0 2px}
-.hm-bh h2{font-size:16px;font-weight:700;color:#fff}
-.hm-bh small{font-size:12px;color:var(--muted)}
+.hm-card{padding:16px;border-radius:24px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.hm-ch{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:14px}
+.hm-ch h2{font-size:16px;font-weight:700;color:#fff}
+.hm-ch small{font-size:12px;color:var(--muted)}
 
-.hm-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.hm-tiles button{display:grid;gap:4px;justify-items:start;text-align:left;padding:16px;border-radius:22px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);transition:transform .15s,background .2s}
-.hm-tiles button:active{transform:scale(.97)}
-.hm-tiles button:hover{background:rgba(255,255,255,.08)}
-.hm-tiles svg{width:26px;height:26px;color:var(--orange);margin-bottom:6px}
-.hm-tiles b{font-size:16px;color:#fff}
-.hm-tiles span{font-size:12px;color:var(--muted);line-height:1.4}
-@media(max-width:380px){.hm-stats{grid-template-columns:1fr;justify-items:center}.hm-ring{width:96px;height:96px}}
+/* Bar chart */
+.hm-bars{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;height:190px}
+.hm-col{display:grid;grid-template-rows:1fr 1fr auto;min-width:0}
+.hm-col .u,.hm-col .d{display:flex;flex-direction:column;align-items:center;min-height:0}
+.hm-col .u{justify-content:flex-end}
+.hm-col .d{justify-content:flex-start;border-top:1px solid rgba(255,255,255,.16)}
+.hm-col em{font-style:normal;font-size:10px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;margin:2px 0}
+.hm-col i{display:block;width:100%;max-width:30px;min-height:3px;border-radius:7px;transform:scaleY(0);transition:transform .8s cubic-bezier(.2,.9,.25,1.1);transition-delay:calc(var(--i)*70ms)}
+.hm-col .u i{transform-origin:bottom;background:linear-gradient(180deg,#7dffc4,#1fc27d)}
+.hm-col .d i{transform-origin:top;background:linear-gradient(0deg,#ff8aa0,#e0405f)}
+.hm-bars.go .hm-col i{transform:scaleY(1)}
+.hm-col span{margin-top:6px;text-align:center;font-size:11px;color:var(--muted)}
+.hm-col.today span{color:#fff;font-weight:700}
+.hm-emp{grid-column:1/-1;align-self:center;text-align:center;color:var(--muted);font-size:13px}
+
+/* Kanban */
+.hm-kb{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.hm-kc{display:flex;flex-direction:column;gap:6px;min-width:0;padding:8px;border-radius:16px;background:rgba(255,255,255,.035);border-top:3px solid var(--kc)}
+.hm-kc.h{--kc:var(--amber)}.hm-kc.w{--kc:var(--green)}.hm-kc.l{--kc:#ff4d6d}
+.hm-kc h3{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:700;color:#fff}
+.hm-kc h3 em{font-style:normal;min-width:20px;height:20px;padding:0 6px;border-radius:10px;display:grid;place-items:center;font-size:11px;background:rgba(255,255,255,.1)}
+.hm-kcard{display:grid;gap:1px;padding:8px 9px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.06);animation:kin .45s var(--ease) both;animation-delay:calc(var(--i)*60ms)}
+@keyframes kin{from{opacity:0;transform:translateY(10px) scale(.96)}}
+.hm-kcard b{font-size:13px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hm-kcard span{font-family:var(--disp);font-size:20px;line-height:1.05;letter-spacing:.5px;font-variant-numeric:tabular-nums}
+.hm-kcard span.pos{color:var(--green)}.hm-kcard span.neg{color:#ff5b7a}.hm-kcard span.hd{color:var(--amber)}
+.hm-kcard small{font-size:10px;color:var(--muted)}
+.hm-kc .more,.hm-kc .emp{font-size:11px;color:var(--muted);text-align:center;padding:6px 0}
+@media(prefers-reduced-motion:reduce){.hm-col i{transition:none;transform:scaleY(1)}.page.pin,.hm-kcard{animation:none}}
 </style>
 </head>
 <body data-page="home">
@@ -556,32 +594,28 @@ body:not([data-page=signal]) #pairBtn{display:none}
     <p class="hm-name" id="hmName"></p>
   </section>
 
-  <button type="button" class="hm-live" id="hmLive" data-go="signal" aria-label="ไปหน้าสัญญาณ">
-    <span class="hm-lh"><span class="hm-sym" id="hmSym">BTC</span><span class="hm-tag"><i></i>LIVE</span></span>
-    <b class="hm-px" id="hmPx">—</b>
-    <span class="hm-sig" id="hmSig">…</span>
-    <span class="hm-sub" id="hmSub">กำลังโหลดข้อมูล</span>
-    <span class="hm-go">ดูแผนเทรด<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
-  </button>
-
-  <section class="hm-stats" aria-label="สถิติผลสัญญาณ">
-    <div class="hm-ring" id="hmRing"><b id="hmWr">—</b><span>WINRATE</span></div>
-    <div class="hm-wl">
-      <div><b class="pos" id="hmW">0</b><span>WIN</span></div>
-      <div><b class="neg" id="hmL">0</b><span>LOSE</span></div>
-      <div class="hm-today" id="hmToday"></div>
-    </div>
+  <section class="hm-car" aria-label="ข่าวหุ้นและตลาดการเงิน" aria-roledescription="carousel">
+    <div class="hm-track" id="hmTrack"><div class="hm-slide skel"><span>กำลังโหลดข่าว…</span></div></div>
+    <div class="hm-dots" id="hmDots" aria-hidden="true"></div>
   </section>
 
-  <section class="hm-board" aria-label="อันดับกำไรวันนี้">
-    <div class="hm-bh"><h2>TOP 4 กำไรวันนี้</h2><small>หน่วย R</small></div>
-    <ol class="lbl" id="hmLbl"></ol>
+  <section class="hm-kpi" aria-label="ตัวเลขสำคัญวันนี้">
+    <div><span>กำไรวันนี้</span><b id="kR" data-d="2" data-s="1">0.00</b><small>หน่วย R ทุกคู่</small></div>
+    <div><span>Winrate วันนี้</span><b id="kW" data-d="0" data-u="%">—</b><small id="kWs">ยังไม่มีไม้ปิด</small></div>
+    <div><span>ไม้ที่ปิดวันนี้</span><b id="kN" data-d="0">0</b><small id="kNs">ชนะ 0 · แพ้ 0</small></div>
+    <div><span>กำไร 7 วัน</span><b id="k7" data-d="2" data-s="1">0.00</b><small>หน่วย R รวม</small></div>
   </section>
 
-  <nav class="hm-tiles" aria-label="ทางลัด">
-    <button type="button" data-go="signal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><b>สัญญาณ</b><span>BUY / SELL แบบเรียลไทม์</span></button>
-    <button type="button" data-go="analyze"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/><path d="M7.5 13l2.5-2.5 2 1.5 3-3.5"/></svg><b>วิเคราะห์</b><span>ค้นหาหุ้น คริปโต คู่เงิน</span></button>
-  </nav>
+  <section class="hm-card" aria-label="กราฟแท่งผลตอบแทน 7 วัน">
+    <div class="hm-ch"><h2>ผลตอบแทน 7 วัน</h2><small>หน่วย R</small></div>
+    <div class="hm-bars" id="hmBars"></div>
+  </section>
+
+  <section class="hm-card" aria-label="บอร์ดไม้วันนี้">
+    <div class="hm-ch"><h2>บอร์ดไม้วันนี้</h2><small id="hmKs"></small></div>
+    <div class="hm-kb" id="hmKb"></div>
+  </section>
+
   <p class="foot">สัญญาณเป็นเครื่องมือช่วยตัดสินใจ ไม่ใช่คำแนะนำการลงทุน · ไม่รับประกันผล</p>
 </main>
   <main class="page" id="pgSignal" data-page="signal" hidden>
@@ -650,11 +684,10 @@ body:not([data-page=signal]) #pairBtn{display:none}
 <div class="pov" id="pov" hidden></div>
 
 <nav class="bnav" id="bnav" aria-label="เมนูหลัก">
-  <i class="nind" id="nind" aria-hidden="true" style="transform:translateX(0)"></i>
-  <button type="button" data-go="home" class="home" aria-label="หน้าหลัก" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>หน้าหลัก</span></button>
-  <button type="button" data-go="signal" aria-label="สัญญาณ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>สัญญาณ</span></button>
-  <button type="button" data-go="analyze" aria-label="วิเคราะห์"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/><path d="M7.5 13l2.5-2.5 2 1.5 3-3.5"/></svg><span>วิเคราะห์</span></button>
-  <button type="button" data-go="user" aria-label="บัญชีผู้ใช้"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span>ผู้ใช้</span></button>
+  <button type="button" data-go="home" class="home" aria-label="หน้าหลัก" aria-current="page"><i class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></i><span>หน้าหลัก</span></button>
+  <button type="button" data-go="signal" aria-label="สัญญาณ"><i class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg></i><span>สัญญาณ</span></button>
+  <button type="button" data-go="analyze" aria-label="วิเคราะห์"><i class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/><path d="M7.5 13l2.5-2.5 2 1.5 3-3.5"/></svg></i><span>วิเคราะห์</span></button>
+  <button type="button" data-go="user" aria-label="บัญชีผู้ใช้"><i class="ni"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg></i><span>ผู้ใช้</span></button>
 </nav>
 <div class="ov" id="ov" hidden></div>
 <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="การแจ้งเตือน" hidden>

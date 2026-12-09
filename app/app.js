@@ -793,33 +793,127 @@
     });
     document.body.dataset.page = name;
     const bi = Array.from(document.querySelectorAll('#bnav button')).findIndex((b) => b.dataset.go === name);
-    if (bi >= 0) $('#nind').style.transform = 'translateX(' + bi * 100 + '%)';
+    
     if (name !== 'signal') openPair(false);
-    if (name === 'home') syncHome();
+    if (name === 'home') { syncHome(); document.dispatchEvent(new Event('noar:home')); }
     if (name === 'user') renderUser();
+    const pg = document.querySelector('.page[data-page="' + name + '"]'); pg.classList.remove('pin'); void pg.offsetWidth; pg.classList.add('pin');
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('#bnav button').forEach((b) => b.addEventListener('click', () => setPage(b.dataset.go)));
-  document.querySelectorAll('.hm [data-go]').forEach((b) => b.addEventListener('click', () => setPage(b.dataset.go)));
+  /* ---------- ริปเปิลตอนกด ---------- */
+  const RP = '.pairb,.hm-slide,.az-form button,.out,.pi,.ni,.az-chips button,.chips button,.ibtn';
+  document.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest(RP); if (!el || el.classList.contains('skel')) return;
+    if (el.matches('.ibtn')) return;
+    el.classList.add('rp');
+    const r = el.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2, sp = document.createElement('span');
+    sp.className = 'rip'; sp.style.cssText = 'width:' + d + 'px;height:' + d + 'px;left:' + (e.clientX - r.left - d / 2) + 'px;top:' + (e.clientY - r.top - d / 2) + 'px';
+    el.appendChild(sp); setTimeout(() => sp.remove(), 600);
+  }, { passive: true });
 
-  /* ---------- หน้า Home: สะท้อนข้อมูลสดจากหน้าสัญญาณ ---------- */
-  const TH_D = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'], TH_M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  /* ---------- หน้า Home ---------- */
+  const TH_D = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'], TH_DS = ['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'], TH_M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  const RM = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const GR = [['#3b4a66', '#1c2230'], ['#2f5457', '#1a2628'], ['#5b3f57', '#241a26'], ['#6a4a35', '#271d17'], ['#3d4a3a', '#1c2219']];
+  const rd = (v, d) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(d);
+
+  function countTo(el, to, d, signed, unit) {
+    const from = el._v == null ? 0 : el._v; el._v = to; cancelAnimationFrame(el._r);
+    const fmt = (v) => (signed ? rd(v, d) : v.toFixed(d)) + (unit || '');
+    el.className = signed ? (to > 0 ? 'pos' : to < 0 ? 'neg' : '') : '';
+    if (RM || from === to) { el.textContent = fmt(to); return; }
+    const t0 = performance.now();
+    const st = (t) => { const p = Math.min(1, (t - t0) / 900), e = 1 - Math.pow(1 - p, 3); el.textContent = fmt(from + (to - from) * e); if (p < 1) el._r = requestAnimationFrame(st); };
+    el._r = requestAnimationFrame(st);
+  }
+  const agoT = (t) => { const m = Math.round((now() - t) / 60000); return m < 1 ? 'เมื่อสักครู่' : m < 60 ? m + ' นาทีที่แล้ว' : m < 1440 ? Math.round(m / 60) + ' ชม.ที่แล้ว' : Math.round(m / 1440) + ' วันที่แล้ว'; };
+
+  /* ข่าว: พาดหัวจาก /api/headlines · ถ้าโหลดไม่ได้ใช้ปฏิทินข่าวเศรษฐกิจสำคัญแทน */
+  let hl = [], hlSig = '', hlI = 0, hlPause = 0;
+  async function loadHeadlines() {
+    try { const r = await fetch('/api/headlines', { cache: 'no-store' }); const d = await r.json(); hl = Array.isArray(d.items) ? d.items : []; } catch (e) {}
+    buildCar();
+  }
+  function carItems() {
+    if (hl.length) return hl.map((x) => ({ src: x.src, when: x.t ? agoT(x.t) : '', title: x.title, link: x.link, img: x.img }));
+    return news.filter((e) => e.impact === 'high' && e.t > now() - 3600000).slice(0, 6).map((e) => ({
+      src: 'ปฏิทินข่าว', when: new Date(e.t + 7 * 3600000).toISOString().slice(5, 16).replace('T', ' '), title: thTitle(e),
+      meta: [e.forecast && 'คาด ' + e.forecast, e.previous && 'ก่อนหน้า ' + e.previous].filter(Boolean).join(' · '),
+    }));
+  }
+  function buildCar() {
+    const it = carItems(), sig = JSON.stringify(it.map((x) => x.title)); if (sig === hlSig) return; hlSig = sig;
+    const tr = $('#hmTrack');
+    if (!it.length) { tr.innerHTML = '<div class="hm-slide skel"><span>ยังไม่มีข่าวในตอนนี้</span></div>'; $('#hmDots').innerHTML = ''; return; }
+    tr.innerHTML = it.map((x, i) => {
+      const g = GR[i % GR.length], inner = (x.img ? '<img alt="" loading="lazy" referrerpolicy="no-referrer" onload="this.classList.add(\'ok\')" onerror="this.remove()" src="' + esc(x.img) + '">' : '') +
+        '<span class="hm-src">' + esc(x.src) + (x.when ? '<em>' + esc(x.when) + '</em>' : '') + '</span><div class="hm-ttl">' + esc(x.title) + '</div>' + (x.meta ? '<div class="hm-meta">' + esc(x.meta) + '</div>' : '');
+      return x.link ? '<a class="hm-slide" style="--g1:' + g[0] + ';--g2:' + g[1] + '" href="' + esc(x.link) + '" target="_blank" rel="noopener noreferrer">' + inner + '</a>'
+        : '<div class="hm-slide" style="--g1:' + g[0] + ';--g2:' + g[1] + '">' + inner + '</div>';
+    }).join('');
+    $('#hmDots').innerHTML = it.map((_, i) => '<i' + (i ? '' : ' class="on"') + '></i>').join(''); hlI = 0; tr.scrollLeft = 0;
+  }
+  (function () {
+    const tr = $('#hmTrack'); let tm = 0;
+    tr.addEventListener('scroll', () => { clearTimeout(tm); tm = setTimeout(() => {
+      const sl = tr.querySelectorAll('.hm-slide'); let b = 0, bd = 1e9;
+      sl.forEach((el, i) => { const d = Math.abs(el.offsetLeft - tr.scrollLeft - 14); if (d < bd) { bd = d; b = i; } });
+      hlI = b; document.querySelectorAll('#hmDots i').forEach((x, i) => x.classList.toggle('on', i === b));
+    }, 60); }, { passive: true });
+    ['pointerdown', 'touchstart', 'wheel'].forEach((ev) => tr.addEventListener(ev, () => { hlPause = Date.now() + 9000; }, { passive: true }));
+    setInterval(() => {
+      if (RM || document.hidden || document.body.dataset.page !== 'home' || Date.now() < hlPause) return;
+      const sl = tr.querySelectorAll('.hm-slide:not(.skel)'); if (sl.length < 2) return;
+      hlI = (hlI + 1) % sl.length; tr.scrollTo({ left: sl[hlI].offsetLeft - 14, behavior: 'smooth' });
+    }, 5000);
+  })();
+  loadHeadlines(); setInterval(loadHeadlines, 600000);
+
+  /* KPI · กราฟแท่ง · Kanban จากไม้ที่ปิดแล้วของทุกคู่ */
+  let hmSig = '';
+  function renderHome(force) {
+    const day = (t) => new Date(t + 7 * 3600000).toISOString().slice(0, 10), td = day(now()), days = [], by = {};
+    for (let i = 6; i >= 0; i--) { const d = day(now() - i * 86400000); days.push(d); by[d] = 0; }
+    const tr = [];
+    Object.keys(scan.trades).forEach((k) => { if (!SYMS[k]) return; scan.trades[k].forEach((x) => { const d = day(x.xt); if (d in by) by[d] += x.nr; if (d === td) tr.push({ l: SYMS[k].label, r: x.nr, k: x.xk, t: x.xt }); }); });
+    tr.sort((a, b) => b.t - a.t);
+    const rT = tr.reduce((s, x) => s + x.r, 0), w = tr.filter((x) => x.r > 0).length, n = tr.length, r7 = days.reduce((s, d) => s + by[d], 0);
+    const op = openT ? S().label + (openT.dir > 0 ? ' BUY' : ' SELL') : '';
+    const sig = [rT.toFixed(2), w, n, r7.toFixed(2), op, days.map((d) => by[d].toFixed(2)).join()].join('|');
+    if (!force && sig === hmSig) return; hmSig = sig;
+    if (force) ['#kR', '#kW', '#kN', '#k7'].forEach((q) => { $(q)._v = null; });
+    countTo($('#kR'), rT, 2, true); countTo($('#k7'), r7, 2, true); countTo($('#kN'), n, 0);
+    if (n) countTo($('#kW'), Math.round(w / n * 100), 0, false, '%'); else { $('#kW')._v = null; $('#kW').textContent = '—'; $('#kW').className = ''; }
+    setT('#kWs', n ? 'ชนะ ' + w + ' จาก ' + n + ' ไม้' : 'ยังไม่มีไม้ปิด'); setT('#kNs', 'ชนะ ' + w + ' · แพ้ ' + (n - w));
+    // กราฟแท่ง
+    const mx = Math.max(0.5, ...days.map((d) => Math.abs(by[d])));
+    const bars = $('#hmBars'), has = days.some((d) => Math.abs(by[d]) > 0.004);
+    bars.classList.remove('go');
+    bars.innerHTML = has ? days.map((d, i) => {
+      const v = by[d], h = Math.max(3, Math.abs(v) / mx * 100), lab = TH_DS[new Date(d + 'T00:00:00Z').getUTCDay()], pos = v >= 0;
+      return '<div class="hm-col' + (d === td ? ' today' : '') + '" style="--i:' + i + '"><div class="u">' + (pos ? '<em>' + rd(v, 1) + '</em><i style="height:' + h + '%"></i>' : '') + '</div><div class="d">' + (pos ? '' : '<i style="height:' + h + '%"></i><em>' + rd(v, 1) + '</em>') + '</div><span>' + lab + '</span></div>';
+    }).join('') : '<p class="hm-emp">ยังไม่มีไม้ที่ปิดใน 7 วันนี้</p>';
+    void bars.offsetWidth; requestAnimationFrame(() => bars.classList.add('go'));
+    // Kanban
+    const tag = { tp2: 'TP2', tp1: 'TP1', sl: 'SL', time: 'ครบเวลา' }, MAXC = 4;
+    const card = (x, i) => '<div class="hm-kcard" style="--i:' + i + '"><b>' + esc(x.l) + '</b><span class="' + (x.r > 0 ? 'pos' : 'neg') + '">' + rd(x.r, 2) + 'R</span><small>' + (tag[x.k] || '') + '</small></div>';
+    const col = (cls, ttl, arr, extra) => '<div class="hm-kc ' + cls + '"><h3>' + ttl + '<em>' + (arr.length + (extra ? 1 : 0)) + '</em></h3>' + (extra || '') +
+      arr.slice(0, MAXC).map(card).join('') + (arr.length > MAXC ? '<p class="more">+' + (arr.length - MAXC) + ' ไม้</p>' : '') + (!arr.length && !extra ? '<p class="emp">ว่าง</p>' : '') + '</div>';
+    const hold = op ? '<div class="hm-kcard" style="--i:0"><b>' + esc(S().label) + '</b><span class="hd">' + (openT.dir > 0 ? 'BUY' : 'SELL') + '</span><small>ถืออยู่</small></div>' : '';
+    $('#hmKb').innerHTML = col('h', 'ถืออยู่', [], hold) + col('w', 'ชนะ', tr.filter((x) => x.r > 0)) + col('l', 'แพ้', tr.filter((x) => x.r <= 0));
+    setT('#hmKs', n + ' ไม้วันนี้');
+  }
   function syncHome() {
     if (document.body.dataset.page !== 'home') return;
     const th = new Date(Date.now() + 7 * 3600000), h = th.getUTCHours();
     setT('#hmDate', 'วัน' + TH_D[th.getUTCDay()] + 'ที่ ' + th.getUTCDate() + ' ' + TH_M[th.getUTCMonth()] + ' ' + (th.getUTCFullYear() + 543));
     setT('#hmGreet', h < 5 ? 'ดึกแล้ว พักบ้างนะ' : h < 12 ? 'สวัสดีตอนเช้า' : h < 17 ? 'สวัสดีตอนบ่าย' : h < 20 ? 'สวัสดีตอนเย็น' : 'สวัสดีตอนค่ำ');
     const un = $('#uname'); setT('#hmName', un && un.textContent && un.textContent !== 'สวัสดี' ? un.textContent : '');
-    setT('#hmSym', $('#symlab').textContent); setT('#hmPx', $('#price').textContent); $('#hmPx').className = 'hm-px ' + ($('#price').className || '');
-    setT('#hmSig', $('#sig').textContent); setT('#hmSub', $('#sub').textContent);
-    const hero = $('#hero'), buy = hero.classList.contains('buy'), sell = hero.classList.contains('sell');
-    $('#hmLive').className = 'hm-live' + (buy ? ' buy' : sell ? ' sell' : '') + ($('#sig').classList.contains('sm') ? ' sm' : '');
-    $('#hmLive').style.setProperty('--hc', buy ? 'var(--green)' : sell ? '#ff4d6d' : 'rgba(255,255,255,.18)');
-    setT('#hmWr', $('#wrV').textContent); setT('#hmW', $('#wV').textContent); setT('#hmL', $('#lV').textContent);
-    const r = $('#ring'), hr = $('#hmRing'); hr.style.setProperty('--p', r.style.getPropertyValue('--p') || '0'); hr.style.setProperty('--rc', r.style.getPropertyValue('--rc') || 'var(--green)');
-    setT('#hmToday', $('#wtd').textContent.trim());
-    const lb = $('#lbl').innerHTML; if ($('#hmLbl').dataset.s !== lb) { $('#hmLbl').innerHTML = lb; $('#hmLbl').dataset.s = lb; }
+    if (!hl.length) buildCar();
+    renderHome(false);
   }
+  document.addEventListener('noar:home', () => { hmSig = ''; renderHome(true); });
   setInterval(syncHome, 1000); syncHome();
 
   /* ---------- ควบคุม ---------- */
