@@ -24,14 +24,14 @@ if (pos[0]) {
 } else {
   const mode = opt.synth || 'random', n = +(opt.n || 900000);
   cs = make(n, mode, +(opt.seed || 12345));
-  console.log('(ข้อมูลสังเคราะห์ "' + mode + '" ' + n + ' แท่ง M1 — ใช้ตรวจกลไก ไม่ใช่หลักฐานกำไร)');
+  console.log('(ข้อมูลสังเคราะห์ "' + mode + '" ' + n + ' แท่ง M5 — ใช้ตรวจกลไก ไม่ใช่หลักฐานกำไร)');
 }
 const pct = (a, b) => (b ? (100 * a / b).toFixed(1) + '%' : '—');
 const f2 = (x) => (x == null ? '—' : (x >= 0 ? '+' : '') + x.toFixed(2));
 const t0 = Date.now();
-const out = E.run({ m1: cs }, { kind }), s = E.stats(out.res);
-console.log('แท่ง M1', cs.length, '· ใช้เวลา', Date.now() - t0, 'ms · ต้นทุน', (E.CFG.spreadPct * 100).toFixed(4) + '%', '· คะแนนขั้นต่ำ', E.CFG.minScore);
-console.log('ไม้/ชั่วโมง ≈', (s.n / (cs.length / 60)).toFixed(2), '· เฉลี่ย 1 ไม้ทุก', (cs.length / Math.max(1, s.n)).toFixed(0), 'แท่ง M1');
+const out = E.run({ m5: cs }, { kind }), s = E.stats(out.res);
+console.log('แท่ง M5', cs.length, '· ใช้เวลา', Date.now() - t0, 'ms · ต้นทุน', (E.CFG.spreadPct * 100).toFixed(4) + '%', '· คะแนนขั้นต่ำ', E.CFG.minScore);
+console.log('ไม้/ชั่วโมง ≈', (s.n / (cs.length / 60)).toFixed(2), '· เฉลี่ย 1 ไม้ทุก', (cs.length / Math.max(1, s.n)).toFixed(0), 'แท่ง M5');
 console.log('สัญญาณ', s.n, '(BUY', s.buy.n, '/ SELL', s.sell.n + ')', ' ชนะ', pct(s.wins, s.n), ' (จุดคุ้มทุนที่ RR ' + E.CFG.rr1 + ' ≈ ' + (100 / (1 + E.CFG.rr1)).toFixed(0) + '%)');
 console.log('Expectancy', f2(s.avgR), 'R/ไม้ · รวม', f2(s.sumR), 'R · Profit factor', s.pf == null ? '—' : isFinite(s.pf) ? s.pf.toFixed(2) : '∞', '· Max DD', s.maxDD.toFixed(1) + 'R · แพ้ติดสูงสุด', E.maxStreak(out.res));
 const kinds = {}; out.res.forEach((x) => { kinds[x.kind] = (kinds[x.kind] || 0) + 1; });

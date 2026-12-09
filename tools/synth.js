@@ -24,7 +24,7 @@ function make(n, mode, seed) {
     }
     const wickU = Math.abs(gauss(r)) * vol * 0.5, wickD = Math.abs(gauss(r)) * vol * 0.5;
     out.push({ t, o, h: Math.max(o, c) + wickU, l: Math.min(o, c) - wickD, c });
-    p = c; t += 900000;
+    p = c; t += 300000;
   }
   return out;
 }
