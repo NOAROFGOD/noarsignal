@@ -5,11 +5,11 @@
   /* ---------- รายการสินทรัพย์ (ดึงจาก Binance ทั้งหมด) ---------- */
   const C = (api, label, name, dec, g) => ({ g: g || 'Crypto ยอดนิยม', label, name, src: 'bn', api, dec, kind: 'crypto', cur: ['USD'] });
   const FX = (s, name, g, dec) => ({ g: g || 'คู่เงิน Forex', label: s, name: name || s.slice(0, 3) + '/' + s.slice(3), src: 'yf', api: s + '=X', dec: dec != null ? dec : (s.endsWith('JPY') ? 3 : 5), kind: 'fx', cur: [s.slice(0, 3), s.slice(3)] });
-  const M = (s, name, dec, pt) => ({ g: 'ทองคำ & เงิน (Spot)', label: s, name, src: 'yf', api: s + '=X', dec, pt, kind: 'fx', cur: ['USD'] });   // โลหะ Spot (ไม่ใช่ฟิวเจอร์ส) · pt = ขนาด 1 จุดของ SL/TP คงที่
+  const M = (s, name, dec, pt, bn) => ({ g: 'ทองคำ & เงิน (Spot)', label: s, name, src: 'yf', api: s + '=X', dec, pt, bn, kind: 'fx', cur: ['USD'] });   // โลหะ Spot (ไม่ใช่ฟิวเจอร์ส) · pt = ขนาด 1 จุดของ SL/TP คงที่
   const SYMS = {   // v22: Crypto (BTC ก่อน) แสดงเป็นกลุ่มแรกในรายการ แล้วตามด้วย Forex
     BTC: C('BTCUSDT', 'BTC', 'Bitcoin', 1), ETH: C('ETHUSDT', 'ETH', 'Ethereum', 2), SOL: C('SOLUSDT', 'SOL', 'Solana', 2), XRP: C('XRPUSDT', 'XRP', 'XRP', 4),
     ...Object.fromEntries('BNB:BNB DOGE:Dogecoin ADA:Cardano TRX:TRON AVAX:Avalanche LINK:Chainlink DOT:Polkadot TON:Toncoin SUI:Sui SHIB:Shiba_Inu LTC:Litecoin BCH:Bitcoin_Cash NEAR:NEAR UNI:Uniswap APT:Aptos ICP:Internet_Computer ETC:Ethereum_Classic XLM:Stellar HBAR:Hedera PEPE:Pepe FIL:Filecoin ARB:Arbitrum OP:Optimism ATOM:Cosmos INJ:Injective RENDER:Render AAVE:Aave POL:Polygon TAO:Bittensor FET:Fetch.ai SEI:Sei TIA:Celestia WLD:Worldcoin JUP:Jupiter ENA:Ethena ONDO:Ondo BONK:Bonk WIF:dogwifhat FLOKI:Floki ALGO:Algorand VET:VeChain GRT:The_Graph LDO:Lido_DAO CRV:Curve SAND:The_Sandbox MANA:Decentraland AXS:Axie_Infinity THETA:Theta STX:Stacks IMX:Immutable RUNE:THORChain PENDLE:Pendle ENS:ENS GALA:Gala CHZ:Chiliz S:Sonic ZEC:Zcash DASH:Dash'.split(' ').map((x) => { const [k, n] = x.split(':'); return [k, Object.assign(C(k + 'USDT', k, n.replace(/_/g, ' '), 4, 'Crypto อื่นๆ'), { auto: true })]; })),
-    XAUUSD: M('XAUUSD', 'Gold Spot', 2, 0.05), XAGUSD: M('XAGUSD', 'Silver Spot', 3, 0.0005),
+    XAUUSD: M('XAUUSD', 'Gold Spot', 2, 0.05, 'PAXGUSDT'), XAGUSD: M('XAGUSD', 'Silver Spot', 3, 0.0005),
     ...Object.fromEntries('EURUSD GBPUSD USDJPY AUDUSD USDCAD USDCHF NZDUSD EURJPY GBPJPY AUDJPY EURGBP EURCHF EURAUD EURCAD EURNZD GBPAUD GBPCAD GBPCHF GBPNZD AUDCAD AUDCHF AUDNZD CADJPY CHFJPY NZDJPY CADCHF NZDCAD NZDCHF'.split(' ').map((k) => [k, FX(k)])),
   };
   const HOSTS = {
@@ -108,6 +108,29 @@
     } catch (e) {}
   }
 
+  /* v46: ทอง Spot — ถ้าเซิร์ฟเวอร์ดึงไม่ได้ ให้ดึง PAXG (ทองจริงเป็นโทเคน) จาก Binance ในเบราว์เซอร์ แล้วปรับระดับให้ตรงราคาสด Spot · ไม่ใช้ฟิวเจอร์ส · ตัดแท่งล้ำเวลา */
+  const offOf = (src) => (pref.off && +pref.off[src.label]) || 0;   // ส่วนต่างราคา MT5 − แอป (ทอง/เงิน) ที่ผู้ใช้ตั้ง
+  async function yfRaw(src, need, hist) {
+    const r = await yfRaw0(src, need, hist), o = src.bn !== undefined || src.pt ? offOf(src) : 0;
+    return o ? r.map((k) => [k[0], +k[1] + o, +k[2] + o, +k[3] + o, +k[4] + o]) : r;
+  }
+  async function yfRaw0(src, need, hist) {
+    const q = encodeURIComponent(src.api);
+    try {
+      const d = await fetchJSON('/api/candles?' + (hist ? 'h=1&' : '') + 's=' + q, hist ? 20000 : 9000);
+      if (!d.ok) throw new Error('feed');
+      return d.candles;
+    } catch (e) {
+      if (!src.bn || e.message === 'unauthorized') throw e;
+      const [raw, lv] = await Promise.all([need ? bnM5(src.bn, hist ? 5000 : KEEP) : getJSON('/api/v3/klines?symbol=' + src.bn + '&interval=5m&limit=6'), fetchJSON('/api/candles?live=1&s=' + q, 6000)]);
+      if (!lv.ok || !(lv.mid > 0) || !raw.length) throw e;
+      const k = lv.mid / +raw[raw.length - 1][4];
+      if (!(k > 0.97 && k < 1.03)) throw e;
+      const slot = Math.floor(now() / BAR) * BAR;
+      return raw.filter((r) => +r[0] <= slot).map((r) => [+r[0], r[1] * k, r[2] * k, r[3] * k, r[4] * k]);
+    }
+  }
+
   async function refresh(full) {
     if (fetching) return;
     fetching = true; lastTry = Date.now();
@@ -115,7 +138,7 @@
     try {
       const need = full || !cs.length;
       let raw;
-      if (src.src === 'yf') { const d = await fetchJSON(kpath(), 9000); if (!d.ok) throw new Error('feed'); raw = d.candles; }
+      if (src.src === 'yf') raw = await yfRaw(src, need);
       else raw = need ? await bnM5(src.api, KEEP) : await getJSON(kpath('5m', 6), src.src);
       const arr = raw.map(parseK);
       if (sym !== pref.sym || !arr.length) return;
@@ -147,7 +170,7 @@
     Object.assign(E.CFG, BASE, { spreadPct: O.COST[kind] }, kind === 'fx' ? { maxHold: E.CFG.fixedPts.hold } : null, USE_OPT && r && r.ok ? r.p : null);
   }
   async function history(src) {
-    if (src.src === 'yf') return (await fetchJSON('/api/candles?h=1&s=' + encodeURIComponent(src.api), 20000)).candles.map(parseK);
+    if (src.src === 'yf') return (await yfRaw(src, true, true)).map(parseK);
     let all = [], end = '';
     for (let i = 0; i < 8; i++) {
       const raw = await getJSON('/api/v3/klines?symbol=' + src.api + '&interval=5m&limit=1000' + end);
@@ -348,6 +371,9 @@
     const sysOn = pref.sys && sysOK() && Notification.permission === 'granted';
     $('#sysb').setAttribute('aria-pressed', String(sysOn)); $('#sysb').textContent = 'แจ้งเตือนบนเครื่อง: ' + (sysOn ? 'เปิด' : 'ปิด');
     $('#wlb').setAttribute('aria-pressed', String(!!pref.wake)); $('#wlb').textContent = 'กันจอดับ: ' + (pref.wake ? 'เปิด' : 'ปิด');
+    const mt = S().pt !== undefined && S().src === 'yf';
+    $('#mtrow').hidden = !mt; const mi = $('#mtinfo'); mi.hidden = !mt;
+    if (mt) mi.textContent = 'ปรับราคาทอง/เงินให้ตรงกับโบรกเกอร์ใน MT5 · ส่วนต่างที่ใช้อยู่ ' + S().label + ': ' + (offOf(S()) >= 0 ? '+' : '') + offOf(S()).toFixed(S().dec) + ' · ใส่ราคาที่เห็นใน MT5 ตอนนี้แล้วกดปรับ';
     renderJournal();
     $('#nl').innerHTML = notes.length
       ? notes.map((n) => '<div class="nit' + (n.read ? '' : ' un') + '" data-s="' + esc(n.sym || '') + '"><div class="nic ' + n.type + '">' + (ICON[n.type] || '🔔') + '</div><div><b>' + esc(n.title) + '</b>' +
@@ -376,6 +402,19 @@
   }
   function sysShow(n) { sysPost(n, false); }
   const hint = (t) => { const h = $('#shint'); h.textContent = t; h.hidden = !t; };
+  function setOff(v) {
+    pref.off = pref.off || {}; const k = S().label;
+    if (v) pref.off[k] = v; else delete pref.off[k];
+    savePref(); cs = []; refresh(true); renderSheet();
+  }
+  $('#mtok').addEventListener('click', () => {
+    const v = parseFloat($('#mtin').value), last = cs.length ? cs[cs.length - 1].c : 0;
+    if (!(v > 0) || !last) { hint('ใส่ราคาที่เห็นใน MT5 ตอนนี้ (ต้องรอให้แอปโหลดราคาก่อน)'); return; }
+    const d = v - (last - offOf(S()));
+    if (Math.abs(d) > last * 0.02) { hint('ส่วนต่างมากผิดปกติ — ตรวจสอบราคาที่ใส่อีกครั้ง'); return; }
+    hint(''); setOff(+d.toFixed(S().dec)); $('#mtin').value = '';
+  });
+  $('#mtrs').addEventListener('click', () => { hint(''); setOff(0); });
   $('#sysb').addEventListener('click', async () => {
     hint('');
     if (pref.sys) { pref.sys = false; savePref(); renderSheet(); return; }
@@ -421,7 +460,7 @@
   async function scanOne(k) {
     const y = SYMS[k];
     let raw;
-    if (y.src === 'yf') { const d = await fetchJSON('/api/candles?s=' + encodeURIComponent(y.api), 9000); if (!d.ok) throw new Error('feed'); raw = d.candles; }
+    if (y.src === 'yf') raw = await yfRaw(y, true);
     else raw = await bnM5(y.api, 1500);
     let a = raw.map(parseK);
     if (y.src === 'yf') a = fillGaps(a);

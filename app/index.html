@@ -208,6 +208,7 @@ a{color:inherit}
 .sh button:hover{color:#fff;border-color:#555}
 .sh button[aria-pressed=true]{color:#fff;background:rgba(255,255,255,.1)}
 .srow{display:flex;gap:8px;padding:0 16px 8px}
+.srow input{flex:1.4;min-width:0;height:38px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.04);font-size:13px;color:#fff;padding:0 10px}
 .srow button{flex:1;height:38px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.04);font-size:13px;color:var(--muted);transition:all .2s}
 .srow button[aria-pressed=true]{background:rgba(45,245,152,.14);border-color:rgba(45,245,152,.5);color:#fff}
 .shint{margin:0 16px 8px;font-size:12px;line-height:1.6;color:#ffcf7a;background:rgba(255,176,32,.08);border-radius:10px;padding:8px 10px}
@@ -753,6 +754,12 @@ body:not([data-page=signal]) #pairBtn{display:none}
     <button type="button" id="jdl">ดาวน์โหลดข้อมูลที่บันทึก</button>
     <button type="button" id="jclr">ล้างข้อมูลบันทึก</button>
   </div>
+  <div class="srow" id="mtrow" hidden>
+    <input type="number" id="mtin" inputmode="decimal" step="any" placeholder="ราคาใน MT5 ตอนนี้" aria-label="ราคาใน MT5 ตอนนี้">
+    <button type="button" id="mtok">ปรับให้ตรง MT5</button>
+    <button type="button" id="mtrs">รีเซ็ต</button>
+  </div>
+  <p class="snote" id="mtinfo" hidden></p>
   <p class="snote" id="jinfo"></p>
   <p class="shint" id="shint" hidden></p>
   <p class="snote">สัญญาณคำนวณในเครื่องของคุณ จึงเตือนได้ตอนเปิดแอปค้างไว้ (พับไปแอปอื่นได้) · ประกาศจากผู้ดูแลจะเด้งขึ้นภายในประมาณ 30 วินาที</p>
