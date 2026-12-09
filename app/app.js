@@ -28,7 +28,7 @@
   const setW = (id, v) => { const el = $(id); if (el && cache[id + 'w'] !== v) { cache[id + 'w'] = v; el.style.width = v; } };
 
   /* ---------- ค่าที่ผู้ใช้ตั้ง ---------- */
-  const pref = { sym: 'BTC', sound: false, sys: false, wake: false };
+  const pref = { sym: 'BTC', sound: false, sys: false, wake: false, turbo: false };
   try {
     const old = JSON.parse(localStorage.getItem('noar_m1') || '{}');
     if (SYMS[old.sym]) pref.sym = old.sym;
@@ -157,12 +157,14 @@
   /* ---------- กลยุทธ์อัตโนมัติ: ดึงประวัติ → ให้ worker เลือกค่า → ใช้เฉพาะชุดที่ผ่านข้อมูลทดสอบ ---------- */
   const O = window.NoarOptimizer, BASE = Object.assign({}, E.CFG), opt = {};
   let worker = null, optBusy = false;
+  // v57: โหมดบ้าไม้ (สวิตช์ที่หน้า Signal) · ผ่อนคะแนนขั้นต่ำ + ด่านต้นทุน → ไม้ถี่ขึ้น ~2 เท่า · แบ็กเทสต์ 83 วัน: 351 ไม้ avgR +0.03R PF 1.10 (โหมดปกติ 165 ไม้ +0.19R PF 1.89) · ผ่อน maxCostR ถึง 0.1 → ขาดทุน (−0.08R/ไม้)
+  const TURBO = { minScore: 50, maxCostR: 0.07 };
   const USE_OPT = false;   // v20: ปิด Auto-strategy/ด่านตรวจ optimizer — เดิมต้องผ่านด่านนี้ก่อนถึงจะโชว์สัญญาณ ทำให้ออกไม้น้อยมาก
   const proven = () => true;   // แสดง/แจ้งสัญญาณเฉพาะเมื่อกลยุทธ์ผ่านการทดสอบ
   function applyStrategy(k) {
     k = k || pref.sym;
     const r = opt[k], kind = SYMS[k].kind;
-    Object.assign(E.CFG, BASE, { spreadPct: O.COST[kind] }, kind === 'fx' && SYMS[k].pt ? { maxHold: E.CFG.fixedPts.hold } : null, USE_OPT && r && r.ok ? r.p : null);
+    Object.assign(E.CFG, BASE, pref.turbo ? TURBO : null, { spreadPct: O.COST[kind] }, kind === 'fx' && SYMS[k].pt ? { maxHold: E.CFG.fixedPts.hold } : null, USE_OPT && r && r.ok ? r.p : null);
   }
   async function history(src) {
     if (src.src === 'yf') return (await yfRaw(src, true, true)).map(parseK);
@@ -1067,7 +1069,21 @@
     });
     renderPair();
   }
+  function syncTurbo() {
+    const b = $('#turboBtn'); if (!b) return;
+    b.setAttribute('aria-checked', String(!!pref.turbo)); b.classList.toggle('on', !!pref.turbo);
+    setT('#turboNote', pref.turbo ? 'ไม้ถี่ขึ้น ~2 เท่า · กำไรเฉลี่ยต่อไม้ต่ำลง เสี่ยงขึ้น' : 'โหมดปกติ · คัดไม้คุณภาพ');
+  }
+  function setTurbo(on) {
+    pref.turbo = !!on; savePref(); syncTurbo();
+    applyStrategy(); armed = false; liveFrom = null;   // เปลี่ยนโหมด: คำนวณใหม่ทันที ไม่แจ้งเตือนย้อนหลัง
+    if (cs.length) recompute();
+    scan.slot = 0; scan.trades = {}; scanAll();
+    try { render(); } catch (e) {}
+  }
+  const tb = $('#turboBtn'); if (tb) tb.addEventListener('click', () => setTurbo(!pref.turbo));
   function syncUI() {
+    syncTurbo();
     setT('#pairLab', S().label);
     document.querySelectorAll('#pm .pi').forEach((el) => el.setAttribute('aria-selected', String(el.dataset.k === pref.sym)));
   }

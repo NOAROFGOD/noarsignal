@@ -8,7 +8,7 @@
     const cut = candles[Math.floor(n * 0.7)].t, ctx0 = E.prepare({ m5: candles }, { kind });
     const avg = (a) => (a.length ? a.reduce((s, x) => s + x.r, 0) / a.length : 0);
     let best = null;
-    for (const rr1 of [1, 1.5, 2]) for (const minScore of [65, 75, 85]) for (const maxHold of [20, 40]) for (const beAt of [0, 1]) {
+    for (const rr1 of [1, 1.5, 2]) for (const minScore of [60, 70, 80]) for (const maxHold of [20, 40]) for (const beAt of [0, 1]) {
       const p = { rr1, rr2: rr1 + 1, minRoomR: Math.min(rr1, 1.5), minScore, maxHold, beAt };
       Object.assign(E.CFG, base, p, { spreadPct: COST[kind] });
       ctx0.zc = {};

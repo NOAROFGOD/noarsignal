@@ -16,7 +16,7 @@
   const MIN = 300000;   // ความยาว 1 แท่งหลัก = M5
   const TFM = { m15: 3, h1: 12, h4: 48 };   // จำนวนแท่ง M5 ต่อ 1 แท่งของแต่ละ TF
   const CFG = {
-    version: 'v36-M5',
+    version: 'v57-M5',
     warm: 150, atrP: 14,
     piv: [2, 1],              // Swing pivot [ซ้าย, ขวา] — ยืนยันหลัง 1 แท่ง
     look: 900, halfLife: 480,   // ค่าเดิมของ M15 ×3 (เวลาจริงเท่าเดิม)
@@ -26,10 +26,10 @@
     touchAtr: 0.15, pierceAtr: 0.9, breakAtr: 0.3,
     slBufAtr: 0.15, minRiskAtr: 0.7, maxRiskAtr: 3.0,
     rr1: 0.5, rr2: 1.0, minRoomR: 0.5, oppZone: 55,
-    stallBars: 24, giveBack: 0.5,   // หลังถึง TP1: ไม่ทำจุดใหม่กี่แท่ง / ย่อกลับเหลือกี่ส่วนของระยะ TP1 จึงปิด
+    stallBars: 24, giveBack: 0.3,   // หลังถึง TP1: ไม่ทำจุดใหม่กี่แท่ง / ย่อกลับเหลือกี่ส่วนของระยะ TP1 จึงปิด
     maxHold: 60,
     maxCostR: 0.06,            // v35: ข้ามไม้ที่ต้นทุน (สเปรด+ค่าธรรมเนียม) กินเกิน X R ของระยะ SL · 0 = ปิด · จาก journal 2,523 ไม้ (ย้อนหลัง 14 วัน, ส่วนใหญ่ crypto): ไม้ต้นทุน ≤0.06R เฉลี่ย +0.09R/ไม้ (ครึ่งแรก +0.01 ครึ่งหลัง +0.13) · ไม้ต้นทุนสูงกว่านั้นรวมติดลบ (ค่าเดิม 0.25)
-    trendOnly: false, beAt: 0, dayStopR: -6, minScore: 75, gradeA: 80, gradeAplus: 90,   // v20: ไม่บังคับตามเทรนด์ (สวนเทรนด์โดนหักคะแนนแทน) · ตัดไม้ที่คะแนนต่ำด้วย minScore 55
+    trendOnly: false, beAt: 0, dayStopR: -6, minScore: 70, gradeA: 80, gradeAplus: 90,   // v20: ไม่บังคับตามเทรนด์ (สวนเทรนด์โดนหักคะแนนแทน) · ตัดไม้ที่คะแนนต่ำด้วย minScore 55
     zoneCool: 6, lossCool: 0,
     killN: 10, killR: -5, killBars: 60,
     minAtrPct: 0.00004, spikeMult: 3.5, spreadPct: 0.00003, flipLook: 180,
@@ -42,7 +42,7 @@
     // ---- P4 ----
     htfRaw: { h1: 1.5, h4: 2.5 }, htfHalf: { h1: 1440, h4: 4320 }, htfLook: { h1: 2000, h4: 6000 }, htfNearAtr: 30, wHtf: [0, 2, 4],   // pivot ของ H1/H4 เป็นสมาชิกโซน (น้ำหนักเริ่มต้น ยังไม่ validate) · คะแนน confluence HTF แยกต่างหาก +2 (H1) / +4 (H4)
     lifeLook: 600, htfLife: 2500, invalBars: 48, invalAtr: 2, expireBars: 600, htfExpire: 3000, confirmBars: 3, reclaimBars: 2,   // วงจรชีวิตโซน: ย้อนดูกี่แท่ง · พังแล้วอยู่ไกลเกิน invalAtr ATR นาน invalBars แท่ง = INVALIDATED · ไม่มีการทดสอบนาน expireBars = EXPIRED
-    block: [],   // P6: รายการ 'ฟีเจอร์:ค่า' ที่ไม่เปิดไม้ (เช่น 'strat:RANGE_EXT', 'ss:ASIA', 'dir:1') · มาจากรอบวิจัยที่ผ่านด่าน promote เท่านั้น · ว่าง = ไม่กรอง
+    block: ['rgm:MIX', 'zl:SWEPT'],   // v56: ตัดช่วง regime MIX (ตลาดกำกวม) + โซนที่ถูกกวาดสภาพคล่องแล้ว (SWEPT) · 165 ไม้ PF 1.89 sumR +31.7 (v55: 279 ไม้ PF 1.13 sumR +10.6) · โหมดเพิ่มไม้: ตั้ง minScore 50 → 193 ไม้ PF 1.60 · ค่าเดิม v55 โหมดเพิ่มไม้: เปิด REVERSAL กลับ (ไม้ +44% PF 1.13) · โหมดคุณภาพ v54 = ['strat:REVERSAL'] (194 ไม้ PF 1.36) · P6: รายการ 'ฟีเจอร์:ค่า' ที่ไม่เปิดไม้ (เช่น 'strat:RANGE_EXT', 'ss:ASIA', 'dir:1') · มาจากรอบวิจัยที่ผ่านด่าน promote เท่านั้น · ว่าง = ไม่กรอง
     rangeLook: 120, rangeMinAtr: 3, rangeEdge: 0.25, rangeMid: [0.35, 0.65], rangeMidBlock: true,   // RANGE_EXT: กรอบนิยามชัดต้องกว้าง ≥ 3 ATR · ขอบ = 25% นอกสุดของกรอบ · regime RANGE + กลางกรอบ (35–65%) ไม่เปิดไม้กลับตัว
     compat: {   // คะแนนปรับตามความเข้ากันของกลยุทธ์กับ regime (ค่าตั้งต้นอนุรักษ์ ยังไม่ผ่านการ validate กับข้อมูลจริง)
       REVERSAL: { RANGE: 4, TREND: -4, EXPANSION: -4, COMPRESSION: 0, MIX: 0 },
