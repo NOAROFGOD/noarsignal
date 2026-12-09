@@ -109,12 +109,7 @@
   }
 
   /* v46: ทอง Spot — ถ้าเซิร์ฟเวอร์ดึงไม่ได้ ให้ดึง PAXG (ทองจริงเป็นโทเคน) จาก Binance ในเบราว์เซอร์ แล้วปรับระดับให้ตรงราคาสด Spot · ไม่ใช้ฟิวเจอร์ส · ตัดแท่งล้ำเวลา */
-  const offOf = (src) => (pref.off && +pref.off[src.label]) || 0;   // ส่วนต่างราคา MT5 − แอป (ทอง/เงิน) ที่ผู้ใช้ตั้ง
   async function yfRaw(src, need, hist) {
-    const r = await yfRaw0(src, need, hist), o = src.bn !== undefined || src.pt ? offOf(src) : 0;
-    return o ? r.map((k) => [k[0], +k[1] + o, +k[2] + o, +k[3] + o, +k[4] + o]) : r;
-  }
-  async function yfRaw0(src, need, hist) {
     const q = encodeURIComponent(src.api);
     try {
       const d = await fetchJSON('/api/candles?' + (hist ? 'h=1&' : '') + 's=' + q, hist ? 20000 : 9000);
@@ -230,8 +225,8 @@
     const el = $('#jinfo'); if (!el || !J) return;
     try {
       const c = await J.counts();
-      el.textContent = 'บันทึกแล้ว ' + c.total + ' รายการ · สัญญาณ/ไม้ ' + c.T + ' · เกือบเข้า ' + c.N + ' · ถูกบล็อก ' + c.B + ' · live ' + c.live + ' / ย้อนหลัง ' + c.replay;
-    } catch (e) { el.textContent = 'เบราว์เซอร์นี้เก็บข้อมูลบนเครื่องไม่ได้ (โหมดส่วนตัว?)'; }
+      el.textContent = 'บันทึกในเครื่อง ' + c.total + ' รายการ';
+    } catch (e) { el.textContent = 'บันทึกข้อมูลในเครื่องไม่ได้ (โหมดส่วนตัว?)'; }
   }
   $('#jdl').addEventListener('click', async () => {
     try {
@@ -268,7 +263,7 @@
       '<li class="lbr" style="--lc:' + LBC[i] + '"><div class="rk">' + (i + 1) + '</div><div class="nm"><b>' + esc(r.label) + '</b><span>' + r.n + ' ไม้ · ชนะ ' + Math.round((r.w / r.n) * 100) + '%</span></div>' +
       '<div class="pf ' + (r.sum >= 0 ? 'pos' : 'neg') + '">' + f2(r.sum) + 'R<small>หลังหักต้นทุน</small></div></li>').join('')
       : '<li class="emp">วันนี้ยังไม่มีไม้ที่ปิดแล้ว</li>';
-    $('#lbn').textContent = rows.length ? 'คำนวณจากแท่ง M5 ล่าสุดของทุกคู่ · บริบท M15/H1/H4 ด้วย Engine ตัวเดียวกัน · อัปเดตทุกแท่งที่ปิด' : '';
+    $('#lbn').textContent = rows.length ? 'อัปเดตทุกแท่ง M5 ที่ปิด' : '';
   }
   const kickBoard = () => { clearTimeout(lbT); lbT = setTimeout(renderBoard, 600); };
   setInterval(() => { if (!document.hidden) renderBoard(); }, 15000);
@@ -371,14 +366,11 @@
     const sysOn = pref.sys && sysOK() && Notification.permission === 'granted';
     $('#sysb').setAttribute('aria-pressed', String(sysOn)); $('#sysb').textContent = 'แจ้งเตือนบนเครื่อง: ' + (sysOn ? 'เปิด' : 'ปิด');
     $('#wlb').setAttribute('aria-pressed', String(!!pref.wake)); $('#wlb').textContent = 'กันจอดับ: ' + (pref.wake ? 'เปิด' : 'ปิด');
-    const mt = S().pt !== undefined && S().src === 'yf';
-    $('#mtrow').hidden = !mt; const mi = $('#mtinfo'); mi.hidden = !mt;
-    if (mt) mi.textContent = 'ปรับราคาทอง/เงินให้ตรงกับโบรกเกอร์ใน MT5 · ส่วนต่างที่ใช้อยู่ ' + S().label + ': ' + (offOf(S()) >= 0 ? '+' : '') + offOf(S()).toFixed(S().dec) + ' · ใส่ราคาที่เห็นใน MT5 ตอนนี้แล้วกดปรับ';
     renderJournal();
     $('#nl').innerHTML = notes.length
       ? notes.map((n) => '<div class="nit' + (n.read ? '' : ' un') + '" data-s="' + esc(n.sym || '') + '"><div class="nic ' + n.type + '">' + (ICON[n.type] || '🔔') + '</div><div><b>' + esc(n.title) + '</b>' +
         (n.body ? '<p>' + esc(n.body) + '</p>' : '') + '<small>' + ago(n.t) + '</small></div></div>').join('')
-      : '<div class="nempty">ยังไม่มีแจ้งเตือน<br>ข่าวแรง สัญญาณใหม่ และประกาศจากแอดมินจะมาแสดงที่นี่</div>';
+      : '<div class="nempty">ยังไม่มีแจ้งเตือน</div>';
   }
   function openSheet() {
     $('#sheet').hidden = false; $('#ov').hidden = false; renderSheet();
@@ -402,26 +394,13 @@
   }
   function sysShow(n) { sysPost(n, false); }
   const hint = (t) => { const h = $('#shint'); h.textContent = t; h.hidden = !t; };
-  function setOff(v) {
-    pref.off = pref.off || {}; const k = S().label;
-    if (v) pref.off[k] = v; else delete pref.off[k];
-    savePref(); cs = []; refresh(true); renderSheet();
-  }
-  $('#mtok').addEventListener('click', () => {
-    const v = parseFloat($('#mtin').value), last = cs.length ? cs[cs.length - 1].c : 0;
-    if (!(v > 0) || !last) { hint('ใส่ราคาที่เห็นใน MT5 ตอนนี้ (ต้องรอให้แอปโหลดราคาก่อน)'); return; }
-    const d = v - (last - offOf(S()));
-    if (Math.abs(d) > last * 0.02) { hint('ส่วนต่างมากผิดปกติ — ตรวจสอบราคาที่ใส่อีกครั้ง'); return; }
-    hint(''); setOff(+d.toFixed(S().dec)); $('#mtin').value = '';
-  });
-  $('#mtrs').addEventListener('click', () => { hint(''); setOff(0); });
   $('#sysb').addEventListener('click', async () => {
     hint('');
     if (pref.sys) { pref.sys = false; savePref(); renderSheet(); return; }
-    if (!sysOK()) { hint('เครื่องนี้ยังเปิดแจ้งเตือนไม่ได้ · iPhone: กดปุ่มแชร์ → "เพิ่มลงหน้าจอโฮม" แล้วเปิดแอปจากไอคอน NOAR แล้วกดปุ่มนี้อีกครั้ง'); return; }
+    if (!sysOK()) { hint('iPhone: กดแชร์ → "เพิ่มลงหน้าจอโฮม" แล้วเปิดจากไอคอน NOAR ก่อนเปิดแจ้งเตือน'); return; }
     let p = Notification.permission;
     if (p === 'default') { try { p = await Notification.requestPermission(); } catch (e) {} }
-    if (p !== 'granted') { hint('ยังไม่ได้อนุญาตแจ้งเตือน · ไปที่การตั้งค่าของเบราว์เซอร์/แอปแล้วอนุญาตให้ noarsignal.pages.dev แจ้งเตือนได้'); return; }
+    if (p !== 'granted') { hint('ยังไม่ได้อนุญาตแจ้งเตือน · เปิดสิทธิ์ในการตั้งค่าเบราว์เซอร์'); return; }
     pref.sys = true; savePref(); renderSheet();
     sysPost({ id: 'test:' + Date.now(), title: 'เปิดแจ้งเตือนแล้ว', body: 'สัญญาณใหม่และข่าวแรงจะเด้งที่เครื่องเมื่อพับแอปไว้' }, true);
   });
@@ -497,7 +476,7 @@
   }
   function scanInfo() {
     const f = [...scan.fail];
-    setT('#scan', 'ดึงผลได้ ' + scan.ok.size + '/' + Object.keys(SYMS).length + ' คู่' + (f.length ? ' · ดึงไม่ได้: ' + f.map((k) => k + ' (' + (scan.why[k] || '?') + ')').join(', ') : ''));
+    setT('#scan', f.length ? 'ดึงราคาไม่ได้: ' + f.join(', ') : '');
   }
 
   /* ---------- ข่าว ---------- */
@@ -681,7 +660,7 @@
     renderResult();
     renderNews(n);
     renderUser();
-    if (cache.lastOnline !== online) { if (cache.lastOnline === true && !online) notify('off:' + Math.floor(Date.now() / 600000), 'system', 'ขาดการเชื่อมต่อข้อมูลราคา', 'กำลังลองเชื่อมต่อใหม่อัตโนมัติ — สัญญาณอาจล่าช้า', { quiet: false }); cache.lastOnline = online; }
+    if (cache.lastOnline !== online) { if (cache.lastOnline === true && !online) notify('off:' + Math.floor(Date.now() / 1800000), 'system', 'ราคาขาดการเชื่อมต่อ', 'กำลังเชื่อมต่อใหม่', { quiet: false }); cache.lastOnline = online; }
   }
 
   function renderStats() {
@@ -789,14 +768,14 @@
       '<section class="card"><div class="ch"><h3><i></i>ระดับความมั่นใจ</h3><small>ความสอดคล้องของสัญญาณ</small></div>' +
       '<div class="az-mood ' + (r.trend === 'side' ? 'wait' : r.trend === 'up' ? 'greed' : 'fear') + '"><b>' + r.confidence.pct + '%</b><span>ว่าแนวโน้ม "' + tl + '" ถูกต้องตามสัญญาณที่มี</span></div>' +
       '<ul class="az-nt" style="margin-top:10px">' + r.confidence.parts.map((t) => '<li>' + esc(t) + '</li>').join('') + '</ul>' +
-      '<p class="az-cp">เปอร์เซ็นต์นี้วัดว่าตัวชี้วัดเห็นตรงกันแค่ไหน (จำกัดไว้ 30–85%) ไม่ใช่โอกาสทำกำไร และเกณฑ์ทั้งหมดยังไม่ได้ backtest</p></section>' +
+      '<p class="az-cp">วัดว่าตัวชี้วัดเห็นตรงกันแค่ไหน ไม่ใช่โอกาสทำกำไร</p></section>' +
       news +
-      '<p class="az-foot">Tradeify เป็นเครื่องมือช่วยประกอบการตัดสินใจ ไม่ใช่คำแนะนำการลงทุน · ใช้ข้อมูลแท่งรายวันจาก Yahoo Finance อาจล่าช้า/ผิดพลาด · ผลในอดีตไม่รับประกันอนาคต · ลงทุนมีความเสี่ยง</p>';
+      '<p class="az-foot">ไม่ใช่คำแนะนำการลงทุน · ข้อมูลรายวันจาก Yahoo Finance อาจล่าช้า</p>';
   }
   async function azRun(req) {
     const out = $('#azOut'), tok = ++azTok, btn = $('#azGo');
     btn.disabled = true;
-    out.innerHTML = '<section class="card"><div class="az-skel" style="width:40%"></div><div class="az-skel" style="width:70%;height:34px"></div><div class="az-skel"></div><div class="az-skel" style="width:85%"></div></section><p class="az-msg">กำลังดึงราคา ข่าว และงบ แล้ววิเคราะห์…</p>';
+    out.innerHTML = '<section class="card"><div class="az-skel" style="width:40%"></div><div class="az-skel" style="width:70%;height:34px"></div><div class="az-skel"></div><div class="az-skel" style="width:85%"></div></section><p class="az-msg">กำลังวิเคราะห์…</p>';
     try {
       const qs = req.s ? 's=' + encodeURIComponent(req.s) : 'q=' + encodeURIComponent(req.q);
       const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 25000);
@@ -804,7 +783,7 @@
       if (tok !== azTok) return;
       if (r.status === 401) { location.replace('/'); return; }
       const d = await r.json().catch(() => null);
-      if (!d) { out.innerHTML = '<p class="az-msg err">เซิร์ฟเวอร์ตอบกลับผิดรูปแบบ (HTTP ' + r.status + ') — ถ้าเป็น 404 แปลว่าไฟล์ functions/api/analyze.js ยังไม่ถูกดีพลอย</p>'; return; }
+      if (!d) { out.innerHTML = '<p class="az-msg err">วิเคราะห์ไม่สำเร็จ (HTTP ' + r.status + ') ลองใหม่อีกครั้ง</p>'; return; }
       if (tok !== azTok) return;
       if (!d || !d.ok) { out.innerHTML = '<p class="az-msg err">' + esc((d && d.error) || 'วิเคราะห์ไม่สำเร็จ (HTTP ' + r.status + ')') + '</p>'; return; }
       const rep = AZ.analyze(d);
