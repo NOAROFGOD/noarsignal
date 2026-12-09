@@ -96,7 +96,8 @@ for (const mode of ['random', 'sr']) {
 {
   const o = E.run({ m5: make(60000, 'sr', 13) }), R = o.res, S = ['BRK_RETEST', 'TREND_CONT', 'LIQ_SWEEP', 'REVERSAL', 'RANGE_EXT'], G = ['TREND', 'RANGE', 'EXPANSION', 'COMPRESSION', 'MIX'];
   ok(R.every((x) => S.includes(x.strat) && x.strat === x.feat.strat && G.includes(x.feat.rgm)), 'every trade has strategy + regime tag');
-  ok(R.every((x) => x.parts.rg === ((E.CFG.compat[x.strat] || {})[x.feat.rgm] || 0)), 'regime-compat score equals compat table');
+  ok(R.every((x) => x.parts.rg === (E.CFG.sr ? 0 : ((E.CFG.compat[x.strat] || {})[x.feat.rgm] || 0))), 'regime-compat score equals compat table (0 in S/R-only mode)');
+  if (E.CFG.sr) ok(R.every((x) => x.parts.bias === 0 && x.parts.h4 === 0 && x.parts.kz === 0 && x.parts.pd === 0 && x.parts.cf === (x.feat.pdl ? E.CFG.wPdl : 0)), 'S/R-only mode: no trend/bias/H4/killzone/premium-discount/FVG/OB in score');
   const g = E.groupStats(R, (x) => x.strat), tot = Object.values(g).reduce((a, q) => a + q.n, 0), sumR = Object.values(g).reduce((a, q) => a + q.sumR, 0);
   ok(tot === R.length && Math.abs(sumR - E.stats(R).sumR) < 1e-6 && Object.keys(g).length >= 3, 'per-strategy stats sum to total (' + Object.keys(g).join(',') + ')');
 }

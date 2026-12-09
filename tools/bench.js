@@ -10,7 +10,7 @@ function runAll(extra) {
   const all = [];
   for (const sym of Object.keys(raw)) {
     const kind = FXP[sym] ? 'fx' : 'crypto';
-    apply(extra); E.CFG.spreadPct = COST[kind]; 
+    apply(extra); E.CFG.spreadPct = /^GOLD/.test(sym) ? 0.0001 : COST[kind];   // ทอง = ต้นทุนแบบสเปรดโบรกเกอร์ 0.01% (แอปนับ XAUUSD เป็น fx) ไม่ใช่ crypto 0.1% 
     const cs = raw[sym].map((k) => ({ t: k[0], o: k[1], h: k[2], l: k[3], c: k[4] }));
     const o = E.run({ m5: cs }, { kind, sym, point: 0 });
     for (const x of o.res) all.push({ sym, t: x.t, r: x.r, win: x.win, dir: x.dir, strat: x.strat, score: x.score, kind: x.kind });
