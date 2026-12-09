@@ -3,6 +3,7 @@
 const ALLOW = new Set([
   'EURUSD=X', 'GBPUSD=X', 'USDJPY=X', 'AUDUSD=X', 'USDCAD=X', 'USDCHF=X', 'NZDUSD=X', 'EURJPY=X', 'GBPJPY=X', 'AUDJPY=X', 'EURGBP=X',
   'EURCHF=X', 'EURAUD=X', 'EURCAD=X', 'EURNZD=X', 'GBPAUD=X', 'GBPCAD=X', 'GBPCHF=X', 'GBPNZD=X', 'AUDCAD=X', 'AUDCHF=X', 'AUDNZD=X', 'CADJPY=X', 'CHFJPY=X', 'NZDJPY=X', 'CADCHF=X', 'NZDCAD=X', 'NZDCHF=X',
+  'XAUUSD=X', 'XAGUSD=X',   // ทองคำ/เงิน Spot (ไม่ใช่ฟิวเจอร์ส GC=F / SI=F)
 ]);
 const json = (o, s = 200, extra = {}) =>
   new Response(JSON.stringify(o), { status: s, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extra } });
