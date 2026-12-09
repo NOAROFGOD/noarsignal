@@ -16,7 +16,7 @@
   const MIN = 300000;   // ความยาว 1 แท่งหลัก = M5
   const TFM = { m15: 3, h1: 12, h4: 48 };   // จำนวนแท่ง M5 ต่อ 1 แท่งของแต่ละ TF
   const CFG = {
-    version: 'v57-M5',
+    version: 'v61-M5-SMC-SR',
     warm: 150, atrP: 14,
     piv: [2, 1],              // Swing pivot [ซ้าย, ขวา] — ยืนยันหลัง 1 แท่ง
     look: 900, halfLife: 480,   // ค่าเดิมของ M15 ×3 (เวลาจริงเท่าเดิม)
@@ -28,8 +28,8 @@
     rr1: 0.5, rr2: 1.0, minRoomR: 0.5, oppZone: 55,
     stallBars: 24, giveBack: 0.3,   // หลังถึง TP1: ไม่ทำจุดใหม่กี่แท่ง / ย่อกลับเหลือกี่ส่วนของระยะ TP1 จึงปิด
     maxHold: 60,
-    maxCostR: 0.06,            // v35: ข้ามไม้ที่ต้นทุน (สเปรด+ค่าธรรมเนียม) กินเกิน X R ของระยะ SL · 0 = ปิด · จาก journal 2,523 ไม้ (ย้อนหลัง 14 วัน, ส่วนใหญ่ crypto): ไม้ต้นทุน ≤0.06R เฉลี่ย +0.09R/ไม้ (ครึ่งแรก +0.01 ครึ่งหลัง +0.13) · ไม้ต้นทุนสูงกว่านั้นรวมติดลบ (ค่าเดิม 0.25)
-    trendOnly: false, beAt: 0, dayStopR: -6, minScore: 70, gradeA: 80, gradeAplus: 90,   // v20: ไม่บังคับตามเทรนด์ (สวนเทรนด์โดนหักคะแนนแทน) · ตัดไม้ที่คะแนนต่ำด้วย minScore 55
+    maxCostR: 0.065,            // v35: ข้ามไม้ที่ต้นทุน (สเปรด+ค่าธรรมเนียม) กินเกิน X R ของระยะ SL · 0 = ปิด · จาก journal 2,523 ไม้ (ย้อนหลัง 14 วัน, ส่วนใหญ่ crypto): ไม้ต้นทุน ≤0.06R เฉลี่ย +0.09R/ไม้ (ครึ่งแรก +0.01 ครึ่งหลัง +0.13) · ไม้ต้นทุนสูงกว่านั้นรวมติดลบ (ค่าเดิม 0.25)
+    trendOnly: false, beAt: 0, dayStopR: -6, minScore: 55, gradeA: 80, gradeAplus: 90,   // v20: ไม่บังคับตามเทรนด์ (สวนเทรนด์โดนหักคะแนนแทน) · ตัดไม้ที่คะแนนต่ำด้วย minScore 55
     zoneCool: 6, lossCool: 0,
     killN: 10, killR: -5, killBars: 60,
     minAtrPct: 0.00004, spikeMult: 3.5, spreadPct: 0.00003, flipLook: 180,
@@ -42,7 +42,8 @@
     // ---- P4 ----
     htfRaw: { h1: 1.5, h4: 2.5 }, htfHalf: { h1: 1440, h4: 4320 }, htfLook: { h1: 2000, h4: 6000 }, htfNearAtr: 30, wHtf: [0, 2, 4],   // pivot ของ H1/H4 เป็นสมาชิกโซน (น้ำหนักเริ่มต้น ยังไม่ validate) · คะแนน confluence HTF แยกต่างหาก +2 (H1) / +4 (H4)
     lifeLook: 600, htfLife: 2500, invalBars: 48, invalAtr: 2, expireBars: 600, htfExpire: 3000, confirmBars: 3, reclaimBars: 2,   // วงจรชีวิตโซน: ย้อนดูกี่แท่ง · พังแล้วอยู่ไกลเกิน invalAtr ATR นาน invalBars แท่ง = INVALIDATED · ไม่มีการทดสอบนาน expireBars = EXPIRED
-    block: ['rgm:MIX', 'zl:SWEPT'],   // v56: ตัดช่วง regime MIX (ตลาดกำกวม) + โซนที่ถูกกวาดสภาพคล่องแล้ว (SWEPT) · 165 ไม้ PF 1.89 sumR +31.7 (v55: 279 ไม้ PF 1.13 sumR +10.6) · โหมดเพิ่มไม้: ตั้ง minScore 50 → 193 ไม้ PF 1.60 · ค่าเดิม v55 โหมดเพิ่มไม้: เปิด REVERSAL กลับ (ไม้ +44% PF 1.13) · โหมดคุณภาพ v54 = ['strat:REVERSAL'] (194 ไม้ PF 1.36) · P6: รายการ 'ฟีเจอร์:ค่า' ที่ไม่เปิดไม้ (เช่น 'strat:RANGE_EXT', 'ss:ASIA', 'dir:1') · มาจากรอบวิจัยที่ผ่านด่าน promote เท่านั้น · ว่าง = ไม่กรอง
+    sr: false, wZone: 0.4, wRnd: 0, rndStep: 5, rndTol: 0.3, wTouchN: 0,   // v59 โหมดแนวรับแนวต้านล้วน (sr=true): ตัดปัจจัยเทรนด์/bias/H4/FVG/OB/regime/killzone/premium-discount ออกจากคะแนน · เหลือ S/R: คุณภาพโซน + จำนวนครั้งที่ถูกทดสอบ + HTF + PDH/PDL + เลขกลมใกล้โซน + แท่งยืนยัน + ห้องวิ่งถึงโซนตรงข้าม
+    block: ['rgm:MIX', 'zl:SWEPT'],   // v61: ระบบผสม S/R + SMC/ICT (ตามเทรนด์และสวนเทรนด์ได้ — ไม้สวน H1+H4 พร้อมกันต้องคะแนน +ctExtra) · ตัดตลาดกำกวม (MIX) และโซนที่ถูกกวาดแล้ว · โปรไฟล์ S/R ล้วนของ v59 = sr:true + block:['htf:0','zl:SWEPT','zl:CONFIRMING','zl:ACTIVE','zl:RECLAIMED'] minScore 50 maxCostR 0.06
     rangeLook: 120, rangeMinAtr: 3, rangeEdge: 0.25, rangeMid: [0.35, 0.65], rangeMidBlock: true,   // RANGE_EXT: กรอบนิยามชัดต้องกว้าง ≥ 3 ATR · ขอบ = 25% นอกสุดของกรอบ · regime RANGE + กลางกรอบ (35–65%) ไม่เปิดไม้กลับตัว
     compat: {   // คะแนนปรับตามความเข้ากันของกลยุทธ์กับ regime (ค่าตั้งต้นอนุรักษ์ ยังไม่ผ่านการ validate กับข้อมูลจริง)
       REVERSAL: { RANGE: 4, TREND: -4, EXPANSION: -4, COMPRESSION: 0, MIX: 0 },
@@ -457,7 +458,7 @@
     const trigPts = (engulf ? 20 : pin ? 18 : reclaim ? 14 : 10) + (pin && engulf ? 4 : 0) + (reclaim && (pin || engulf) ? 2 : 0);
     // v14: 3 ปัจจัยบริบทที่เป็นอิสระจากกัน (ไม่นับซ้ำกับโซน/ทริกเกอร์) — เป็นคะแนน soft ไม่ใช่ตัวบล็อก
     const F = ctxFeat(ctx, i), posD = dir > 0 ? F.pos : 1 - F.pos;           // มุมกระจก: ต่ำ = discount (BUY) / premium (SELL)
-    const biasRel = F.bias === 0 ? 0 : F.bias === dir ? 1 : -1, h4Rel = F.b4 === 0 ? 0 : F.b4 === dir ? 1 : -1, m15Rel = F.b15 === 0 ? 0 : F.b15 === dir ? 1 : -1, ct = biasRel < 0 && h4Rel < 0;
+    const biasRel = F.bias === 0 ? 0 : F.bias === dir ? 1 : -1, h4Rel = F.b4 === 0 ? 0 : F.b4 === dir ? 1 : -1, m15Rel = F.b15 === 0 ? 0 : F.b15 === dir ? 1 : -1, ct = !CFG.sr && biasRel < 0 && h4Rel < 0;
     const pd = posD <= CFG.pdFav ? 'fav' : posD >= CFG.pdUnfav ? 'unf' : 'mid';
     const bd = body / a, disp = bd >= 0.8 ? 's' : bd >= 0.3 ? 'm' : 'w';
     const cf = confl(ctx, i, q.z, dir), zst = zoneState(ctx, i, q, q.z.j0), zl = cand.zl;
@@ -470,18 +471,21 @@
     const strat = baseStrat || (rangeOK && rpos <= CFG.rangeEdge ? 'RANGE_EXT' : 'REVERSAL');
     const trigCode = engulf ? 'ENG' : pin ? 'PIN' : reclaim ? 'RCL' : 'BNC';
     if (CFG.block.length) for (const bk of CFG.block) { const c = bk.indexOf(':'), key = bk.slice(0, c), val = key === 'dir' ? dir : ({ strat, rgm, zl: zl.s, zs: zst.s, ss: F.ss, cls: F.cls, htf: q.z.htf || 0, disp, vol: F.vol, reg: F.reg, ct })[key]; if (String(val) === bk.slice(c + 1)) return { miss: 'blocked', q }; }
+    let rnd = 0;   // เลขกลม: โซนอยู่ใกล้ระดับกลมของราคา (ขั้น = 10^(เลขหลัก−2) × rndStep) ภายใน rndTol ATR
+    if (CFG.wRnd) { const act = dir > 0 ? q.z.mid : -q.z.mid, stp = Math.pow(10, Math.floor(Math.log10(Math.abs(act))) - 2) * CFG.rndStep; rnd = Math.abs(act - Math.round(act / stp) * stp) <= CFG.rndTol * a ? 1 : 0; }
+    const SR = CFG.sr;
     const parts = {
-      zone: Math.round(q.z.strength * 0.4), trig: trigPts, sweep: sweep ? 8 : 0, flip: q.flip ? 6 : 0,
-      room: isFinite(oppLo) ? Math.round(Math.min(1, (room / risk - CFG.minRoomR) / 1.5) * 10) : 10, touches: q.z.touches >= 3 ? 4 : 0,
-      bias: biasRel > 0 ? CFG.wBiasWith : biasRel < 0 ? CFG.wBiasAgainst : 0,
-      cf: Math.min(CFG.cfCap, (cf.fvg ? CFG.wFvg : 0) + (cf.ob ? CFG.wOb : 0) + (cf.pdl ? CFG.wPdl : 0)),
-      rg: (CFG.compat[strat] || {})[rgm] || 0,
+      zone: Math.round(q.z.strength * CFG.wZone), trig: trigPts, sweep: sweep ? 8 : 0, flip: q.flip ? 6 : 0,
+      room: isFinite(oppLo) ? Math.round(Math.min(1, (room / risk - CFG.minRoomR) / 1.5) * 10) : 10, touches: CFG.wTouchN ? Math.min(CFG.wTouchN * 3, Math.max(0, q.z.touches - 1) * CFG.wTouchN) : (q.z.touches >= 3 ? 4 : 0),
+      bias: SR ? 0 : biasRel > 0 ? CFG.wBiasWith : biasRel < 0 ? CFG.wBiasAgainst : 0,
+      cf: SR ? (cf.pdl ? CFG.wPdl : 0) : Math.min(CFG.cfCap, (cf.fvg ? CFG.wFvg : 0) + (cf.ob ? CFG.wOb : 0) + (cf.pdl ? CFG.wPdl : 0)),
+      rg: SR ? 0 : (CFG.compat[strat] || {})[rgm] || 0, rnd: rnd ? CFG.wRnd : 0,
       zs: zst.s === 'FRESH' ? CFG.wFresh : zst.s === 'WEAKENING' ? CFG.wWeak : 0,
-      h4: h4Rel > 0 ? CFG.wH4With : h4Rel < 0 ? CFG.wH4Against : 0, htf: CFG.wHtf[q.z.htf || 0],
-      pd: pd === 'fav' ? CFG.wPdFav : pd === 'unf' ? CFG.wPdUnfav : 0,
-      kz: F.ss === 'LON' || F.ss === 'NY' ? CFG.wKz : 0,
+      h4: SR ? 0 : h4Rel > 0 ? CFG.wH4With : h4Rel < 0 ? CFG.wH4Against : 0, htf: CFG.wHtf[q.z.htf || 0],
+      pd: SR ? 0 : pd === 'fav' ? CFG.wPdFav : pd === 'unf' ? CFG.wPdUnfav : 0,
+      kz: SR ? 0 : F.ss === 'LON' || F.ss === 'NY' ? CFG.wKz : 0,
     };
-    const score = parts.zone + parts.trig + parts.sweep + parts.flip + parts.room + parts.touches + parts.bias + parts.h4 + parts.cf + parts.rg + parts.zs + parts.htf + parts.pd + parts.kz;
+    const score = parts.zone + parts.trig + parts.sweep + parts.flip + parts.room + parts.touches + parts.bias + parts.h4 + parts.cf + parts.rg + parts.zs + parts.htf + parts.pd + parts.kz + parts.rnd;
     const feat = { ss: F.ss, hr: F.hr, bias: biasRel, h4: h4Rel, m15: m15Rel, cls: F.cls, ct, strat, rgm, zs: zst.s, zt: zst.tests, zl: zl.s, htf: q.z.htf || 0, zid: q.z.id, rp: rpos, fvg: cf.fvg, ob: cf.ob, pdl: cf.pdl, pd, pos: posD, reg: F.reg, vol: F.vol, eff: F.eff, disp, atr: F.atr, atrPct: F.atrPct };
     // signature: หมวดหมู่ย่อๆ สำหรับจัดกลุ่มรูปแบบที่คล้ายกันภายหลัง (ไม่ใช้ผลลัพธ์ในอนาคต)
     const sig = [F.ss, biasRel > 0 ? 'bA' : biasRel < 0 ? 'bC' : 'bN', h4Rel > 0 ? 'hA' : h4Rel < 0 ? 'hC' : 'hN', strat.charAt(0) + zst.s.charAt(0) + (cf.fvg ? 'f' : '-') + (cf.ob ? 'o' : '-') + (cf.pdl ? 'p' : '-'), pd, F.reg, F.vol, disp, trigCode, sweep ? 'sw' : '--', q.flip ? 'fl' : '--'].join('|');
