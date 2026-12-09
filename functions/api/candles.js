@@ -8,8 +8,8 @@ const ALLOW = new Set([
   'XAUUSD=X', 'XAGUSD=X',   // ทองคำ/เงิน Spot (ไม่ใช่ฟิวเจอร์ส GC=F / SI=F)
 ]);
 const METAL = {
-  'XAUUSD=X': { sq: 'XAU/USD', st: 'xauusd', yh: ['XAUUSD=X', 'XAU=X'], bn: 'PAXGUSDT' },   // PAXG = ทองคำจริงในรูปโทเคน (ไม่ใช่ฟิวเจอร์ส)
-  'XAGUSD=X': { sq: 'XAG/USD', st: 'xagusd', yh: ['XAGUSD=X', 'XAG=X'] },
+  'XAUUSD=X': { sq: 'XAU/USD', st: 'xauusd', td: 'XAU/USD', yh: ['XAUUSD=X', 'XAU=X'], bn: 'PAXGUSDT' },   // PAXG = ทองคำจริงในรูปโทเคน (ไม่ใช่ฟิวเจอร์ส)
+  'XAGUSD=X': { sq: 'XAG/USD', st: 'xagusd', td: 'XAG/USD', yh: ['XAGUSD=X', 'XAG=X'] },
 };
 const UA = { 'User-Agent': 'Mozilla/5.0 NOARSignal', Accept: '*/*' };
 const BAR = 300000;
@@ -75,6 +75,25 @@ async function stooq(code) {
   return out;
 }
 
+// ---- แหล่งเสริม (ต้องตั้ง Secret ชื่อ TWELVE_KEY ใน Cloudflare — คีย์ฟรีจาก twelvedata.com): ทอง/เงิน Spot M5 ที่เซิร์ฟเวอร์เข้าถึงได้แน่นอน ----
+async function twelve(sym, key, hist, cache) {
+  const ck = new Request('https://noar.internal/td/' + encodeURIComponent(sym) + (hist ? '/h' : ''));
+  const hit = await cache.match(ck);
+  if (hit) return await hit.json();
+  const r = await fetchT('https://api.twelvedata.com/time_series?symbol=' + encodeURIComponent(sym) + '&interval=5min&outputsize=' + (hist ? 5000 : 1500) + '&timezone=UTC&order=ASC&apikey=' + encodeURIComponent(key), 6000);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const d = await r.json();
+  if (!d || d.status === 'error' || !Array.isArray(d.values)) throw new Error('td: ' + String(d && d.message || 'bad json').slice(0, 80));
+  const out = [];
+  for (const v of d.values) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(v.datetime || ''); const o = +v.open, h = +v.high, l = +v.low, c = +v.close;
+    if (m && o > 0 && h > 0 && l > 0 && c > 0) out.push([Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]), o, h, l, c]);
+  }
+  if (out.length < 200) throw new Error('td: too few rows ' + out.length);
+  await cache.put(ck, new Response(JSON.stringify(out), { headers: { 'Cache-Control': 'public, max-age=240' } }));   // ประหยัดโควต้าฟรี (800 ครั้ง/วัน)
+  return out;
+}
+
 // ---- แหล่งที่ 3 (ทองเท่านั้น): PAXG/USDT M5 จาก Binance — ทองคำจริงเป็นโทเคน ราคาใกล้ Spot มาก (ปรับระดับให้ตรง Spot ด้วยราคาสดภายหลัง) ----
 async function paxg(sym, hist) {
   const pages = hist ? 3 : 2;   // 1000 แท่ง/หน้า
@@ -134,6 +153,9 @@ export async function onRequestGet({ request, env, waitUntil }) {
   const s = new URL(request.url).searchParams.get('s') || '';
   if (!ALLOW.has(s)) return json({ ok: false, error: 'unsupported symbol' }, 400);
 
+  if (METAL[s] && new URL(request.url).searchParams.get('live') === '1') {   // ราคาสด Spot อย่างเดียว (แอปใช้ปรับระดับราคาสำรองจาก PAXG)
+    try { return json({ ok: true, mid: await liveMid(METAL[s].sq), serverTime: Date.now() }); } catch (e) { return json({ ok: false, error: 'live: ' + (e && e.message || e) }, 502); }
+  }
   const hist = new URL(request.url).searchParams.get('h') === '1';   // ประวัติ 5 วันสำหรับ optimizer
   const cacheKey = new Request('https://noar.internal/candles/' + encodeURIComponent(s) + (hist ? '/h' : ''));
   const cache = caches.default;
@@ -148,13 +170,15 @@ export async function onRequestGet({ request, env, waitUntil }) {
     out = await yahoo([s], hist).catch(note('yahoo'));
   } else {
     // ทอง/เงิน: ยิงทุกแหล่ง + ราคาสดพร้อมกัน (เวลารวมไม่เกิน ~5 วินาที ไม่ต่อคิวจนเกินเวลารอของแอป)
-    const [y, st, bx, lv] = await Promise.all([
+    const [y, tw, st, bx, lv] = await Promise.all([
       yahoo(M.yh, hist).catch(note('yahoo')),
+      env.TWELVE_KEY ? twelve(M.td, env.TWELVE_KEY, hist, cache).catch(note('twelve')) : null,
       stooq(M.st).catch(note('stooq')),
       M.bn ? paxg(M.bn, hist).catch(note('paxg')) : null,
       liveMid(M.sq).catch(note('live')),
     ]);
     if (y) { out = y; src = 'yahoo'; }
+    else if (tw) { out = tw; src = 'twelve'; }
     else if (st) { out = st; src = 'stooq'; }
     else if (bx) { out = bx; src = 'paxg'; if (lv && !levelTo(out, lv)) { errs.push('paxg: level mismatch'); out = null; } }
     if (out) { out = dropFuture(out); if (!out.length) out = null; }
