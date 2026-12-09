@@ -61,7 +61,7 @@
     try {
       const r = await fetch(url, { cache: 'no-store', signal: ac.signal });
       if (r.status === 401) { location.replace('/'); throw new Error('unauthorized'); }
-      if (!r.ok) throw new Error('HTTP ' + r.status);
+      if (!r.ok) { let m = ''; try { m = ((await r.json()).error || '').slice(0, 140); } catch (e) {} throw new Error('HTTP ' + r.status + (m ? ' ' + m : '')); }
       return await r.json();
     } finally { clearTimeout(timer); }
   }
@@ -417,7 +417,7 @@
   }
 
   /* ---------- v27: ดึงผลไม้ที่ปิดแล้วของ "ทุกคู่" ทันทีที่เปิดเว็บ → Leaderboard + กราฟกำไรสะสม (ไม่มี toast/กระดิ่ง ไม่บันทึก journal) ---------- */
-  const scan = { slot: 0, done: new Set(), busy: false, last: 0, fail: new Set(), ok: new Set(), trades: {} };
+  const scan = { slot: 0, done: new Set(), busy: false, last: 0, fail: new Set(), ok: new Set(), trades: {}, why: {} };
   async function scanOne(k) {
     const y = SYMS[k];
     let raw;
@@ -450,7 +450,7 @@
       while (q.length) {
         const k = q.shift();
         try { await scanOne(k); scan.fail.delete(k); scan.ok.add(k); scan.done.add(k); }
-        catch (e) { scan.fail.add(k); scan.ok.delete(k); }
+        catch (e) { scan.fail.add(k); scan.ok.delete(k); scan.why[k] = (e && e.message) || '?'; }
         await new Promise((r) => setTimeout(r, 30));
       }
     };
@@ -458,7 +458,7 @@
   }
   function scanInfo() {
     const f = [...scan.fail];
-    setT('#scan', 'ดึงผลได้ ' + scan.ok.size + '/' + Object.keys(SYMS).length + ' คู่' + (f.length ? ' · ดึงไม่ได้: ' + f.join(', ') : ''));
+    setT('#scan', 'ดึงผลได้ ' + scan.ok.size + '/' + Object.keys(SYMS).length + ' คู่' + (f.length ? ' · ดึงไม่ได้: ' + f.map((k) => k + ' (' + (scan.why[k] || '?') + ')').join(', ') : ''));
   }
 
   /* ---------- ข่าว ---------- */
