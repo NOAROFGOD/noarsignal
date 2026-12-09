@@ -1,12 +1,16 @@
 // GET /api/candles?s=EURUSD=X — แท่ง M5 ของฟอเร็กซ์/โลหะ (ผ่าน Yahoo Finance)
-// ทองคำ/เงิน Spot (XAUUSD/XAGUSD): ถ้า Yahoo ดึงไม่ได้ → สำรองด้วย Stooq (ประวัติ M5 Spot) แล้วปรับแท่งล่าสุดด้วยราคาสดจาก Swissquote (ไม่ใช้ฟิวเจอร์ส)
+// ทองคำ/เงิน Spot (XAUUSD/XAGUSD): v46 ยิงทุกแหล่งพร้อมกัน (Yahoo spot ทั้งชื่อ XAUUSD=X / XAU=X → Stooq → PAXG ของ Binance สำหรับทอง) เลือกอันดับแรกที่ใช้ได้ แล้วปรับแท่งล่าสุดด้วยราคาสดจาก Swissquote
+// ไม่ใช้ราคาฟิวเจอร์ส (GC=F / SI=F) และตัดแท่งที่เวลาล้ำอนาคตทิ้งทุกแหล่ง
 // คริปโตดึงตรงจาก Binance ในเบราว์เซอร์ ไม่ผ่านที่นี่ · ต้องล็อกอิน · แคชที่ edge 4 วินาที (ทุกคนใช้ร่วมกัน)
 const ALLOW = new Set([
   'EURUSD=X', 'GBPUSD=X', 'USDJPY=X', 'AUDUSD=X', 'USDCAD=X', 'USDCHF=X', 'NZDUSD=X', 'EURJPY=X', 'GBPJPY=X', 'AUDJPY=X', 'EURGBP=X',
   'EURCHF=X', 'EURAUD=X', 'EURCAD=X', 'EURNZD=X', 'GBPAUD=X', 'GBPCAD=X', 'GBPCHF=X', 'GBPNZD=X', 'AUDCAD=X', 'AUDCHF=X', 'AUDNZD=X', 'CADJPY=X', 'CHFJPY=X', 'NZDJPY=X', 'CADCHF=X', 'NZDCAD=X', 'NZDCHF=X',
   'XAUUSD=X', 'XAGUSD=X',   // ทองคำ/เงิน Spot (ไม่ใช่ฟิวเจอร์ส GC=F / SI=F)
 ]);
-const METAL = { 'XAUUSD=X': { sq: 'XAU/USD', st: 'xauusd' }, 'XAGUSD=X': { sq: 'XAG/USD', st: 'xagusd' } };
+const METAL = {
+  'XAUUSD=X': { sq: 'XAU/USD', st: 'xauusd', yh: ['XAUUSD=X', 'XAU=X'], bn: 'PAXGUSDT' },   // PAXG = ทองคำจริงในรูปโทเคน (ไม่ใช่ฟิวเจอร์ส)
+  'XAGUSD=X': { sq: 'XAG/USD', st: 'xagusd', yh: ['XAGUSD=X', 'XAG=X'] },
+};
 const UA = { 'User-Agent': 'Mozilla/5.0 NOARSignal', Accept: '*/*' };
 const BAR = 300000;
 const json = (o, s = 200, extra = {}) =>
@@ -17,36 +21,37 @@ async function fetchT(url, ms, headers) {
   try { return await fetch(url, { signal: ac.signal, headers: headers || UA }); } finally { clearTimeout(t); }
 }
 
-// ---- แหล่งที่ 1: Yahoo Finance ----
-async function yahoo(s, hist) {
-  const path = '/v8/finance/chart/' + encodeURIComponent(s) + '?interval=5m&range=' + (hist ? '60d' : '10d') + '&includePrePost=false';
-  let lastErr = null;
-  for (const host of ['query1', 'query2']) {   // ลองหลายโฮสต์ ถ้าตัวแรกโดนจำกัด/ล่ม ตัวถัดไปรับช่วง
-    try {
-      const r = await fetchT('https://' + host + '.finance.yahoo.com' + path, 5000, { 'User-Agent': 'Mozilla/5.0 NOARSignal', Accept: 'application/json' });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      const d = await r.json();
-      const res = d && d.chart && d.chart.result && d.chart.result[0];
-      const q = res && res.indicators && res.indicators.quote && res.indicators.quote[0];
-      if (!res || !q || !res.timestamp) throw new Error('no data');
-      const out = [];
-      for (let i = 0; i < res.timestamp.length; i++) {
-        const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
-        if (o == null || h == null || l == null || c == null) continue;   // ข้ามแท่งที่ไม่มีราคา (ฝั่งแอปจะเติมช่องว่างให้)
-        const t = Math.floor(res.timestamp[i] / 300) * 300000, p = out[out.length - 1];
-        if (p && p[0] === t) { p[2] = Math.max(p[2], h); p[3] = Math.min(p[3], l); p[4] = c; }   // Yahoo มักแถมจุดราคาล่าสุดที่ไม่ตรงขอบแท่ง
-        else out.push([t, o, h, l, c]);
-      }
-      if (!out.length) throw new Error('empty');
-      return out;
-    } catch (e) { lastErr = e; }
+// ---- แหล่งที่ 1: Yahoo Finance (ลองทุกโฮสต์ × ทุกชื่อสัญลักษณ์พร้อมกัน เอาอันแรกที่ตอบ) ----
+async function yahooOne(host, sym, hist) {
+  const path = '/v8/finance/chart/' + encodeURIComponent(sym) + '?interval=5m&range=' + (hist ? '60d' : '10d') + '&includePrePost=false';
+  const r = await fetchT('https://' + host + '.finance.yahoo.com' + path, 4500, { 'User-Agent': 'Mozilla/5.0 NOARSignal', Accept: 'application/json' });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const d = await r.json();
+  const res = d && d.chart && d.chart.result && d.chart.result[0];
+  const q = res && res.indicators && res.indicators.quote && res.indicators.quote[0];
+  if (!res || !q || !res.timestamp) throw new Error('no data');
+  if (res.meta && /FUTURE/i.test(res.meta.instrumentType || '')) throw new Error('futures rejected');   // ไม่เอาราคาฟิวเจอร์ส
+  const out = [];
+  for (let i = 0; i < res.timestamp.length; i++) {
+    const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
+    if (o == null || h == null || l == null || c == null) continue;   // ข้ามแท่งที่ไม่มีราคา (ฝั่งแอปจะเติมช่องว่างให้)
+    const t = Math.floor(res.timestamp[i] / 300) * 300000, p = out[out.length - 1];
+    if (p && p[0] === t) { p[2] = Math.max(p[2], h); p[3] = Math.min(p[3], l); p[4] = c; }   // Yahoo มักแถมจุดราคาล่าสุดที่ไม่ตรงขอบแท่ง
+    else out.push([t, o, h, l, c]);
   }
-  throw lastErr || new Error('yahoo');
+  if (!out.length) throw new Error('empty');
+  return out;
+}
+async function yahoo(syms, hist) {
+  const jobs = [];
+  for (const sym of syms) for (const host of ['query1', 'query2']) jobs.push(yahooOne(host, sym, hist));
+  try { return await Promise.any(jobs); }
+  catch (e) { throw new Error((e && e.errors && e.errors[0] && e.errors[0].message) || (e && e.message) || 'yahoo'); }
 }
 
 // ---- แหล่งที่ 2 (ทอง/เงิน Spot): Stooq CSV M5 — เวลาใน CSV อาจเป็น UTC หรือเวลายุโรป จึงเทียบกับเวลาจริงเพื่อเลือกค่าชดเชยที่แท่งล่าสุดไม่ล้ำอนาคตและใกล้ปัจจุบันที่สุด ----
 async function stooq(code) {
-  const r = await fetchT('https://stooq.com/q/d/l/?s=' + code + '&i=5', 7000);
+  const r = await fetchT('https://stooq.com/q/d/l/?s=' + code + '&i=5', 5000);
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const text = await r.text(), lines = text.trim().split(/\r?\n/);
   if (!/^Date,Time,Open/i.test(lines[0] || '')) throw new Error('bad csv: ' + text.slice(0, 50).replace(/\s+/g, ' '));
@@ -68,6 +73,40 @@ async function stooq(code) {
     if (p && p[0] === t) { p[2] = Math.max(p[2], k[2]); p[3] = Math.min(p[3], k[3]); p[4] = k[4]; } else out.push([t, k[1], k[2], k[3], k[4]]);
   }
   return out;
+}
+
+// ---- แหล่งที่ 3 (ทองเท่านั้น): PAXG/USDT M5 จาก Binance — ทองคำจริงเป็นโทเคน ราคาใกล้ Spot มาก (ปรับระดับให้ตรง Spot ด้วยราคาสดภายหลัง) ----
+async function paxg(sym, hist) {
+  const pages = hist ? 3 : 2;   // 1000 แท่ง/หน้า
+  let all = [], end = '', lastErr = null;
+  for (let i = 0; i < pages; i++) {
+    let rows = null;
+    for (const host of ['https://data-api.binance.vision', 'https://api.binance.com', 'https://api1.binance.com']) {
+      try {
+        const r = await fetchT(host + '/api/v3/klines?symbol=' + sym + '&interval=5m&limit=1000' + end, 4000);
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        rows = await r.json(); if (!Array.isArray(rows)) throw new Error('bad json'); break;
+      } catch (e) { lastErr = e; }
+    }
+    if (!rows || !rows.length) break;
+    all = rows.map((k) => [+k[0], +k[1], +k[2], +k[3], +k[4]]).concat(all);
+    end = '&endTime=' + (rows[0][0] - 1);
+    if (rows.length < 1000) break;
+  }
+  if (all.length < 200) throw new Error('paxg: ' + (lastErr && lastErr.message || 'too few rows ' + all.length));
+  return all;
+}
+// ปรับระดับราคาทั้งชุดให้ตรงกับ Spot สด (ส่วนต่างของ PAXG ปกติไม่เกินไม่กี่เปอร์เซ็นต์ของ 1%)
+function levelTo(out, px) {
+  const k = px / out[out.length - 1][4];
+  if (!(k > 0.97 && k < 1.03)) return false;
+  for (const c of out) for (let i = 1; i < 5; i++) c[i] *= k;
+  return true;
+}
+// ตัดแท่งที่เวลาล้ำอนาคต (เวลาแท่ง > ช่องเวลา M5 ปัจจุบัน) ทิ้ง — ไม่ให้มีราคาที่ยังไม่เกิดขึ้น
+function dropFuture(out) {
+  const slot = Math.floor(Date.now() / BAR) * BAR;
+  return out.filter((k) => k[0] <= slot);
 }
 
 // ---- ราคาสดทอง/เงิน Spot จาก Swissquote (ใช้ปรับแท่งล่าสุดให้เป็นเรียลไทม์) ----
@@ -103,22 +142,44 @@ export async function onRequestGet({ request, env, waitUntil }) {
 
   const staleKey = new Request('https://noar.internal/candles-stale/' + encodeURIComponent(s) + (hist ? '/h' : ''));
   const M = METAL[s];
-  let out = null, src = 'yahoo', errs = [];
-  try { out = await yahoo(s, hist); } catch (e) { errs.push('yahoo: ' + (e && e.message || e)); }
-  if (!out && M) { try { out = await stooq(M.st); src = 'stooq'; } catch (e) { errs.push('stooq: ' + (e && e.message || e)); } }
-  let live = false;
-  if (out && M) { try { live = mergeLive(out, await liveMid(M.sq)); } catch (e) { errs.push('live: ' + (e && e.message || e)); } }
+  let out = null, src = 'yahoo', live = false;
+  const errs = [], note = (n) => (e) => { errs.push(n + ': ' + (e && e.message || e)); return null; };
+  if (!M) {
+    out = await yahoo([s], hist).catch(note('yahoo'));
+  } else {
+    // ทอง/เงิน: ยิงทุกแหล่ง + ราคาสดพร้อมกัน (เวลารวมไม่เกิน ~5 วินาที ไม่ต่อคิวจนเกินเวลารอของแอป)
+    const [y, st, bx, lv] = await Promise.all([
+      yahoo(M.yh, hist).catch(note('yahoo')),
+      stooq(M.st).catch(note('stooq')),
+      M.bn ? paxg(M.bn, hist).catch(note('paxg')) : null,
+      liveMid(M.sq).catch(note('live')),
+    ]);
+    if (y) { out = y; src = 'yahoo'; }
+    else if (st) { out = st; src = 'stooq'; }
+    else if (bx) { out = bx; src = 'paxg'; if (lv && !levelTo(out, lv)) { errs.push('paxg: level mismatch'); out = null; } }
+    if (out) { out = dropFuture(out); if (!out.length) out = null; }
+    if (out && lv) live = mergeLive(out, lv);
+  }
+  if (out && !M) out = dropFuture(out);
 
   if (out) {
     const body = JSON.stringify({ ok: true, serverTime: Date.now(), src, live, candles: out.slice(hist ? -17000 : -2500) });
     const p1 = cache.put(cacheKey, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3' } }));
-    const p2 = cache.put(staleKey, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=180' } }));
+    const p2 = cache.put(staleKey, new Response(body, { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=900' } }));
     const pp = Promise.all([p1, p2]);
     if (waitUntil) waitUntil(pp); else await pp;
     return json(JSON.parse(body));
   }
-  // ถอยไปใช้ข้อมูลล่าสุดที่เก็บไว้ (ไม่เกิน 3 นาที) ไม่ให้สัญญาณขาดหาย
+  // ถอยไปใช้ข้อมูลล่าสุดที่เก็บไว้ (ไม่เกิน 15 นาที) ไม่ให้สัญญาณขาดหาย — ทอง/เงิน ต่อด้วยราคาสด Spot (ไม่สร้างราคาเอง)
   const st = await cache.match(staleKey);
-  if (st) { try { const o = JSON.parse(await st.text()); o.stale = true; return json(o); } catch (e) {} }
+  if (st) {
+    try {
+      const o = JSON.parse(await st.text()); o.stale = true;
+      if (M && o.candles && o.candles.length) { try { o.live = mergeLive(o.candles, await liveMid(M.sq)); } catch (e) {} }
+      if (o.candles) o.candles = dropFuture(o.candles);
+      o.serverTime = Date.now();
+      return json(o);
+    } catch (e) {}
+  }
   return json({ ok: false, error: errs.join(' | ').slice(0, 300) }, 502);
 }
