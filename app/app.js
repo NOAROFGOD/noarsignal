@@ -162,7 +162,7 @@
   function applyStrategy(k) {
     k = k || pref.sym;
     const r = opt[k], kind = SYMS[k].kind;
-    Object.assign(E.CFG, BASE, { spreadPct: O.COST[kind] }, kind === 'fx' ? { maxHold: E.CFG.fixedPts.hold } : null, USE_OPT && r && r.ok ? r.p : null);
+    Object.assign(E.CFG, BASE, { spreadPct: O.COST[kind] }, kind === 'fx' && SYMS[k].pt ? { maxHold: E.CFG.fixedPts.hold } : null, USE_OPT && r && r.ok ? r.p : null);
   }
   async function history(src) {
     if (src.src === 'yf') return (await yfRaw(src, true, true)).map(parseK);
@@ -309,7 +309,7 @@
     let m = cs.length;
     while (m > 0 && cs[m - 1].t + BAR > tFetch - 250) m--;
     if (m < E.CFG.warm + 30) { closedLen = m; return; }
-    const closed = cs.slice(0, m), I = E.prepare({ m5: closed }, { kind: S().kind, point: S().kind === 'fx' ? (S().pt || Math.pow(10, -S().dec)) : 0 });   // SL/TP คงที่เป็นจุด ใช้กับ Forex (คริปโตยังใช้ ATR)
+    const closed = cs.slice(0, m), I = E.prepare({ m5: closed }, { kind: S().kind, point: S().kind === 'fx' && S().pt ? S().pt : 0 });   // v53: SL/TP คงที่เป็นจุดเฉพาะโลหะที่กำหนด pt ไว้ · คู่เงิน Forex ใช้ ATR (เดิมใช้ 1000 จุด = 100 pips กับ EURUSD ทำให้ 53% ของไม้หมดเวลา)
     const L = learn[S().kind];
     I.sym = pref.sym; I.block = new Set();   // v20: ไม่ตัดเงื่อนไขตามผล DB เก่า (เก็บมาจากค่าตั้งเดิม RR 1.5) I.blockFrom = (liveFrom || closed[m - 1].t + BAR) - 1;
     const A = E.analyze(I);
@@ -482,7 +482,7 @@
     // ตั้งค่า engine ของคู่นี้ คำนวณ แล้วคืนค่าของคู่ที่เปิดอยู่ (ไม่มี await คั่นกลาง)
     try {
       applyStrategy(k);
-      const I = E.prepare({ m5: c }, { kind: y.kind, point: y.kind === 'fx' ? (y.pt || Math.pow(10, -y.dec)) : 0 });
+      const I = E.prepare({ m5: c }, { kind: y.kind, point: y.kind === 'fx' && y.pt ? y.pt : 0 });
       I.sym = k; I.block = new Set();
       A = E.analyze(I);
     } finally { applyStrategy(); }
