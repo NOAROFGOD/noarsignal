@@ -794,11 +794,33 @@
     document.body.dataset.page = name;
     const bi = Array.from(document.querySelectorAll('#bnav button')).findIndex((b) => b.dataset.go === name);
     if (bi >= 0) $('#nind').style.transform = 'translateX(' + bi * 100 + '%)';
-    if (name !== 'home') openPair(false);
+    if (name !== 'signal') openPair(false);
+    if (name === 'home') syncHome();
     if (name === 'user') renderUser();
     window.scrollTo(0, 0);
   }
   document.querySelectorAll('#bnav button').forEach((b) => b.addEventListener('click', () => setPage(b.dataset.go)));
+  document.querySelectorAll('.hm [data-go]').forEach((b) => b.addEventListener('click', () => setPage(b.dataset.go)));
+
+  /* ---------- หน้า Home: สะท้อนข้อมูลสดจากหน้าสัญญาณ ---------- */
+  const TH_D = ['อาทิตย์', 'จันทร์', 'อังคาร', 'พุธ', 'พฤหัสบดี', 'ศุกร์', 'เสาร์'], TH_M = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+  function syncHome() {
+    if (document.body.dataset.page !== 'home') return;
+    const th = new Date(Date.now() + 7 * 3600000), h = th.getUTCHours();
+    setT('#hmDate', 'วัน' + TH_D[th.getUTCDay()] + 'ที่ ' + th.getUTCDate() + ' ' + TH_M[th.getUTCMonth()] + ' ' + (th.getUTCFullYear() + 543));
+    setT('#hmGreet', h < 5 ? 'ดึกแล้ว พักบ้างนะ' : h < 12 ? 'สวัสดีตอนเช้า' : h < 17 ? 'สวัสดีตอนบ่าย' : h < 20 ? 'สวัสดีตอนเย็น' : 'สวัสดีตอนค่ำ');
+    const un = $('#uname'); setT('#hmName', un && un.textContent && un.textContent !== 'สวัสดี' ? un.textContent : '');
+    setT('#hmSym', $('#symlab').textContent); setT('#hmPx', $('#price').textContent); $('#hmPx').className = 'hm-px ' + ($('#price').className || '');
+    setT('#hmSig', $('#sig').textContent); setT('#hmSub', $('#sub').textContent);
+    const hero = $('#hero'), buy = hero.classList.contains('buy'), sell = hero.classList.contains('sell');
+    $('#hmLive').className = 'hm-live' + (buy ? ' buy' : sell ? ' sell' : '') + ($('#sig').classList.contains('sm') ? ' sm' : '');
+    $('#hmLive').style.setProperty('--hc', buy ? 'var(--green)' : sell ? '#ff4d6d' : 'rgba(255,255,255,.18)');
+    setT('#hmWr', $('#wrV').textContent); setT('#hmW', $('#wV').textContent); setT('#hmL', $('#lV').textContent);
+    const r = $('#ring'), hr = $('#hmRing'); hr.style.setProperty('--p', r.style.getPropertyValue('--p') || '0'); hr.style.setProperty('--rc', r.style.getPropertyValue('--rc') || 'var(--green)');
+    setT('#hmToday', $('#wtd').textContent.trim());
+    const lb = $('#lbl').innerHTML; if ($('#hmLbl').dataset.s !== lb) { $('#hmLbl').innerHTML = lb; $('#hmLbl').dataset.s = lb; }
+  }
+  setInterval(syncHome, 1000); syncHome();
 
   /* ---------- ควบคุม ---------- */
   const CK = '<svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';

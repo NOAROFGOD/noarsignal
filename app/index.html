@@ -451,9 +451,69 @@ body[data-page=user] #pairBtn,body[data-page=analyze] #pairBtn{display:none}
 .az-skel{height:14px;border-radius:7px;background:linear-gradient(90deg,rgba(255,255,255,.05),rgba(255,255,255,.14),rgba(255,255,255,.05));background-size:200% 100%;animation:azsk 1.2s linear infinite;margin:10px 0}
 @keyframes azsk{to{background-position:-200% 0}}
 </style>
+<style>
+/* ---- v39: ไม่มีพื้นหลังฟุ้ง เหลือแต่หิมะ · เมนูล่าง 4 ปุ่ม · หน้า Home ใหม่ ---- */
+html,body{background:#23262b}
+.nlogo b{filter:none}.nlogo::before,.nlogo::after{display:none}
+.card,.hero.buy,.hero.sell{box-shadow:0 18px 40px -30px rgba(0,0,0,.9)}
+.badge{box-shadow:0 0 0 2px var(--bg)}
+.bnav{grid-template-columns:repeat(4,1fr);background:rgba(35,38,43,.94)}
+.nind{width:calc((100% - 28px)/4)}
+.nind::before{box-shadow:0 8px 16px -8px rgba(255,90,31,.6)}
+body:not([data-page=signal]) #pairBtn{display:none}
+.top{background:rgba(35,38,43,.82)}
+
+.hm{gap:16px}
+.hm-hello{padding:10px 2px 2px}
+.hm-date{font-size:13px;color:var(--muted);margin-bottom:6px}
+.hm-hello h1{font-size:clamp(30px,9.5vw,40px);line-height:1.2;font-weight:700;color:#fff;letter-spacing:-.2px}
+.hm-name{margin-top:4px;font-size:15px;color:var(--muted);overflow-wrap:anywhere}
+.hm-name:empty{display:none}
+
+.hm-live{position:relative;display:grid;gap:2px;width:100%;text-align:left;padding:20px 20px 16px;border-radius:28px;border:1px solid rgba(255,255,255,.12);background:linear-gradient(165deg,rgba(255,255,255,.09),rgba(255,255,255,.025) 55%,rgba(43,46,51,.85));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:inherit;overflow:hidden;transition:transform .15s}
+.hm-live:active{transform:scale(.985)}
+.hm-live::before{content:'';position:absolute;left:0;right:0;top:0;height:3px;background:var(--hc,rgba(255,255,255,.18))}
+.hm-lh{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.hm-sym{font-size:14px;font-weight:700;color:var(--text);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-tag{flex:none;display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border-radius:12px;background:rgba(45,245,152,.12);color:var(--green);font-size:11px;font-weight:700;letter-spacing:1.5px}
+.hm-tag i{width:6px;height:6px;border-radius:50%;background:currentColor;animation:hmp 1.6s ease-in-out infinite}
+@keyframes hmp{50%{opacity:.25}}
+.hm-px{font-family:var(--disp);font-weight:400;font-size:clamp(30px,9vw,40px);letter-spacing:1px;line-height:1.1;margin-top:10px;font-variant-numeric:tabular-nums;color:#fff}
+.hm-px.up{color:var(--green)}.hm-px.dn{color:#ff5b7a}
+.hm-sig{font-family:var(--disp);font-size:clamp(96px,32vw,150px);line-height:.92;letter-spacing:4px;margin:6px 0 4px;color:#cfd3d9}
+.hm-live.buy .hm-sig{color:var(--green)}
+.hm-live.sell .hm-sig{color:#ff4d6d}
+.hm-live.sm .hm-sig{font-size:clamp(64px,22vw,100px)}
+.hm-sub{font-size:14px;color:var(--muted);min-height:20px}
+.hm-go{display:flex;align-items:center;gap:2px;justify-content:flex-end;margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.08);font-size:13px;font-weight:700;color:var(--orange)}
+.hm-go svg{width:16px;height:16px}
+
+.hm-stats{display:grid;grid-template-columns:auto 1fr;align-items:center;gap:18px;padding:16px 18px;border-radius:24px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+.hm-ring{--p:0;--rc:var(--green);width:104px;height:104px;border-radius:50%;display:grid;place-content:center;text-align:center;background:radial-gradient(closest-side,#2c3036 80%,transparent 82%),conic-gradient(var(--rc) calc(var(--p)*1%),rgba(255,255,255,.09) 0)}
+.hm-ring b{font-family:var(--disp);font-weight:400;font-size:30px;line-height:1;letter-spacing:1px;font-variant-numeric:tabular-nums}
+.hm-ring span,.hm-wl span{display:block;font-size:10px;letter-spacing:2px;color:var(--muted);margin-top:3px}
+.hm-wl{display:grid;grid-template-columns:1fr 1fr;gap:10px 8px}
+.hm-wl b{display:block;font-family:var(--disp);font-weight:400;font-size:38px;line-height:1;letter-spacing:1px;font-variant-numeric:tabular-nums}
+.hm-wl .pos{color:var(--green)}.hm-wl .neg{color:#ff5b7a}
+.hm-today{grid-column:1/-1;font-size:12px;color:var(--muted);padding-top:10px;border-top:1px solid rgba(255,255,255,.08);font-variant-numeric:tabular-nums}
+
+.hm-board{display:grid;gap:10px}
+.hm-bh{display:flex;align-items:baseline;justify-content:space-between;padding:0 2px}
+.hm-bh h2{font-size:16px;font-weight:700;color:#fff}
+.hm-bh small{font-size:12px;color:var(--muted)}
+
+.hm-tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.hm-tiles button{display:grid;gap:4px;justify-items:start;text-align:left;padding:16px;border-radius:22px;background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);transition:transform .15s,background .2s}
+.hm-tiles button:active{transform:scale(.97)}
+.hm-tiles button:hover{background:rgba(255,255,255,.08)}
+.hm-tiles svg{width:26px;height:26px;color:var(--orange);margin-bottom:6px}
+.hm-tiles b{font-size:16px;color:#fff}
+.hm-tiles span{font-size:12px;color:var(--muted);line-height:1.4}
+@media(max-width:380px){.hm-stats{grid-template-columns:1fr;justify-items:center}.hm-ring{width:96px;height:96px}}
+</style>
 </head>
-<body>
-<div class="bg" aria-hidden="true"></div><div class="aur2" aria-hidden="true"></div><div class="stars" aria-hidden="true"></div><canvas id="snow" aria-hidden="true"></canvas>
+<body data-page="home">
+<canvas id="snow" aria-hidden="true"></canvas>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <linearGradient id="gq" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF5A1F"/><stop offset=".5" stop-color="#FF7A45"/><stop offset="1" stop-color="#D9DCE1"/></linearGradient>
 </defs></svg>
@@ -489,7 +549,42 @@ body[data-page=user] #pairBtn,body[data-page=analyze] #pairBtn{display:none}
     <div class="pm" id="pm" role="listbox" aria-label="เลือกสินทรัพย์" hidden></div>
   </header>
 
-  <main class="page" id="pgHome" data-page="home">
+  <main class="page hm" id="pgHome" data-page="home" aria-label="หน้าหลัก">
+  <section class="hm-hello">
+    <p class="hm-date" id="hmDate"></p>
+    <h1 id="hmGreet">สวัสดี</h1>
+    <p class="hm-name" id="hmName"></p>
+  </section>
+
+  <button type="button" class="hm-live" id="hmLive" data-go="signal" aria-label="ไปหน้าสัญญาณ">
+    <span class="hm-lh"><span class="hm-sym" id="hmSym">BTC</span><span class="hm-tag"><i></i>LIVE</span></span>
+    <b class="hm-px" id="hmPx">—</b>
+    <span class="hm-sig" id="hmSig">…</span>
+    <span class="hm-sub" id="hmSub">กำลังโหลดข้อมูล</span>
+    <span class="hm-go">ดูแผนเทรด<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span>
+  </button>
+
+  <section class="hm-stats" aria-label="สถิติผลสัญญาณ">
+    <div class="hm-ring" id="hmRing"><b id="hmWr">—</b><span>WINRATE</span></div>
+    <div class="hm-wl">
+      <div><b class="pos" id="hmW">0</b><span>WIN</span></div>
+      <div><b class="neg" id="hmL">0</b><span>LOSE</span></div>
+      <div class="hm-today" id="hmToday"></div>
+    </div>
+  </section>
+
+  <section class="hm-board" aria-label="อันดับกำไรวันนี้">
+    <div class="hm-bh"><h2>TOP 4 กำไรวันนี้</h2><small>หน่วย R</small></div>
+    <ol class="lbl" id="hmLbl"></ol>
+  </section>
+
+  <nav class="hm-tiles" aria-label="ทางลัด">
+    <button type="button" data-go="signal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><b>สัญญาณ</b><span>BUY / SELL แบบเรียลไทม์</span></button>
+    <button type="button" data-go="analyze"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/><path d="M7.5 13l2.5-2.5 2 1.5 3-3.5"/></svg><b>วิเคราะห์</b><span>ค้นหาหุ้น คริปโต คู่เงิน</span></button>
+  </nav>
+  <p class="foot">สัญญาณเป็นเครื่องมือช่วยตัดสินใจ ไม่ใช่คำแนะนำการลงทุน · ไม่รับประกันผล</p>
+</main>
+  <main class="page" id="pgSignal" data-page="signal" hidden>
   <section class="card ring-b hero" id="hero" aria-live="polite">
     <div class="px"><span id="symlab">BTC M5</span><b id="price">—</b></div>
     <div class="sig" id="sig">…</div>
@@ -555,10 +650,11 @@ body[data-page=user] #pairBtn,body[data-page=analyze] #pairBtn{display:none}
 <div class="pov" id="pov" hidden></div>
 
 <nav class="bnav" id="bnav" aria-label="เมนูหลัก">
-  <i class="nind" id="nind" aria-hidden="true" style="transform:translateX(100%)"></i>
-  <button type="button" data-go="user" aria-label="บัญชีผู้ใช้"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span>ผู้ใช้</span></button>
+  <i class="nind" id="nind" aria-hidden="true" style="transform:translateX(0)"></i>
   <button type="button" data-go="home" class="home" aria-label="หน้าหลัก" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>หน้าหลัก</span></button>
+  <button type="button" data-go="signal" aria-label="สัญญาณ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>สัญญาณ</span></button>
   <button type="button" data-go="analyze" aria-label="วิเคราะห์"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/><path d="M7.5 13l2.5-2.5 2 1.5 3-3.5"/></svg><span>วิเคราะห์</span></button>
+  <button type="button" data-go="user" aria-label="บัญชีผู้ใช้"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span>ผู้ใช้</span></button>
 </nav>
 <div class="ov" id="ov" hidden></div>
 <section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="การแจ้งเตือน" hidden>
