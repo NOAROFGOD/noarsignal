@@ -5,11 +5,11 @@
   /* ---------- รายการสินทรัพย์ (ดึงจาก Binance ทั้งหมด) ---------- */
   const C = (api, label, name, dec, g) => ({ g: g || 'Crypto ยอดนิยม', label, name, src: 'bn', api, dec, kind: 'crypto', cur: ['USD'] });
   const FX = (s, name, g, dec) => ({ g: g || 'คู่เงิน Forex', label: s, name: name || s.slice(0, 3) + '/' + s.slice(3), src: 'yf', api: s + '=X', dec: dec != null ? dec : (s.endsWith('JPY') ? 3 : 5), kind: 'fx', cur: [s.slice(0, 3), s.slice(3)] });
-  const M = (s, name, dec, pt, bn) => ({ g: 'ทองคำ & เงิน (Spot)', label: s, name, src: 'yf', api: s + '=X', dec, pt, bn, kind: 'fx', cur: ['USD'] });   // โลหะ Spot (ไม่ใช่ฟิวเจอร์ส) · pt = ขนาด 1 จุดของ SL/TP คงที่
+  const M = (s, name, dec, pt, bn) => ({ g: 'ทองคำ (Spot)', label: s, name, src: 'yf', api: s + '=X', dec, pt, bn, kind: 'fx', cur: ['USD'] });   // โลหะ Spot (ไม่ใช่ฟิวเจอร์ส) · pt = ขนาด 1 จุดของ SL/TP คงที่
   const SYMS = {   // v22: Crypto (BTC ก่อน) แสดงเป็นกลุ่มแรกในรายการ แล้วตามด้วย Forex
     BTC: C('BTCUSDT', 'BTC', 'Bitcoin', 1), ETH: C('ETHUSDT', 'ETH', 'Ethereum', 2), SOL: C('SOLUSDT', 'SOL', 'Solana', 2), XRP: C('XRPUSDT', 'XRP', 'XRP', 4),
     ...Object.fromEntries('BNB:BNB DOGE:Dogecoin ADA:Cardano TRX:TRON AVAX:Avalanche LINK:Chainlink DOT:Polkadot TON:Toncoin SUI:Sui SHIB:Shiba_Inu LTC:Litecoin BCH:Bitcoin_Cash NEAR:NEAR UNI:Uniswap APT:Aptos ICP:Internet_Computer ETC:Ethereum_Classic XLM:Stellar HBAR:Hedera PEPE:Pepe FIL:Filecoin ARB:Arbitrum OP:Optimism ATOM:Cosmos INJ:Injective RENDER:Render AAVE:Aave POL:Polygon TAO:Bittensor FET:Fetch.ai SEI:Sei TIA:Celestia WLD:Worldcoin JUP:Jupiter ENA:Ethena ONDO:Ondo BONK:Bonk WIF:dogwifhat FLOKI:Floki ALGO:Algorand VET:VeChain GRT:The_Graph LDO:Lido_DAO CRV:Curve SAND:The_Sandbox MANA:Decentraland AXS:Axie_Infinity THETA:Theta STX:Stacks IMX:Immutable RUNE:THORChain PENDLE:Pendle ENS:ENS GALA:Gala CHZ:Chiliz S:Sonic ZEC:Zcash DASH:Dash'.split(' ').map((x) => { const [k, n] = x.split(':'); return [k, Object.assign(C(k + 'USDT', k, n.replace(/_/g, ' '), 4, 'Crypto อื่นๆ'), { auto: true })]; })),
-    XAUUSD: M('XAUUSD', 'Gold Spot', 2, 0.05, 'PAXGUSDT'), XAGUSD: M('XAGUSD', 'Silver Spot', 3, 0.0005),
+    XAUUSD: M('XAUUSD', 'Gold Spot', 2, 0.05, 'PAXGUSDT'),
     ...Object.fromEntries('EURUSD GBPUSD USDJPY AUDUSD USDCAD USDCHF NZDUSD EURJPY GBPJPY AUDJPY EURGBP EURCHF EURAUD EURCAD EURNZD GBPAUD GBPCAD GBPCHF GBPNZD AUDCAD AUDCHF AUDNZD CADJPY CHFJPY NZDJPY CADCHF NZDCAD NZDCHF'.split(' ').map((k) => [k, FX(k)])),
   };
   const HOSTS = {
@@ -234,6 +234,38 @@
       a.href = URL.createObjectURL(o.blob); a.download = 'noar-journal-' + new Date().toISOString().slice(0, 10) + '.' + o.ext;
       document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     } catch (e) { hint('ดาวน์โหลดข้อมูลไม่สำเร็จ'); }
+  });
+  /* v52: ดาวน์โหลดแท่ง M5 ย้อนหลังยาว (ทอง=PAXG, crypto หลัก, forex หลัก) ไว้ใช้ทดสอบกลยุทธ์กับข้อมูลจริง */
+  $('#pdl').addEventListener('click', async () => {
+    const b = $('#pdl'), txt = b.textContent; if (b.disabled) return; b.disabled = true;
+    const jobs = [['GOLD_PAXG', 'bn', 'PAXGUSDT'], ['BTC', 'bn', 'BTCUSDT'], ['ETH', 'bn', 'ETHUSDT'], ['SOL', 'bn', 'SOLUSDT'], ['XRP', 'bn', 'XRPUSDT'], ['BNB', 'bn', 'BNBUSDT'], ['DOGE', 'bn', 'DOGEUSDT'], ['ADA', 'bn', 'ADAUSDT'], ['LINK', 'bn', 'LINKUSDT'], ['AVAX', 'bn', 'AVAXUSDT'], ['EURUSD', 'yf', 'EURUSD=X'], ['GBPUSD', 'yf', 'GBPUSD=X'], ['USDJPY', 'yf', 'USDJPY=X']];
+    const data = {}, fail = []; let done = 0;
+    const one = async ([name, kind, api]) => {
+      try {
+        let rows = [];
+        if (kind === 'bn') {
+          let end = '';
+          for (let i = 0; i < 24; i++) {   // 24 × 1000 แท่ง ≈ 83 วัน
+            const raw = await getJSON('/api/v3/klines?symbol=' + api + '&interval=5m&limit=1000' + end);
+            if (!raw.length) break;
+            rows = raw.map((k) => [+k[0], +k[1], +k[2], +k[3], +k[4]]).concat(rows); end = '&endTime=' + (raw[0][0] - 1);
+            if (raw.length < 1000) break;
+          }
+        } else rows = (await fetchJSON('/api/candles?h=1&s=' + encodeURIComponent(api), 20000)).candles;
+        if (rows.length) data[name] = rows; else fail.push(name);
+      } catch (e) { fail.push(name); }
+      done++; b.textContent = 'กำลังดึงข้อมูล ' + done + '/' + jobs.length;
+    };
+    try {
+      const q = jobs.slice(); await Promise.all([0, 1, 2].map(async () => { while (q.length) await one(q.shift()); }));
+      const txtJ = JSON.stringify({ tf: 'M5', at: new Date().toISOString(), fail, data });
+      let blob, ext = 'json';
+      if (window.CompressionStream) { blob = await new Response(new Blob([txtJ]).stream().pipeThrough(new CompressionStream('gzip'))).blob(); ext = 'json.gz'; } else blob = new Blob([txtJ], { type: 'application/json' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'noar-prices-' + new Date().toISOString().slice(0, 10) + '.' + ext;
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      hint(fail.length ? 'ดึงไม่ได้: ' + fail.join(', ') : '');
+    } catch (e) { hint('ดาวน์โหลดข้อมูลราคาไม่สำเร็จ'); }
+    finally { b.disabled = false; b.textContent = txt; }
   });
   $('#jclr').addEventListener('click', async () => {
     if (!window.confirm('ลบข้อมูลที่บันทึกไว้ทั้งหมดในเครื่องนี้? (กู้คืนไม่ได้ — ดาวน์โหลดเก็บไว้ก่อนได้)')) return;
