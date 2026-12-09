@@ -20,7 +20,7 @@
     const P = (v) => r(v, dec), R = (v) => r(v, 3);
     const srcOf = (bar) => meta.src || (meta.liveFrom != null && bar > meta.liveFrom ? 'live' : 'replay');
     const dq = (i) => { if (!d) return 0; let c = 0; for (let j = Math.max(0, i - 19); j <= i; j++) if (d[j] && d[j].f) c++; return c; };
-    const feat = (f) => f && ({ ss: f.ss, hr: f.hr, bias: f.bias, pd: f.pd, pos: r(f.pos, 2), reg: f.reg, vol: f.vol, eff: r(f.eff, 2), disp: f.disp, atr: r(f.atr, dec + 1), ap: r(f.atrPct * 1e4, 2) });
+    const feat = (f) => f && ({ ss: f.ss, hr: f.hr, bias: f.bias, h4: f.h4, m15: f.m15, cls: f.cls, ct: f.ct ? 1 : 0, strat: f.strat, rgm: f.rgm, zs: f.zs, zt: f.zt, zl: f.zl, htf: f.htf, zid: f.zid, rp: r(f.rp, 2), fvg: f.fvg, ob: f.ob, pdl: f.pdl, pd: f.pd, pos: r(f.pos, 2), reg: f.reg, vol: f.vol, eff: r(f.eff, 2), disp: f.disp, atr: r(f.atr, dec + 1), ap: r(f.atrPct * 1e4, 2) });
     // โซนเป็นอาร์เรย์ [lo, hi, strength, touches, flip] (res/near/blocked) หรืออ็อบเจ็กต์ (open/last จาก signalAt) → ทำให้เป็นรูปเดียวกัน
     const zoneOf = (z) => (!z ? null : Array.isArray(z) ? [P(z[0]), P(z[1]), z[2], z[3], z[4]] : [P(z.lo), P(z.hi), z.strength, z.touches, z.flip ? 1 : 0]);
     const base = (k, bar, dir, i, x) => ({
@@ -54,7 +54,7 @@
         out.push(o); continue;
       }
       const z0 = P(x.zone[0]), prev = prevBy[x.dir + x.miss];
-      if (prev && Math.abs(prev.z0 - z0) <= 0.5 * (meta.ctx ? meta.ctx.atr[x.i] : 0) && x.bar - prev.last <= 3 * 900000) { prev.rec.rep++; prev.last = x.bar; continue; }
+      if (prev && Math.abs(prev.z0 - z0) <= 0.5 * (meta.ctx ? meta.ctx.atr[x.i] : 0) && x.bar - prev.last <= 9 * 300000) { prev.rec.rep++; prev.last = x.bar; continue; }
       const o = { key: meta.sym + ':N:' + x.bar + ':' + x.dir, k: 'N', sym: meta.sym, kd: meta.kind, t: x.bar, dir: x.dir, ver: meta.ver, cfg: meta.cfg, src: srcOf(x.bar), sv: SCHEMA, dq: dq(x.i),
         miss: x.miss, st: 'na', z: zoneOf(x.zone), rep: 1 };
       out.push(o); prevBy[x.dir + x.miss] = { z0, last: x.bar, rec: o };

@@ -5,7 +5,7 @@
   function optimize(E, candles, kind) {
     const base = Object.assign({}, E.CFG), n = candles.length;
     if (n < 3000) return { ok: false, why: 'ข้อมูลไม่พอ' };
-    const cut = candles[Math.floor(n * 0.7)].t, ctx0 = E.prepare({ m1: candles }, { kind });
+    const cut = candles[Math.floor(n * 0.7)].t, ctx0 = E.prepare({ m5: candles }, { kind });
     const avg = (a) => (a.length ? a.reduce((s, x) => s + x.r, 0) / a.length : 0);
     let best = null;
     for (const rr1 of [1, 1.5, 2]) for (const minScore of [40, 55, 65]) for (const maxHold of [20, 40]) for (const beAt of [0, 1]) {

@@ -13,7 +13,7 @@
   const HOSTS = {
     bn: ['https://data-api.binance.vision', 'https://api.binance.com', 'https://api-gcp.binance.com', 'https://api1.binance.com'],
   };
-  const BAR = 900000, ENTRY_WIN = 120000, KEEP = 1000, WINDOW = 200, CHASE_R = 0.35;
+  const BAR = 300000, ENTRY_WIN = 90000, KEEP = 2500, WINDOW = 200, CHASE_R = 0.35;
   const GUARD_BEFORE = 15 * 60000, GUARD_AFTER = 15 * 60000; // งดเทรดรอบข่าวแรง
 
   const $ = (s) => document.querySelector(s);
@@ -63,6 +63,17 @@
       return await r.json();
     } finally { clearTimeout(timer); }
   }
+  // ดึงแท่ง M5 ของ Binance ย้อนหลัง n แท่ง (ครั้งละ ≤1000 → ต่อหน้าด้วย endTime) · H4 ต้องมี ≥ ~1,100 แท่ง M5 ถึงมีเทรนด์
+  async function bnM5(api, n) {
+    let all = [], end = '';
+    while (all.length < n) {
+      const raw = await getJSON('/api/v3/klines?symbol=' + api + '&interval=5m&limit=' + Math.min(1000, n - all.length) + end);
+      if (!raw.length) break;
+      all = raw.concat(all); end = '&endTime=' + (raw[0][0] - 1);
+      if (raw.length < 1000) break;
+    }
+    return all;
+  }
   async function getJSON(path, mk) {
     mk = mk || 'bn';
     let err;
@@ -80,7 +91,7 @@
     const out = [];
     for (let i = 0; i < a.length; i++) {
       const c = a[i], p = out[out.length - 1];
-      if (p) { const k = Math.round((c.t - p.t) / BAR) - 1; if (k > 0 && k <= 5) for (let j = 1; j <= k; j++) out.push({ t: p.t + j * BAR, o: p.c, h: p.c, l: p.c, c: p.c, f: 1 }); }
+      if (p) { const k = Math.round((c.t - p.t) / BAR) - 1; if (k > 0 && k <= 12) for (let j = 1; j <= k; j++) out.push({ t: p.t + j * BAR, o: p.c, h: p.c, l: p.c, c: p.c, f: 1 }); }
       out.push(c);
     }
     return out;
@@ -103,7 +114,7 @@
       const need = full || !cs.length;
       let raw;
       if (src.src === 'yf') { const d = await fetchJSON(kpath(), 9000); if (!d.ok) throw new Error('feed'); raw = d.candles; }
-      else raw = await getJSON(kpath('15m', need ? KEEP : 6), src.src);
+      else raw = need ? await bnM5(src.api, KEEP) : await getJSON(kpath('5m', 6), src.src);
       const arr = raw.map(parseK);
       if (sym !== pref.sym || !arr.length) return;
       if (!need && arr[0].t > cs[cs.length - 1].t + BAR) { cs = []; return; } // ขาดหายหลายแท่ง → โหลดใหม่ทั้งชุด
@@ -137,7 +148,7 @@
     if (src.src === 'yf') return (await fetchJSON('/api/candles?h=1&s=' + encodeURIComponent(src.api), 20000)).candles.map(parseK);
     let all = [], end = '';
     for (let i = 0; i < 8; i++) {
-      const raw = await getJSON('/api/v3/klines?symbol=' + src.api + '&interval=15m&limit=1000' + end);
+      const raw = await getJSON('/api/v3/klines?symbol=' + src.api + '&interval=5m&limit=1000' + end);
       if (!raw.length) break;
       all = raw.map(parseK).concat(all); end = '&endTime=' + (raw[0][0] - 1);
     }
@@ -264,7 +275,7 @@
     $('#lbg').innerHTML = lbSvg(long);
     $('#lgd').innerHTML = long.map((r, i) => '<span><i style="background:' + LBC[i] + '"></i>' + esc(r.label) + '</span>').join('');
     $('#lbc').hidden = !long.length;
-    $('#lbn').textContent = long.length ? 'คำนวณจากแท่ง M15 ล่าสุดของทุกคู่ (ราว 5–10 วัน) ด้วย Engine ตัวเดียวกัน · อัปเดตทุกแท่งที่ปิด' : '';
+    $('#lbn').textContent = long.length ? 'คำนวณจากแท่ง M5 ล่าสุดของทุกคู่ (ราว 5–10 วัน) · บริบท M15/H1/H4 ด้วย Engine ตัวเดียวกัน · อัปเดตทุกแท่งที่ปิด' : '';
   }
   const kickBoard = () => { clearTimeout(lbT); lbT = setTimeout(renderBoard, 600); };
   setInterval(() => { if (!document.hidden) renderBoard(); }, 15000);
@@ -278,7 +289,7 @@
     let m = cs.length;
     while (m > 0 && cs[m - 1].t + BAR > tFetch - 250) m--;
     if (m < E.CFG.warm + 30) { closedLen = m; return; }
-    const closed = cs.slice(0, m), I = E.prepare({ m1: closed }, { kind: S().kind, point: S().kind === 'fx' ? Math.pow(10, -S().dec) : 0 });   // SL/TP คงที่เป็นจุด ใช้กับ Forex (คริปโตยังใช้ ATR)
+    const closed = cs.slice(0, m), I = E.prepare({ m5: closed }, { kind: S().kind, point: S().kind === 'fx' ? Math.pow(10, -S().dec) : 0 });   // SL/TP คงที่เป็นจุด ใช้กับ Forex (คริปโตยังใช้ ATR)
     const L = learn[S().kind];
     I.sym = pref.sym; I.block = new Set();   // v20: ไม่ตัดเงื่อนไขตามผล DB เก่า (เก็บมาจากค่าตั้งเดิม RR 1.5) I.blockFrom = (liveFrom || closed[m - 1].t + BAR) - 1;
     const A = E.analyze(I);
@@ -441,7 +452,7 @@
     const y = SYMS[k];
     let raw;
     if (y.src === 'yf') { const d = await fetchJSON('/api/candles?s=' + encodeURIComponent(y.api), 9000); if (!d.ok) throw new Error('feed'); raw = d.candles; }
-    else raw = await getJSON('/api/v3/klines?symbol=' + y.api + '&interval=15m&limit=' + KEEP);
+    else raw = await bnM5(y.api, 1500);
     let a = raw.map(parseK);
     if (y.src === 'yf') a = fillGaps(a);
     const t = now(), c = a.slice(-KEEP).filter((x) => x.t + BAR <= t - 250);
@@ -451,7 +462,7 @@
     // ตั้งค่า engine ของคู่นี้ คำนวณ แล้วคืนค่าของคู่ที่เปิดอยู่ (ไม่มี await คั่นกลาง)
     try {
       applyStrategy(k);
-      const I = E.prepare({ m1: c }, { kind: y.kind, point: y.kind === 'fx' ? Math.pow(10, -y.dec) : 0 });
+      const I = E.prepare({ m5: c }, { kind: y.kind, point: y.kind === 'fx' ? Math.pow(10, -y.dec) : 0 });
       I.sym = k; I.block = new Set();
       A = E.analyze(I);
     } finally { applyStrategy(); }
@@ -586,7 +597,7 @@
 
   /* ---------- วาดหน้าจอ ---------- */
   const STATUS = {
-    warm: 'กำลังรวบรวมแท่ง M15', trend: 'รอเทรนด์ H1 ชัด', daily: 'ถึงเพดานขาดทุนวันนี้ พักก่อน', learn: 'ข้ามจังหวะนี้: ผลจริงที่ผ่านมาแพ้', quiet: 'ตลาดนิ่งเกินไป ไม่มีจังหวะ', wild: 'ตลาดวิ่งผิดปกติ รอให้นิ่งก่อน', rollover: 'ช่วงรอยต่อวัน (สเปรดกว้าง) งดเทรด',
+    warm: 'กำลังรวบรวมแท่ง M5', trend: 'รอเทรนด์ H1 ชัด', daily: 'ถึงเพดานขาดทุนวันนี้ พักก่อน', learn: 'ข้ามจังหวะนี้: ผลจริงที่ผ่านมาแพ้', quiet: 'ตลาดนิ่งเกินไป ไม่มีจังหวะ', wild: 'ตลาดวิ่งผิดปกติ รอให้นิ่งก่อน', rollover: 'ช่วงรอยต่อวัน (สเปรดกว้าง) งดเทรด',
     kill: 'พักสัญญาณ: ผลล่าสุดแย่กว่าปกติ', cool: 'พักสั้นๆ หลังไม้แพ้', nozone: 'ยังไม่มีแนวรับ/แนวต้านใกล้ราคา', trigger: 'ราคาอยู่ที่แนว รอแท่งปฏิเสธราคา',
     wide: 'SL ไกลเกินไป ข้ามไม้นี้', cost: 'สเปรดกินระยะ SL มากเกินไป ข้ามไม้นี้', noroom: 'แนวตรงข้ามใกล้เกินไป RR ไม่คุ้ม', lowscore: 'เจอแนวแล้วแต่คะแนนยังไม่ถึงเกณฑ์',
     open: 'กำลังถือไม้อยู่',
@@ -718,6 +729,8 @@
       if (b.dataset.go === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     });
     document.body.dataset.page = name;
+    const bi = Array.from(document.querySelectorAll('#bnav button')).findIndex((b) => b.dataset.go === name);
+    if (bi >= 0) $('#nind').style.transform = 'translateX(' + bi * 100 + '%)';
     if (name !== 'home') openPair(false);
     if (name === 'user') renderUser();
     window.scrollTo(0, 0);

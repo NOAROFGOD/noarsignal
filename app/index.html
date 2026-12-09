@@ -332,14 +332,11 @@ body{padding-bottom:calc(var(--nav) + 22px + env(safe-area-inset-bottom))}
 .page{display:grid;gap:14px;min-width:0}
 .page[hidden]{display:none!important}
 #pgUser{gap:12px}
-.bnav{position:fixed;left:0;right:0;bottom:0;z-index:30;max-width:540px;margin:0 auto;height:calc(var(--nav) + env(safe-area-inset-bottom));padding:0 14px env(safe-area-inset-bottom);display:grid;grid-template-columns:1fr 84px 1fr;align-items:center;background:linear-gradient(0deg,rgba(5,3,5,.96),rgba(10,6,9,.86));-webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%);border-top:1px solid rgba(255,255,255,.09)}
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:30;max-width:540px;margin:0 auto;height:calc(var(--nav) + env(safe-area-inset-bottom));padding:0 14px env(safe-area-inset-bottom);display:grid;grid-template-columns:repeat(3,1fr);align-items:center;background:linear-gradient(0deg,rgba(5,3,5,.96),rgba(10,6,9,.86));-webkit-backdrop-filter:blur(18px) saturate(140%);backdrop-filter:blur(18px) saturate(140%);border-top:1px solid rgba(255,255,255,.09)}
 .bnav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--nav);background:none;border:0;color:var(--muted);font-size:11px;transition:color .2s,transform .15s;-webkit-tap-highlight-color:transparent}
 .bnav button:active{transform:scale(.92)}
 .bnav button svg{width:24px;height:24px}
 .bnav button[aria-current=page]{color:#fff}
-.bnav .home{justify-self:center;width:62px;height:62px;margin-top:-26px;border-radius:50%;background:var(--grad);color:#fff;border:4px solid var(--bg);box-shadow:0 10px 26px -6px rgba(255,45,85,.75)}
-.bnav .home svg{width:28px;height:28px}
-.bnav .home:not([aria-current=page]){filter:saturate(.55) brightness(.8)}
 .soon{display:grid;justify-items:center;gap:8px;padding:56px 20px;text-align:center;color:var(--muted)}
 .soon svg{width:46px;height:46px;opacity:.7}
 .soon h3{font-size:18px;color:#fff}
@@ -356,6 +353,17 @@ body[data-page=user] #pairBtn,body[data-page=stats] #pairBtn{display:none}
 .pi .pr{font-style:normal;font-family:var(--disp);font-size:19px;letter-spacing:.5px;line-height:1;font-variant-numeric:tabular-nums;color:var(--muted)}
 .pi .pr.pos{color:var(--green)}
 .pi .pr.neg{color:#ff5b7a}
+</style>
+<style>
+/* ---- v30: วงกลมเลื่อนตามปุ่มที่เลือก ---- */
+.bnav{overflow:visible}
+.bnav button{position:relative;z-index:1}
+.bnav button svg{transition:transform .45s cubic-bezier(.34,1.5,.5,1),color .25s}
+.bnav button span{transition:color .25s,opacity .25s}
+.bnav button[aria-current=page] svg{transform:translateY(-19px) scale(1.08);color:#fff}
+.bnav button[aria-current=page] span{color:#fff}
+.nind{position:absolute;z-index:0;top:-25px;left:14px;width:calc((100% - 28px)/3);height:58px;display:grid;place-items:center;pointer-events:none;transition:transform .5s cubic-bezier(.34,1.4,.5,1);will-change:transform}
+.nind::before{content:"";width:58px;height:58px;border-radius:50%;background:var(--grad);border:4px solid var(--bg);box-shadow:0 10px 26px -6px rgba(255,45,85,.75),0 0 22px -4px rgba(255,79,216,.55)}
 </style>
 </head>
 <body>
@@ -397,7 +405,7 @@ body[data-page=user] #pairBtn,body[data-page=stats] #pairBtn{display:none}
 
   <main class="page" id="pgHome" data-page="home">
   <section class="card ring-b hero" id="hero" aria-live="polite">
-    <div class="px"><span id="symlab">BTC M15</span><b id="price">—</b></div>
+    <div class="px"><span id="symlab">BTC M5</span><b id="price">—</b></div>
     <div class="sig" id="sig">…</div>
     <div class="sub" id="sub">กำลังโหลดข้อมูล</div>
     <div class="live" id="live"></div>
@@ -463,8 +471,9 @@ body[data-page=user] #pairBtn,body[data-page=stats] #pairBtn{display:none}
 <div class="pov" id="pov" hidden></div>
 
 <nav class="bnav" id="bnav" aria-label="เมนูหลัก">
+  <i class="nind" id="nind" aria-hidden="true" style="transform:translateX(100%)"></i>
   <button type="button" data-go="user" aria-label="บัญชีผู้ใช้"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span>ผู้ใช้</span></button>
-  <button type="button" data-go="home" class="home" aria-label="หน้าหลัก" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></button>
+  <button type="button" data-go="home" class="home" aria-label="หน้าหลัก" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>หน้าหลัก</span></button>
   <button type="button" data-go="stats" aria-label="สถิติ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span>สถิติ</span></button>
 </nav>
 <div class="ov" id="ov" hidden></div>
