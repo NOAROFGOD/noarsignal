@@ -802,7 +802,7 @@
   }
   document.querySelectorAll('#bnav button').forEach((b) => b.addEventListener('click', () => setPage(b.dataset.go)));
   /* ---------- ริปเปิลตอนกด ---------- */
-  const RP = '.pairb,.hm-slide,.az-form button,.out,.pi,.ni,.az-chips button,.chips button,.ibtn';
+  const RP = '.hs-i,.hm-gear,.hs-seg button,.pairb,.hm-slide,.az-form button,.out,.pi,.ni,.az-chips button,.chips button,.ibtn';
   document.addEventListener('pointerdown', (e) => {
     const el = e.target.closest(RP); if (!el || el.classList.contains('skel')) return;
     if (el.matches('.ibtn')) return;
@@ -847,9 +847,9 @@
     const tr = $('#hmTrack');
     if (!it.length) { tr.innerHTML = '<div class="hm-slide skel"><span>ยังไม่มีข่าวในตอนนี้</span></div>'; $('#hmDots').innerHTML = ''; return; }
     tr.innerHTML = it.map((x, i) => {
-      const g = GR[i % GR.length], inner = (x.img ? '<img alt="" loading="lazy" referrerpolicy="no-referrer" onload="this.classList.add(\'ok\')" onerror="this.remove()" src="' + esc(x.img) + '">' : '') +
+      const g = GR[i % GR.length], inner = (x.img ? '<img alt="" draggable="false" loading="lazy" referrerpolicy="no-referrer" onload="this.classList.add(\'ok\')" onerror="this.remove()" src="' + esc(x.img) + '">' : '') +
         '<span class="hm-src">' + esc(x.src) + (x.when ? '<em>' + esc(x.when) + '</em>' : '') + '</span><div class="hm-ttl">' + esc(x.title) + '</div>' + (x.meta ? '<div class="hm-meta">' + esc(x.meta) + '</div>' : '');
-      return x.link ? '<a class="hm-slide" style="--g1:' + g[0] + ';--g2:' + g[1] + '" href="' + esc(x.link) + '" target="_blank" rel="noopener noreferrer">' + inner + '</a>'
+      return x.link ? '<a class="hm-slide" draggable="false" style="--g1:' + g[0] + ';--g2:' + g[1] + '" href="' + esc(x.link) + '" target="_blank" rel="noopener noreferrer">' + inner + '</a>'
         : '<div class="hm-slide" style="--g1:' + g[0] + ';--g2:' + g[1] + '">' + inner + '</div>';
     }).join('');
     $('#hmDots').innerHTML = it.map((_, i) => '<i' + (i ? '' : ' class="on"') + '></i>').join(''); hlI = 0; tr.scrollLeft = 0;
@@ -871,18 +871,26 @@
   loadHeadlines(); setInterval(loadHeadlines, 600000);
 
   /* KPI · กราฟแท่ง · Kanban จากไม้ที่ปิดแล้วของทุกคู่ */
+  /* ตั้งค่าหน้าหลัก: โชว์หุ้น/คริปโตเพียง 1 ตัว + นับผลปัจจุบัน(วันนี้) หรืออดีต(ย้อนหลังทั้งหมด) — เริ่มต้น BTC */
+  const HK = 'noar_home'; let hmCfg = { sym: 'BTC', mode: 'now' };
+  try { Object.assign(hmCfg, JSON.parse(localStorage.getItem(HK) || '{}')); } catch (e) {}
+  if (!SYMS[hmCfg.sym]) hmCfg.sym = 'BTC'; if (hmCfg.mode !== 'past') hmCfg.mode = 'now';
+  const saveHm = () => { try { localStorage.setItem(HK, JSON.stringify(hmCfg)); } catch (e) {} };
   let hmSig = '';
   function renderHome(force) {
     const day = (t) => new Date(t + 7 * 3600000).toISOString().slice(0, 10), td = day(now()), days = [], by = {};
     for (let i = 6; i >= 0; i--) { const d = day(now() - i * 86400000); days.push(d); by[d] = 0; }
-    const tr = [];
-    Object.keys(scan.trades).forEach((k) => { if (!SYMS[k]) return; scan.trades[k].forEach((x) => { const d = day(x.xt); if (d in by) by[d] += x.nr; if (d === td) tr.push({ l: SYMS[k].label, r: x.nr, k: x.xk, t: x.xt }); }); });
+    const tr = [], hs = hmCfg.sym, past = hmCfg.mode === 'past', hl0 = SYMS[hs].label;
+    (scan.trades[hs] || []).forEach((x) => { const d = day(x.xt); if (d in by) by[d] += x.nr; if (past || d === td) tr.push({ l: hl0, r: x.nr, k: x.xk, t: x.xt }); });
     tr.sort((a, b) => b.t - a.t);
     const rT = tr.reduce((s, x) => s + x.r, 0), w = tr.filter((x) => x.r > 0).length, n = tr.length, r7 = days.reduce((s, d) => s + by[d], 0);
-    const op = openT ? S().label + (openT.dir > 0 ? ' BUY' : ' SELL') : '';
-    const sig = [rT.toFixed(2), w, n, r7.toFixed(2), op, days.map((d) => by[d].toFixed(2)).join()].join('|');
+    const op = openT && hs === pref.sym ? S().label + (openT.dir > 0 ? ' BUY' : ' SELL') : '';
+    const sig = [hs, hmCfg.mode, rT.toFixed(2), w, n, r7.toFixed(2), op, days.map((d) => by[d].toFixed(2)).join()].join('|');
     if (!force && sig === hmSig) return; hmSig = sig;
     if (force) ['#kR', '#kW', '#kN', '#k7'].forEach((q) => { $(q)._v = null; });
+    setT('#hmChipS', hl0 + ' · ' + SYMS[hs].name.replace(/_/g, ' ')); setT('#hmChipM', past ? 'อดีต · ย้อนหลังทั้งหมด' : 'ปัจจุบัน · วันนี้');
+    setT('#kRl', past ? 'กำไรย้อนหลัง' : 'กำไรวันนี้'); setT('#kWl', past ? 'Winrate ย้อนหลัง' : 'Winrate วันนี้'); setT('#kNl', past ? 'ไม้ที่ปิดทั้งหมด' : 'ไม้ที่ปิดวันนี้');
+    setT('#kRs', 'หน่วย R · ' + hl0); setT('#hmCs', 'หน่วย R · ' + hl0); setT('#hmKt', past ? 'บอร์ดไม้ย้อนหลัง' : 'บอร์ดไม้วันนี้');
     countTo($('#kR'), rT, 2, true); countTo($('#k7'), r7, 2, true); countTo($('#kN'), n, 0);
     if (n) countTo($('#kW'), Math.round(w / n * 100), 0, false, '%'); else { $('#kW')._v = null; $('#kW').textContent = '—'; $('#kW').className = ''; }
     setT('#kWs', n ? 'ชนะ ' + w + ' จาก ' + n + ' ไม้' : 'ยังไม่มีไม้ปิด'); setT('#kNs', 'ชนะ ' + w + ' · แพ้ ' + (n - w));
@@ -902,7 +910,7 @@
       arr.slice(0, MAXC).map(card).join('') + (arr.length > MAXC ? '<p class="more">+' + (arr.length - MAXC) + ' ไม้</p>' : '') + (!arr.length && !extra ? '<p class="emp">ว่าง</p>' : '') + '</div>';
     const hold = op ? '<div class="hm-kcard" style="--i:0"><b>' + esc(S().label) + '</b><span class="hd">' + (openT.dir > 0 ? 'BUY' : 'SELL') + '</span><small>ถืออยู่</small></div>' : '';
     $('#hmKb').innerHTML = col('h', 'ถืออยู่', [], hold) + col('w', 'ชนะ', tr.filter((x) => x.r > 0)) + col('l', 'แพ้', tr.filter((x) => x.r <= 0));
-    setT('#hmKs', n + ' ไม้วันนี้');
+    setT('#hmKs', n + (past ? ' ไม้ทั้งหมด' : ' ไม้วันนี้'));
   }
   function syncHome() {
     if (document.body.dataset.page !== 'home') return;
@@ -913,6 +921,41 @@
     if (!hl.length) buildCar();
     renderHome(false);
   }
+
+  /* ---------- แผงตั้งค่าหน้าหลัก ---------- */
+  const hsEl = $('#hs'), hsOv = $('#hsOv'), CKM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+  function hsRender() {
+    const q = $('#hsQ').value.trim().toUpperCase(), day = (t) => new Date(t + 7 * 3600000).toISOString().slice(0, 10), td = day(now()), past = hmCfg.mode === 'past';
+    document.querySelectorAll('#hsSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === hmCfg.mode)));
+    let h = '', lg = null, c = 0;
+    Object.keys(SYMS).forEach((k) => {
+      const y = SYMS[k], nm = y.name.replace(/_/g, ' ');
+      if (q && k.indexOf(q) < 0 && y.label.toUpperCase().indexOf(q) < 0 && nm.toUpperCase().indexOf(q) < 0) return;
+      if (y.g !== lg) { lg = y.g; if (y.g) h += '<div class="hs-g">' + esc(y.g) + '</div>'; }
+      const a = (scan.trades[k] || []).filter((x) => past || day(x.xt) === td), v = a.length ? a.reduce((s, x) => s + x.nr, 0) : null;
+      h += '<button type="button" class="hs-i rp" role="option" data-k="' + k + '" aria-selected="' + (k === hmCfg.sym) + '"><b>' + esc(y.label) + '</b><span>' + esc(nm) + '</span><em class="' + (v == null ? '' : v >= 0 ? 'pos' : 'neg') + '">' + (v == null ? '' : rd(v, 1) + 'R') + '</em>' + CKM + '</button>'; c++;
+    });
+    $('#hsList').innerHTML = c ? h : '<p class="hs-emp">ไม่พบสินทรัพย์ที่ค้นหา</p>';
+  }
+  function hsOpen(o) {
+    if (o) {
+      hsEl.classList.remove('out'); hsOv.classList.remove('out'); hsEl.hidden = false; hsOv.hidden = false; $('#hsQ').value = ''; hsRender();
+      setTimeout(() => { const s = $('#hsList .hs-i[aria-selected="true"]'); if (s) s.scrollIntoView({ block: 'center' }); }, 60);
+    } else if (!hsEl.hidden) {
+      hsEl.classList.add('out'); hsOv.classList.add('out');
+      setTimeout(() => { hsEl.hidden = true; hsOv.hidden = true; }, RM ? 0 : 220);
+    }
+  }
+  $('#hmGear').addEventListener('click', () => hsOpen(true));
+  $('#hsX').addEventListener('click', () => hsOpen(false));
+  hsOv.addEventListener('click', () => hsOpen(false));
+  $('#hsQ').addEventListener('input', hsRender);
+  $('#hsSeg').addEventListener('click', (e) => { const b = e.target.closest('button[data-m]'); if (!b) return; hmCfg.mode = b.dataset.m; saveHm(); hsRender(); hmSig = ''; renderHome(true); });
+  $('#hsList').addEventListener('click', (e) => {
+    const b = e.target.closest('.hs-i'); if (!b) return;
+    hmCfg.sym = b.dataset.k; saveHm(); hsRender(); hmSig = ''; renderHome(true); setTimeout(() => hsOpen(false), RM ? 0 : 260);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hsOpen(false); });
   document.addEventListener('noar:home', () => { hmSig = ''; renderHome(true); });
   setInterval(syncHome, 1000); syncHome();
 

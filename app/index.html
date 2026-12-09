@@ -473,7 +473,7 @@ body:not([data-page=signal]) #pairBtn{display:none}
 
 /* ริปเปิลตอนกด + เปลี่ยนหน้านุ่มๆ */
 .rp{position:relative;overflow:hidden}
-.rip{position:absolute;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.28);transform:scale(0);animation:rip .55s ease-out forwards}
+.rip{position:absolute!important;z-index:0;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.28);transform:scale(0);animation:rip .55s ease-out forwards}
 @keyframes rip{to{transform:scale(1);opacity:0}}
 .page.pin{animation:pin .42s var(--ease)}
 @keyframes pin{from{opacity:0;transform:translateY(14px)}}
@@ -492,10 +492,12 @@ body:not([data-page=signal]) #pairBtn{display:none}
 .hm-slide{position:relative;flex:0 0 calc(100% - 28px);min-height:272px;scroll-snap-align:center;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:20px;border-radius:28px;color:#fff;text-decoration:none;
  background:linear-gradient(150deg,var(--g1,#3a4150),var(--g2,#1f2228));border:1px solid rgba(255,255,255,.1);transition:transform .18s}
 .hm-slide:active{transform:scale(.975)}
+.hm-slide{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.hm-slide img{pointer-events:none;-webkit-user-drag:none}
 .hm-slide img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .6s}
 .hm-slide img.ok{opacity:.55}
 .hm-slide::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,22,26,.05) 20%,rgba(20,22,26,.9));pointer-events:none}
-.hm-slide>*:not(img){position:relative;z-index:1}
+.hm-slide>*:not(img):not(.rip){position:relative;z-index:1}
 .hm-src{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;height:26px;padding:0 12px;border-radius:13px;background:rgba(255,255,255,.14);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);font-size:12px;font-weight:700}
 .hm-src em{font-style:normal;font-weight:400;color:#d4d8de}
 .hm-ttl{font-size:clamp(20px,6vw,25px);line-height:1.3;font-weight:700;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
@@ -549,6 +551,45 @@ body:not([data-page=signal]) #pairBtn{display:none}
 .hm-kc .more,.hm-kc .emp{font-size:11px;color:var(--muted);text-align:center;padding:6px 0}
 @media(prefers-reduced-motion:reduce){.hm-col i{transition:none;transform:scaleY(1)}.page.pin,.hm-kcard{animation:none}}
 </style>
+<style>
+/* ---- v41: ตั้งค่าหน้าหลัก ---- */
+.hm-set{display:flex;align-items:center;gap:10px;margin:2px 0 -6px}
+.hm-gear{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);color:var(--text);transition:transform .2s cubic-bezier(.34,1.56,.5,1),background .2s}
+.hm-gear svg{width:18px;height:18px;transition:transform .45s cubic-bezier(.34,1.56,.5,1)}
+.hm-gear:active{transform:scale(.88)}.hm-gear:active svg{transform:rotate(60deg)}
+.hm-chips{display:flex;align-items:baseline;gap:8px;min-width:0;white-space:nowrap}
+.hm-chips b{font-size:15px;color:#fff}
+.hm-chips span{font-size:12px;color:var(--muted)}
+.hs-ov{position:fixed;inset:0;z-index:59;background:rgba(0,0,0,.5);animation:hsf .25s ease both}
+.hs{position:fixed;left:0;right:0;bottom:0;z-index:60;max-width:540px;margin:0 auto;max-height:86dvh;display:flex;flex-direction:column;gap:8px;padding:16px 16px calc(16px + env(safe-area-inset-bottom));background:#2a2d33;border:1px solid rgba(255,255,255,.1);border-bottom:0;border-radius:28px 28px 0 0;animation:hsu .38s cubic-bezier(.2,.9,.25,1) both}
+.hs.out{animation:hsd .22s ease-in both}.hs-ov.out{animation:hsfo .22s ease-in both}
+@keyframes hsu{from{transform:translateY(100%)}}@keyframes hsd{to{transform:translateY(100%)}}
+@keyframes hsf{from{opacity:0}}@keyframes hsfo{to{opacity:0}}
+.hs-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:2px}
+.hs-h h2{font-size:18px;color:#fff}
+.hs-h button{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.08);border:0;color:var(--text)}
+.hs-h svg{width:16px;height:16px}
+.hs-l{font-size:12px;color:var(--muted);margin-top:6px}
+.hs-seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:4px;border-radius:16px;background:rgba(255,255,255,.05)}
+.hs-seg button{display:grid;gap:1px;padding:9px 6px;border-radius:12px;border:0;background:none;color:var(--muted);text-align:center;transition:background .25s,color .25s,transform .15s}
+.hs-seg button b{font-size:14px}.hs-seg button span{font-size:11px;opacity:.8}
+.hs-seg button:active{transform:scale(.96)}
+.hs-seg button[aria-pressed=true]{background:var(--grad);color:#fff;box-shadow:0 8px 16px -10px rgba(255,90,31,.8)}
+#hsQ{width:100%;height:44px;padding:0 14px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:#fff;font-size:16px;outline:0;-webkit-appearance:none;appearance:none}
+#hsQ:focus{border-color:rgba(255,90,31,.7)}
+.hs-list{flex:1;min-height:120px;overflow-y:auto;overscroll-behavior:contain;display:grid;align-content:start;gap:4px}
+.hs-g{position:sticky;top:0;z-index:1;padding:8px 6px 4px;font-size:11px;font-weight:700;color:var(--orange);background:#2a2d33}
+.hs-i{display:grid;grid-template-columns:auto 1fr auto 18px;align-items:center;gap:12px;width:100%;padding:11px 12px;border:0;border-radius:14px;background:none;color:inherit;text-align:left;transition:background .15s,transform .12s}
+.hs-i:active{transform:scale(.98)}
+.hs-i b{font-size:16px;min-width:56px}.hs-i span{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hs-i em{font-style:normal;font-family:var(--disp);font-size:19px;letter-spacing:.5px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.hs-i em.pos{color:var(--green)}.hs-i em.neg{color:#ff5b7a}
+.hs-i svg{width:18px;height:18px;color:#fff;opacity:0;transform:scale(.4);transition:opacity .2s,transform .35s cubic-bezier(.34,1.56,.5,1)}
+.hs-i[aria-selected=true]{background:linear-gradient(90deg,rgba(255,90,31,.3),rgba(255,122,69,.07))}
+.hs-i[aria-selected=true] svg{opacity:1;transform:none}
+.hs-emp{padding:24px;text-align:center;color:var(--muted);font-size:14px}
+@media(prefers-reduced-motion:reduce){.hs,.hs-ov,.hs.out,.hs-ov.out{animation:none}}
+</style>
 </head>
 <body data-page="home">
 <canvas id="snow" aria-hidden="true"></canvas>
@@ -599,20 +640,24 @@ body:not([data-page=signal]) #pairBtn{display:none}
     <div class="hm-dots" id="hmDots" aria-hidden="true"></div>
   </section>
 
-  <section class="hm-kpi" aria-label="ตัวเลขสำคัญวันนี้">
-    <div><span>กำไรวันนี้</span><b id="kR" data-d="2" data-s="1">0.00</b><small>หน่วย R ทุกคู่</small></div>
-    <div><span>Winrate วันนี้</span><b id="kW" data-d="0" data-u="%">—</b><small id="kWs">ยังไม่มีไม้ปิด</small></div>
-    <div><span>ไม้ที่ปิดวันนี้</span><b id="kN" data-d="0">0</b><small id="kNs">ชนะ 0 · แพ้ 0</small></div>
-    <div><span>กำไร 7 วัน</span><b id="k7" data-d="2" data-s="1">0.00</b><small>หน่วย R รวม</small></div>
+  <div class="hm-set">
+    <button type="button" class="hm-gear" id="hmGear" aria-label="ตั้งค่าหน้าหลัก" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1"/><circle cx="16" cy="6" r="2.4"/><circle cx="10" cy="12" r="2.4"/><circle cx="18" cy="18" r="2.4"/></svg></button>
+    <div class="hm-chips"><b id="hmChipS">BTC</b><span id="hmChipM">ปัจจุบัน · วันนี้</span></div>
+  </div>
+  <section class="hm-kpi" aria-label="ตัวเลขสำคัญ">
+    <div><span id="kRl">กำไรวันนี้</span><b id="kR" data-d="2" data-s="1">0.00</b><small id="kRs">หน่วย R</small></div>
+    <div><span id="kWl">Winrate วันนี้</span><b id="kW">—</b><small id="kWs">ยังไม่มีไม้ปิด</small></div>
+    <div><span id="kNl">ไม้ที่ปิดวันนี้</span><b id="kN">0</b><small id="kNs">ชนะ 0 · แพ้ 0</small></div>
+    <div><span>กำไร 7 วัน</span><b id="k7">0.00</b><small>หน่วย R รวม</small></div>
   </section>
 
   <section class="hm-card" aria-label="กราฟแท่งผลตอบแทน 7 วัน">
-    <div class="hm-ch"><h2>ผลตอบแทน 7 วัน</h2><small>หน่วย R</small></div>
+    <div class="hm-ch"><h2>ผลตอบแทน 7 วัน</h2><small id="hmCs">หน่วย R</small></div>
     <div class="hm-bars" id="hmBars"></div>
   </section>
 
   <section class="hm-card" aria-label="บอร์ดไม้วันนี้">
-    <div class="hm-ch"><h2>บอร์ดไม้วันนี้</h2><small id="hmKs"></small></div>
+    <div class="hm-ch"><h2 id="hmKt">บอร์ดไม้วันนี้</h2><small id="hmKs"></small></div>
     <div class="hm-kb" id="hmKb"></div>
   </section>
 
@@ -711,6 +756,18 @@ body:not([data-page=signal]) #pairBtn{display:none}
   <p class="snote">สัญญาณคำนวณในเครื่องของคุณ จึงเตือนได้ตอนเปิดแอปค้างไว้ (พับไปแอปอื่นได้) · ประกาศจากผู้ดูแลจะเด้งขึ้นภายในประมาณ 30 วินาที</p>
   <div id="scan">กำลังสแกนทุกคู่…</div>
   <div class="nl" id="nl"></div>
+</section>
+<div class="hs-ov" id="hsOv" hidden></div>
+<section class="hs" id="hs" role="dialog" aria-modal="true" aria-label="ตั้งค่าหน้าหลัก" hidden>
+  <div class="hs-h"><h2>ตั้งค่าหน้าหลัก</h2><button type="button" id="hsX" aria-label="ปิด"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <p class="hs-l">นับ Winrate และผลจาก</p>
+  <div class="hs-seg" id="hsSeg">
+    <button type="button" data-m="now"><b>ปัจจุบัน</b><span>เฉพาะวันนี้</span></button>
+    <button type="button" data-m="past"><b>อดีต</b><span>ย้อนหลังทั้งหมด</span></button>
+  </div>
+  <p class="hs-l">โชว์เฉพาะที่สนใจ (เลือก 1 ตัว)</p>
+  <input id="hsQ" type="search" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ค้นหา เช่น BTC, ETH, EURUSD" aria-label="ค้นหาสินทรัพย์">
+  <div class="hs-list" id="hsList" role="listbox" aria-label="เลือกสินทรัพย์"></div>
 </section>
 <div id="toast" hidden role="status"></div>
 
