@@ -710,34 +710,82 @@
     if (ex) setW('#ub', Math.min(100, Math.max(0, ((t - a) / (ex - a)) * 100)).toFixed(1) + '%');
     if (ex && lf <= 3) notify('lic:' + new Date().toISOString().slice(0, 10), 'license', lf <= 0 ? 'คีย์ของคุณหมดอายุวันนี้' : 'คีย์ของคุณเหลืออีก ' + lf + ' วัน', 'ติดต่อผู้ดูแลเพื่อต่ออายุก่อนใช้งานไม่ได้');
   }
-  function openSide() { $('#side').hidden = false; $('#sov').hidden = false; $('#sx').focus(); }
-  function closeSide() { $('#side').hidden = true; $('#sov').hidden = true; $('#menu').focus(); }
-  $('#menu').addEventListener('click', openSide);
-  $('#sx').addEventListener('click', closeSide);
-  $('#sov').addEventListener('click', closeSide);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#side').hidden) closeSide(); });
+  /* ---------- แถบเมนูล่าง: สลับหน้า ---------- */
+  function setPage(name) {
+    if (!document.querySelector('.page[data-page="' + name + '"]')) name = 'home';
+    document.querySelectorAll('.page').forEach((el) => { el.hidden = el.dataset.page !== name; });
+    document.querySelectorAll('#bnav button').forEach((b) => {
+      if (b.dataset.go === name) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+    });
+    document.body.dataset.page = name;
+    if (name !== 'home') openPair(false);
+    if (name === 'user') renderUser();
+    window.scrollTo(0, 0);
+  }
+  document.querySelectorAll('#bnav button').forEach((b) => b.addEventListener('click', () => setPage(b.dataset.go)));
 
   /* ---------- ควบคุม ---------- */
   const CK = '<svg class="ck" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+  /* v28: ตัวกรองรายการคู่/หุ้น — เรียงตามกำไรระยะยาว · ดีสุดวันนี้ · แย่สุดวันนี้ (หน่วย R จาก scan.trades เดียวกับ Leaderboard) */
+  const PF = [['all', 'ทั้งหมด'], ['long', 'ระยะยาว'], ['best', 'ดีสุดวันนี้'], ['worst', 'แย่สุดวันนี้']];
+  let pairF = 'all';
+  function pairStats() {
+    const day = (t) => new Date(t + 7 * 3600000).toISOString().slice(0, 10), today = day(now()), o = {};
+    Object.keys(scan.trades).forEach((k) => {
+      const a = scan.trades[k] || [];
+      if (!SYMS[k] || !a.length) return;
+      let all = 0, td = 0, nt = 0;
+      a.forEach((x) => { all += x.nr; if (day(x.xt) === today) { td += x.nr; nt++; } });
+      o[k] = { all, td, nt, n: a.length };
+    });
+    return o;
+  }
+  function renderPair() {
+    const keys = Object.keys(SYMS), st = pairStats();
+    let val = null;                                   // ฟังก์ชันดึงค่าที่ใช้เรียง (null = ไม่มีข้อมูล)
+    if (pairF === 'long') val = (k) => (st[k] ? st[k].all : null);
+    else if (pairF === 'best' || pairF === 'worst') val = (k) => (st[k] && st[k].nt ? st[k].td : null);   // วันนี้ต้องมีไม้ปิดแล้ว
+    const item = (k) => {
+      const y = SYMS[k], v = val ? val(k) : null;
+      const pr = v == null ? (val ? '<em class="pr">—</em>' : '<em class="pr"></em>') : '<em class="pr ' + (v >= 0 ? 'pos' : 'neg') + '">' + f2(v) + 'R</em>';
+      return '<button type="button" class="pi" role="option" data-k="' + k + '"><b>' + esc(y.label) + '</b><span>' + esc(y.name) + '</span>' + pr + CK + '</button>';
+    };
+    let h = '';
+    if (!val) {
+      let g = '';
+      keys.forEach((k) => { const y = SYMS[k]; if (y.g !== g) { g = y.g; h += '<div class="pgl">' + esc(g) + '</div>'; } h += item(k); });
+    } else {
+      const withV = keys.filter((k) => val(k) != null), noV = keys.filter((k) => val(k) == null);
+      withV.sort((p, q) => (pairF === 'worst' ? val(p) - val(q) : val(q) - val(p)));
+      h = withV.map(item).join('') + (noV.length ? '<div class="pgl">' + (pairF === 'long' ? 'ยังไม่มีข้อมูล' : 'วันนี้ยังไม่มีไม้ที่ปิด') + '</div>' + noV.map(item).join('') : '');
+      if (!withV.length && !Object.keys(scan.trades).length) h = '<div class="pgl">กำลังคำนวณข้อมูลทุกคู่…</div>' + h;
+    }
+    $('#pl').innerHTML = h;
+    document.querySelectorAll('#pf button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.f === pairF)));
+    const q = ($('#pq').value || '').trim().toLowerCase();
+    if (q) {
+      document.querySelectorAll('#pl .pi').forEach((el) => { el.style.display = el.textContent.toLowerCase().includes(q) ? '' : 'none'; });
+      document.querySelectorAll('#pl .pgl').forEach((el) => { el.style.display = 'none'; });
+    }
+    syncUI();
+  }
   function buildPair() {
-    let h = '', g = '';
-    Object.keys(SYMS).forEach((k) => {
-      const y = SYMS[k];
-      if (y.g !== g) { g = y.g; h += '<div class="pgl">' + esc(g) + '</div>'; }
-      h += '<button type="button" class="pi" role="option" data-k="' + k + '"><b>' + esc(y.label) + '</b><span>' + esc(y.name) + '</span>' + CK + '</button>';
+    $('#pm').innerHTML = '<input id="pq" type="search" placeholder="ค้นหาคู่ เช่น DOGE, EUR" aria-label="ค้นหาคู่">' +
+      '<div class="chips" id="pf" role="group" aria-label="เรียงลำดับ">' + PF.map((f) => '<button type="button" data-f="' + f[0] + '" aria-pressed="' + (f[0] === pairF) + '">' + f[1] + '</button>').join('') + '</div>' +
+      '<div id="pl"></div>';
+    $('#pq').addEventListener('input', renderPair);
+    $('#pf').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      pairF = b.dataset.f; renderPair(); $('#pm').scrollTop = 0;
     });
-    $('#pm').innerHTML = '<input id="pq" type="search" placeholder="ค้นหาคู่ เช่น DOGE, EUR" aria-label="ค้นหาคู่">' + h;
-    $('#pq').addEventListener('input', (e) => {
-      const q = e.target.value.trim().toLowerCase();
-      document.querySelectorAll('#pm .pi').forEach((el) => { el.style.display = el.textContent.toLowerCase().includes(q) ? '' : 'none'; });
-      document.querySelectorAll('#pm .pgl').forEach((el) => { el.style.display = q ? 'none' : ''; });
-    });
+    renderPair();
   }
   function syncUI() {
     setT('#pairLab', S().label);
     document.querySelectorAll('#pm .pi').forEach((el) => el.setAttribute('aria-selected', String(el.dataset.k === pref.sym)));
   }
   function openPair(o) {
+    if (o && $('#pl')) renderPair();
     $('#pm').hidden = !o; $('#pov').hidden = !o; $('#pairBtn').setAttribute('aria-expanded', String(o));
     if (o) { const a = $('#pm .pi[aria-selected="true"]'); if (a) a.scrollIntoView({ block: 'center' }); }
   }
