@@ -1,12 +1,12 @@
-/* NOARSignal service worker — ใช้แสดงการแจ้งเตือนของระบบ (ไม่แคชไฟล์ใดๆ เพื่อไม่ให้หน้าค้างเวอร์ชันเก่า) */
+/* NOARTool service worker — ใช้แสดงการแจ้งเตือนของระบบ (ไม่แคชไฟล์ใดๆ เพื่อไม่ให้หน้าค้างเวอร์ชันเก่า) */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 
 // เผื่อใช้กับ Web Push จากเซิร์ฟเวอร์ในอนาคต
 self.addEventListener('push', (e) => {
   let d = {};
-  try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'NOARSignal', body: e.data ? e.data.text() : '' }; }
-  e.waitUntil(self.registration.showNotification(d.title || 'NOARSignal', {
+  try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: 'NOARTool', body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'NOARTool', {
     body: d.body || '', icon: '/icon-192.png', badge: '/icon-192.png', tag: d.tag || 'noar', data: { url: d.url || '/app/' },
   }));
 });
