@@ -41,7 +41,7 @@ max_batch_size = 5
 max_retries = 3
 
 [vars]
-ALLOWED_ORIGINS = "https://noar-ai.example.pages.dev"
+ALLOWED_ORIGINS = "https://noarsignal.novaahack.workers.dev/"
 # Candles come from a polled free feed (cron every minute, bars trusted 15 s after close), so a fresh M5 can be ~75 s old when analysed.
 STALE_CANDLE_SECONDS = "150"
 # Cross-check: each of the newest 3 shared M5 closes may differ from Binance XAUUSDT by this much (price units) AFTER the steady basis between
