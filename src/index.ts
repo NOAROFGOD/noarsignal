@@ -9,17 +9,19 @@ import { runAnalysis } from './pipeline.ts';
 import { normalizeSymbol } from './lib/candles.ts';
 import { runTracker } from './lib/track-run.ts';
 import { startBacktest, backtestTick, listRuns, getRun, listTrades, cancelRun } from './backtest/run.ts';
-import { computeAnalytics, type SigRow } from './lib/analytics.ts';
+import { computeAnalytics, outcomeOf, pnlPips, unitOf, type SigRow } from './lib/analytics.ts';
 import { broadcast } from './lib/broadcast.ts';
 import { runFeedWatch } from './lib/feed-watch.ts';
 import { runFeedIngest } from './lib/feed-ingest.ts';
 import { createKeys, deleteKey, KeyError, listKeys, updateKey } from './lib/keys.ts';
 import { extractLiveToken, originAllowed } from './realtime/protocol.ts';
+import { analyzeSymbol, searchNews, NewsError, normalizeQuery } from './lib/news.ts';
 import type { AnalysisJob, Env, Role, Timeframe } from './types.ts';
 
 export { LiveHub, PriceStream };
 
 const limiter = new RateLimiter(120, 60_000);
+const newsLimiter = new RateLimiter(30, 60_000);   // News page: each lookup costs two upstream requests, so 30 / minute / IP (per isolate)
 const loginLimiter = new RateLimiter(8, 60_000);   // key guessing: 8 tries / minute / IP (per isolate)
 
 const json = (body: unknown, status = 200, extra: HeadersInit = {}) =>
@@ -49,7 +51,9 @@ async function readJson(req: Request, maxBytes: number): Promise<{ ok: true; val
 function shapeSignal(r: Record<string, unknown>) {
   const j = (v: unknown) => { if (typeof v !== 'string') return null; try { return JSON.parse(v); } catch { return null; } };
   const { trailing_json, risk_json, cautions_json, details_json, invalidation_conditions, ...rest } = r;
-  return { ...rest, invalidation_conditions: j(invalidation_conditions) ?? [], trailing: j(trailing_json), risk: j(risk_json), cautions: j(cautions_json) ?? [], details: j(details_json) };
+  const row = rest as unknown as SigRow;
+  const outcome = row.state ? outcomeOf(row) : null; const u = unitOf(row.symbol); const pips = row.state ? pnlPips(row) : null;
+  return { ...rest, outcome, pnl: pips === null ? null : { value: Number(pips.toFixed(u.digits + 1)), unit: u.unit }, invalidation_conditions: j(invalidation_conditions) ?? [], trailing: j(trailing_json), risk: j(risk_json), cautions: j(cautions_json) ?? [], details: j(details_json) };
 }
 
 const NOT_YET: Record<string, string> = {
@@ -144,7 +148,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
     const q = url.searchParams; const where: string[] = []; const args: unknown[] = [];
     const pick = (k: string, col: string, ok: string[]) => { const v = q.get(k); if (v) { if (!ok.includes(v)) return false; where.push(`${col}=?`); args.push(v); } return true; };
-    if (!pick('state', 'state', ['WAITING', 'CONFIRMED', 'ACTIVE', 'TP1_HIT', 'TP2_HIT', 'TP3_HIT', 'SL_HIT', 'INVALIDATED', 'EXPIRED']) || !pick('origin', 'origin', ['LIVE', 'PAPER', 'BACKTEST'])
+    if (!pick('state', 'state', ['WAITING', 'CONFIRMED', 'ACTIVE', 'TP1_HIT', 'TP2_HIT', 'TP3_HIT', 'SL_HIT', 'INVALIDATED', 'EXPIRED']) || !(q.get('origin') === 'REAL' ? (where.push("origin IN ('LIVE','PAPER')"), true) : pick('origin', 'origin', ['LIVE', 'PAPER', 'BACKTEST']))
       || !pick('direction', 'direction', ['BUY', 'SELL']) || !pick('tf', 'tf', ['M5', 'M15', 'H1'])) return json({ error: 'invalid filter' }, 422, cors);
     const sym = q.get('symbol'); if (sym) { if (!SYMBOL_IDS.includes(sym as never)) return json({ error: 'invalid filter' }, 422, cors); where.push('symbol=?'); args.push(sym); }
     const before = Number(q.get('before') ?? NaN); if (Number.isFinite(before)) { where.push('created_at<?'); args.push(before); }
@@ -160,6 +164,21 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const ev = await env.DB.prepare('SELECT from_state,to_state,price,ts,note FROM signal_events WHERE signal_id=? ORDER BY ts, id').bind(sigM[1]).all();
     return json({ signal: shapeSignal(row), events: ev.results }, 200, cors);
   }
+  // News page: search any instrument (forex pair, stock, crypto, commodity, index) and get a deep read with a probability model. Read-only, viewer role.
+  if (url.pathname === '/api/news/search' && req.method === 'GET') {
+    if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
+    if (!newsLimiter.allow(ip)) return json({ error: 'rate limited' }, 429, { ...cors, 'retry-after': '30' });
+    try { return json(await searchNews(url.searchParams.get('q') ?? '', (u, i) => fetch(u, i)), 200, cors); }
+    catch (e) { if (e instanceof NewsError) return json({ error: e.message }, e.status, cors); throw e; }
+  }
+  if (url.pathname === '/api/news/analyze' && req.method === 'GET') {
+    if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
+    if (!newsLimiter.allow(ip)) return json({ error: 'rate limited' }, 429, { ...cors, 'retry-after': '30' });
+    const sym = normalizeQuery(url.searchParams.get('symbol') ?? ''); if (!sym) return json({ error: 'สัญลักษณ์ไม่ถูกต้อง' }, 422, cors);
+    try { return json(await analyzeSymbol(sym, (u, i) => fetch(u, i)), 200, cors); }
+    catch (e) { if (e instanceof NewsError) return json({ error: e.message }, e.status, cors); throw e; }
+  }
+
   if (url.pathname === '/api/zones' && req.method === 'GET') {
     if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
     const status = url.searchParams.get('status') ?? 'ACTIVE'; if (!['ACTIVE', 'INVALIDATED', 'EXPIRED'].includes(status)) return json({ error: 'invalid status' }, 422, cors);
@@ -219,7 +238,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const asym = q.get('symbol') ? normalizeSymbol(q.get('symbol')!) : null; if (q.get('symbol') && !asym) return json({ error: 'invalid symbol' }, 422, cors);
     const out: Record<string, unknown> = {};
     for (const o of org ? [org] : ['LIVE', 'PAPER', 'BACKTEST']) {
-      const rows = await env.DB.prepare(`SELECT s.id,s.tf,s.direction,s.entry_type,s.entry_high,s.sl,s.tp1,s.rr,s.state,s.max_tp,s.entry_ts,s.created_at,z.pattern,z.side
+      const rows = await env.DB.prepare(`SELECT s.id,s.symbol,s.tf,s.direction,s.entry_type,s.entry_high,s.sl,s.tp1,s.rr,s.state,s.max_tp,s.entry_ts,s.created_at,z.pattern,z.side
         FROM signals s LEFT JOIN zones z ON z.id=s.zone_id WHERE s.origin=? AND s.created_at>=? AND s.created_at<=? ${asym ? 'AND s.symbol=?' : ''} ORDER BY s.created_at LIMIT 5000`).bind(...(asym ? [o, from, to, asym] : [o, from, to])).all<SigRow>();
       const amb = await env.DB.prepare('SELECT DISTINCT e.signal_id FROM signal_events e JOIN signals s ON s.id=e.signal_id WHERE s.origin=? AND e.note=\'AMBIGUOUS_SL_TP_SAME_BAR\'').bind(o).all<{ signal_id: string }>();
       out[o] = computeAnalytics(rows.results, new Set(amb.results.map((r) => r.signal_id)));
@@ -261,7 +280,8 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const symbols = Object.fromEntries(await Promise.all(SYMBOL_IDS.map(async (s) => {
       const c = await q('SELECT MAX(ts) AS ts FROM candles WHERE symbol=? AND tf=\'M5\' AND source=?', s, primarySource(s));
       const t = await q('SELECT value_json, updated_at FROM settings WHERE key=?', tickKey(s));
-      return [s, { digits: SYMBOLS[s].digits, source: primarySource(s), market: SYMBOLS[s].market, lastM5: c?.ts ?? null, lastTick: t ? { ...(JSON.parse(String(t.value_json)) as object), updatedAt: t.updated_at } : null }];
+      const nt = await q('SELECT candle_ts, reason_code, reason_text, stage, created_at FROM no_trade_log WHERE symbol=? ORDER BY created_at DESC LIMIT 1', s);
+      return [s, { digits: SYMBOLS[s].digits, source: primarySource(s), market: SYMBOLS[s].market, lastM5: c?.ts ?? null, lastNoTrade: nt, lastTick: t ? { ...(JSON.parse(String(t.value_json)) as object), updatedAt: t.updated_at } : null }];
     })));
     const pj = (v: unknown) => { try { return typeof v === 'string' ? JSON.parse(v) : null; } catch { return null; } };
     const cfg = { models: { vision: env.MODEL_VISION, reasoning: env.MODEL_REASONING || null, explain: env.MODEL_EXPLAIN || null, learning: env.MODEL_LEARNING || null },

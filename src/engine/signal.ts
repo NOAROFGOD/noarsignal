@@ -24,6 +24,10 @@ export interface SignalConfig {
   tpRr: [number, number, number]; // configurable RR targets for TP1..TP3 (TP1 is raised to minRr if lower)
   slMinDistance: number | null;  // price units; null = NOT CONFIGURED (constraint not applied, and the signal says so)
   slMaxDistance: number | null;
+  slFixedDistance: number | null; // fixed stop distance in PRICE UNITS (e.g. gold 1000 points = 10.00). Overrides the structural stop. null = structural stop
+  slAtrMult: number | null;       // volatility stop: SL = mult x M5 ATR(14) (= the M5 context range), clamped to [slAtrMinPct, slAtrMaxPct] % of the entry price. Used when slFixedDistance is not set
+  slAtrMinPct: number | null; slAtrMaxPct: number | null;
+  slFixedPct: number | null;      // fixed stop distance as % of the entry price (used for BTCUSD / EURUSD). Ignored when slFixedDistance is set
   slBufferCtx: number;           // buffer beyond the structural invalidation, in context ranges
   marketMaxCtx: number;          // close within this many context ranges beyond the proximal edge -> MARKET, further -> LIMIT at the edge
   expiryBars: number;            // signal lifetime in M5 bars
@@ -33,7 +37,7 @@ export interface SignalConfig {
   strategyVersion: string;
 }
 export const DEFAULT_SIGNAL: SignalConfig = {
-  minRr: 1.5, tpRr: [1.5, 2.5, 4], slMinDistance: null, slMaxDistance: null, slBufferCtx: 0.15, marketMaxCtx: 0.5,
+  minRr: 1.5, tpRr: [1.5, 2.5, 4], slMinDistance: null, slMaxDistance: null, slFixedDistance: null, slAtrMult: null, slAtrMinPct: null, slAtrMaxPct: null, slFixedPct: null, slBufferCtx: 0.15, marketMaxCtx: 0.5,
   expiryBars: 12, digits: 2, requireVision: false, visionVeto: true, strategyVersion: STRATEGY_VERSION,
 };
 
@@ -43,7 +47,7 @@ export function parseSignalConfig(v: Record<string, string | undefined>): Signal
     const raw = v[k]; if (raw == null || raw.trim() === '') return d;
     const n = Number(raw); if (!Number.isFinite(n) || n < min) throw new Error(`config ${k} invalid: ${raw}`); return n;
   };
-  const minRr = num('MIN_RR', DEFAULT_SIGNAL.minRr, 1)!;
+  const minRr = num('MIN_RR', DEFAULT_SIGNAL.minRr, 0.1)!;
   let tpRr = DEFAULT_SIGNAL.tpRr;
   if (v.TP_RR && v.TP_RR.trim()) {
     const p = v.TP_RR.split(',').map((x) => Number(x.trim()));
@@ -52,8 +56,12 @@ export function parseSignalConfig(v: Record<string, string | undefined>): Signal
   }
   const slMin = num('SL_MIN_DISTANCE', null, 0), slMax = num('SL_MAX_DISTANCE', null, 0);
   if (slMin != null && slMax != null && slMin > slMax) throw new Error('config SL_MIN_DISTANCE > SL_MAX_DISTANCE');
+  const fixD = num('SL_FIXED_DISTANCE', null, 0), fixP = num('SL_FIXED_PCT', null, 0);
+  if ((fixD != null && fixD <= 0) || (fixP != null && (fixP <= 0 || fixP >= 50))) throw new Error('config SL_FIXED_DISTANCE must be > 0 and SL_FIXED_PCT between 0 and 50');
+  const atrM = num('SL_ATR_MULT', null, 0), atrLo = num('SL_ATR_MIN_PCT', null, 0), atrHi = num('SL_ATR_MAX_PCT', null, 0);
+  if ((atrM != null && atrM <= 0) || (atrLo != null && atrHi != null && atrLo > atrHi) || (atrHi != null && atrHi >= 50)) throw new Error('config SL_ATR_MULT must be > 0, SL_ATR_MIN_PCT <= SL_ATR_MAX_PCT < 50');
   const bool = (k: string, d: boolean) => (v[k] == null || v[k]!.trim() === '' ? d : v[k]!.trim().toLowerCase() === 'true');
-  return { minRr, tpRr: [Math.max(tpRr[0], minRr), tpRr[1], tpRr[2]], slMinDistance: slMin, slMaxDistance: slMax,
+  return { minRr, tpRr: [Math.max(tpRr[0], minRr), tpRr[1], tpRr[2]], slMinDistance: slMin, slMaxDistance: slMax, slFixedDistance: fixD, slFixedPct: fixP, slAtrMult: atrM, slAtrMinPct: atrLo, slAtrMaxPct: atrHi,
     slBufferCtx: num('SL_BUFFER_CTX', DEFAULT_SIGNAL.slBufferCtx, 0)!, marketMaxCtx: num('MARKET_MAX_CTX', DEFAULT_SIGNAL.marketMaxCtx, 0)!,
     expiryBars: Math.floor(num('SIGNAL_EXPIRY_BARS', DEFAULT_SIGNAL.expiryBars, 1)!), digits: Math.floor(num('PRICE_DIGITS', DEFAULT_SIGNAL.digits, 0)!),
     requireVision: bool('REQUIRE_VISION', false), visionVeto: bool('VISION_VETO', true), strategyVersion: STRATEGY_VERSION };
@@ -220,11 +228,16 @@ function evaluate(i: GenInput, cfg: SignalConfig, z: SDZone, sdCfg: SDConfig): E
   const entry = nearest(entryRaw, d);
   const structural = dir === 'BUY' ? Math.min(z.bottom, last.l) : Math.max(z.top, last.h);
   const buffer = cfg.slBufferCtx * ctx + (dir === 'SELL' ? spread : 0);
-  const sl = dir === 'BUY' ? down(structural - buffer, d) : up(structural + buffer, d);
+  // Fixed-stop rule (cfg.slFixedDistance / slFixedPct): the stop sits exactly that far from the entry (rounded OUTWARD, so it is never tighter than asked) and
+  // the structural stop and SL min/max bounds are not used. Targets are then pure RR multiples of this distance (TP_RR).
+  const volDist = cfg.slAtrMult != null && ctx > 0 ? Math.min(Math.max(cfg.slAtrMult * ctx, entry * (cfg.slAtrMinPct ?? 0) / 100), cfg.slAtrMaxPct != null ? entry * cfg.slAtrMaxPct / 100 : Infinity) : null;
+  const fixedDist = cfg.slFixedDistance ?? volDist ?? (cfg.slFixedPct != null ? entry * cfg.slFixedPct / 100 : null);
+  const fixedSl = fixedDist != null ? (dir === 'BUY' ? down(entry - fixedDist, d) : up(entry + fixedDist, d)) : null;
+  const sl = fixedSl ?? (dir === 'BUY' ? down(structural - buffer, d) : up(structural + buffer, d));
   const risk = s * (entry - sl);
   if (!(risk > 0)) return fail('ENTRY', 'ENTRY_BEYOND_SL', 'entry is not on the profitable side of the structural stop');
-  if (cfg.slMaxDistance != null && risk > cfg.slMaxDistance + EPS) return fail('ENTRY', 'SL_TOO_WIDE', `structural SL distance ${fmt(risk, d)} exceeds the configured maximum ${cfg.slMaxDistance}; not forced to fit`);
-  if (cfg.slMinDistance != null && risk < cfg.slMinDistance - EPS) return fail('ENTRY', 'SL_TOO_TIGHT', `structural SL distance ${fmt(risk, d)} is below the configured minimum ${cfg.slMinDistance}; not forced to fit`);
+  if (fixedSl === null && cfg.slMaxDistance != null && risk > cfg.slMaxDistance + EPS) return fail('ENTRY', 'SL_TOO_WIDE', `structural SL distance ${fmt(risk, d)} exceeds the configured maximum ${cfg.slMaxDistance}; not forced to fit`);
+  if (fixedSl === null && cfg.slMinDistance != null && risk < cfg.slMinDistance - EPS) return fail('ENTRY', 'SL_TOO_TIGHT', `structural SL distance ${fmt(risk, d)} is below the configured minimum ${cfg.slMinDistance}; not forced to fit`);
 
   // opposing-zone conflict: entering inside an opposing zone is a Supply/Demand conflict -> no trade
   for (const tf of ['M5', 'M15', 'H1'] as Timeframe[]) for (const o of views[tf].zones) {
@@ -245,7 +258,8 @@ function evaluate(i: GenInput, cfg: SignalConfig, z: SDZone, sdCfg: SDConfig): E
   // 7 VISION: caution or veto only
   const cautions: string[] = [];
   if (i.spread == null) cautions.push('spread unknown: entry and stop are not spread-adjusted');
-  if (cfg.slMaxDistance == null && cfg.slMinDistance == null) cautions.push('SL distance constraint is not configured: only the structural stop was used');
+  if (fixedSl !== null) cautions.push(`fixed stop rule: SL ${fmt(risk, d)} (${(risk / entry * 100).toFixed(2)}% of price${volDist != null && cfg.slFixedDistance == null ? `, ${cfg.slAtrMult}x M5 ATR within ${cfg.slAtrMinPct ?? 0}-${cfg.slAtrMaxPct ?? 'no cap'}%` : ''}) from entry (not structural); TP1/TP2/TP3 = ${cfg.tpRr.join(' / ')} x SL`);
+  else if (cfg.slMaxDistance == null && cfg.slMinDistance == null) cautions.push('SL distance constraint is not configured: only the structural stop was used');
   if (ob && beyond[1]) cautions.push(`TP2/TP3 lie beyond opposing structure (${ob.kind} at ${fmt(ob.price, d)}); consider partial exits`);
   const vis = i.vision ?? {}; let usable = 0;
   for (const tf of ['M5', 'M15', 'H1'] as Timeframe[]) {

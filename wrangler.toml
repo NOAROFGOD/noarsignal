@@ -68,8 +68,18 @@ MODEL_VISION = "@cf/deepseek-ai/deepseek-v4.1-flash-1214"
 VISION_MIN_CONFIDENCE = "0.5"
 VISION_TIMEOUT_MS = "30000"
 # --- Phase 10 signal rules (strings; empty = not configured) ---
-MIN_RR = "1.5"
-TP_RR = "1.5,2.5,4"            # TP1,TP2,TP3 as multiples of the risk; TP1 is raised to MIN_RR if lower
+# FIXED-STOP RULE: SL = 1000 points on gold (1 point = 0.01 -> 10.00 USD); TP1 = 500 points, TP2 = 1000 points = 0.5R / 1R. TP3 = 1.5R.
+MIN_RR = "0.5"
+TP_RR = "0.5,1,1.5"            # TP1,TP2,TP3 as multiples of the risk
+SL_FIXED_DISTANCE = "10.00"    # gold only (price units). Remove to go back to the structural stop.
+# BTCUSD / EURUSD: stop = SL_ATR_MULT x M5 ATR(14) (current volatility), kept between MIN and MAX % of the CURRENT entry price. TP1 / TP2 / TP3 stay 0.5R / 1R / 1.5R of that stop.
+# PLACEHOLDERS (my assumption, not calibrated): 5 x ATR like gold's $10 is about 5 x its M5 ATR. Check them against real BTC / EUR bars before trading on them.
+BTCUSD_SL_ATR_MULT = "5"
+BTCUSD_SL_ATR_MIN_PCT = "0.3"
+BTCUSD_SL_ATR_MAX_PCT = "1.5"
+EURUSD_SL_ATR_MULT = "5"
+EURUSD_SL_ATR_MIN_PCT = "0.15"
+EURUSD_SL_ATR_MAX_PCT = "0.6"
 # Structural SL distance bounds in PRICE UNITS (e.g. dollars per ounce). Intentionally empty: set your own. A structural stop
 # outside the bounds is rejected, never squeezed to fit. While both are empty, signals carry a caution saying so.
 SL_MIN_DISTANCE = ""

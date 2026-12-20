@@ -6,8 +6,20 @@
  *  Not resolved (excluded from win rate): OPEN, NOT_FILLED (limit never filled / invalidated / expired first), TIMEOUT (held too long, nothing reached).
  *  R at TP1 = |TP1 - entry| / |entry - stop| for a win, -1 for a loss: a SIMPLIFICATION (one full exit at the first target). Partial exits are not modelled.
  */
-export interface SigRow { id: string; tf: string; direction: string; entry_type: string; entry_high: number; sl: number; tp1: number; rr: number; state: string; max_tp: number; entry_ts: number | null; created_at: number; pattern?: string | null; side?: string | null;
+export interface SigRow { id: string; symbol?: string; tf: string; direction: string; entry_type: string; entry_high: number; sl: number; tp1: number; rr: number; state: string; max_tp: number; entry_ts: number | null; created_at: number; pattern?: string | null; side?: string | null;
   /** backtests: realised R after spread/slippage, computed by the simulator. Absent for live/paper (then the TP1-or-stop model is used). */ r?: number | null }
+/**
+ * Profit units differ per market, so profit is NEVER summed across symbols (a gold pip, a BTC dollar and a EUR pip are not the same thing).
+ *  XAUUSD: price in USD per ounce, 1 pip = 0.10 (the usual broker convention).  BTCUSD: price in USD, 1 point = 1.00.  EURUSD: 1 pip = 0.0001.
+ * Win / loss COUNTS are unit-free, but they are still reported per symbol so one market's streak never hides another's.
+ */
+export interface UnitSpec { pip: number; unit: 'pips' | 'points'; digits: number }
+export const UNITS: Record<string, UnitSpec> = {
+  XAUUSD: { pip: 0.1, unit: 'pips', digits: 1 },
+  BTCUSD: { pip: 1, unit: 'points', digits: 0 },
+  EURUSD: { pip: 0.0001, unit: 'pips', digits: 1 },
+};
+export const unitOf = (symbol?: string | null): UnitSpec => UNITS[symbol ?? 'XAUUSD'] ?? UNITS.XAUUSD;
 export type Outcome = 'WIN' | 'LOSS' | 'OPEN' | 'NOT_FILLED' | 'TIMEOUT';
 const TERMINAL = ['TP3_HIT', 'SL_HIT', 'INVALIDATED', 'EXPIRED'];
 
@@ -18,6 +30,14 @@ export function outcomeOf(s: Pick<SigRow, 'state' | 'max_tp' | 'entry_ts'>): Out
   return s.entry_ts == null ? 'NOT_FILLED' : 'TIMEOUT';
 }
 export const rAtTp1 = (s: SigRow) => { const o = outcomeOf(s); if (s.r !== undefined) return o === 'WIN' || o === 'LOSS' ? s.r : null; if (o === 'LOSS') return -1; if (o !== 'WIN') return null; const risk = Math.abs(s.entry_high - s.sl); return risk > 0 ? Math.abs(s.tp1 - s.entry_high) / risk : null; };
+/** Realised price distance of a resolved signal (+ for a win at TP1, - for a loss at the stop). Same one-full-exit model as rAtTp1. null while unresolved. */
+export const pnlDistance = (s: SigRow): number | null => {
+  const o = outcomeOf(s); if (o !== 'WIN' && o !== 'LOSS') return null;
+  const risk = Math.abs(s.entry_high - s.sl);
+  if (s.r !== undefined && s.r !== null) return s.r * risk;
+  return o === 'LOSS' ? -risk : Math.abs(s.tp1 - s.entry_high);
+};
+export const pnlPips = (s: SigRow): number | null => { const d = pnlDistance(s); return d === null ? null : d / unitOf(s.symbol).pip; };
 export const sessionOf = (ts: number) => { const h = new Date(ts * 1000).getUTCHours(); return h < 7 ? 'Asia' : h < 12 ? 'London' : h < 16 ? 'London/NY' : h < 21 ? 'New York' : 'Late NY'; };
 export const sampleLabel = (n: number) => (n < 30 ? 'INSUFFICIENT (<30 resolved): not reliable evidence' : n < 100 ? 'LOW (30-99 resolved)' : 'MODERATE (100+ resolved)');
 
@@ -32,6 +52,21 @@ function group(rows: SigRow[], key: (s: SigRow) => string | null) {
   return [...m].map(([k, g]) => ({ key: k, resolved: g.resolved, wins: g.wins, losses: g.resolved - g.wins, winRate: g.wins / g.resolved, sample: sampleLabel(g.resolved) })).sort((a, b) => b.resolved - a.resolved);
 }
 
+export function computeBySymbol(rows: SigRow[]) {
+  const by = new Map<string, SigRow[]>();
+  for (const s of rows) { const k = s.symbol ?? 'XAUUSD'; by.set(k, [...(by.get(k) ?? []), s]); }
+  return [...by].map(([symbol, list]) => {
+    const u = unitOf(symbol); const res = list.filter((s) => { const o = outcomeOf(s); return o === 'WIN' || o === 'LOSS'; });
+    const wins = res.filter((s) => outcomeOf(s) === 'WIN'), losses = res.filter((s) => outcomeOf(s) === 'LOSS');
+    const sum = (a: SigRow[]) => a.reduce((t, s) => t + (pnlDistance(s) ?? 0), 0);
+    const gw = sum(wins), gl = -sum(losses);
+    return { symbol, unit: u.unit, pipSize: u.pip, total: list.length, resolved: res.length, wins: wins.length, losses: losses.length,
+      open: list.filter((s) => outcomeOf(s) === 'OPEN').length, winRate: res.length ? wins.length / res.length : null, winRateCI95: wilson(wins.length, res.length), sample: sampleLabel(res.length),
+      netDistance: sum(res), netPips: sum(res) / u.pip, avgWinPips: wins.length ? gw / wins.length / u.pip : null, avgLossPips: losses.length ? gl / losses.length / u.pip : null,
+      profitFactor: gl > 0 ? gw / gl : null };
+  }).sort((a, b) => b.resolved - a.resolved);
+}
+
 export function computeAnalytics(rows: SigRow[], ambiguousIds: Set<string> = new Set()) {
   const sorted = [...rows].sort((a, b) => a.created_at - b.created_at);
   const resolved = sorted.filter((s) => { const o = outcomeOf(s); return o === 'WIN' || o === 'LOSS'; });
@@ -41,10 +76,11 @@ export function computeAnalytics(rows: SigRow[], ambiguousIds: Set<string> = new
     const r = rAtTp1(s); if (r === null) continue; eq += r; equity.push(Number(eq.toFixed(4))); peak = Math.max(peak, eq); dd = Math.max(dd, peak - eq);
     if (r > 0) { gw += r; cw++; cl = 0; } else { gl += -r; cl++; cw = 0; } mw = Math.max(mw, cw); ml = Math.max(ml, cl);
   }
-  const dist = sorted.map((s) => Math.abs(s.entry_high - s.sl)).sort((a, b) => a - b);
+  const bySymbol = computeBySymbol(sorted); const mixed = bySymbol.length > 1;
+  const dist = mixed ? [] : sorted.map((s) => Math.abs(s.entry_high - s.sl)).sort((a, b) => a - b);   // price distances of different markets are not comparable
   const count = (f: (s: SigRow) => boolean) => sorted.filter(f).length;
   return {
-    total: sorted.length, resolved: resolved.length, wins, losses,
+    total: sorted.length, resolved: resolved.length, wins, losses, bySymbol, mixedSymbols: mixed,
     open: count((s) => outcomeOf(s) === 'OPEN'), notFilled: count((s) => outcomeOf(s) === 'NOT_FILLED'), timeout: count((s) => outcomeOf(s) === 'TIMEOUT'),
     winRate: resolved.length ? wins / resolved.length : null, winRateCI95: wilson(wins, resolved.length), sample: sampleLabel(resolved.length),
     avgPlannedRR: sorted.length ? sorted.reduce((a, s) => a + s.rr, 0) / sorted.length : null,

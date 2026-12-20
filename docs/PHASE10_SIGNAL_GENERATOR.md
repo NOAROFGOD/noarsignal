@@ -49,3 +49,11 @@ Spread comes from the EA tick stored at each closed M5 (`settings.mt5.last_tick`
 - The HTTP routes in `index.ts` have no automated tests (the file imports `cloudflare:workers`, which Node cannot load).
 - All fixtures are synthetic. The tests prove rule enforcement, not that the strategy is profitable. Defaults (`slBufferCtx`, `marketMaxCtx`, TP multiples, 12-bar expiry) are my starting values for Phase 14 to evaluate.
 - The window (1500 M5 / 600 M15 / 300 H1 bars) means zones older than ~5 days of M5 are refused rather than guessed.
+
+## Fixed-stop rule (wrangler.toml)
+Gold: SL 1000 points (1 point = 0.01, so 10.00 USD), TP1 500 points (0.5R), TP2 1000 points (1R), TP3 1.5R. `MIN_RR=0.5`, `TP_RR=0.5,1,1.5`, `SL_FIXED_DISTANCE=10.00`.
+BTCUSD / EURUSD: same RR ratios; the stop is a percentage of the entry price (`BTCUSD_SL_FIXED_PCT`, `EURUSD_SL_FIXED_PCT`, 0.5 = the share $10 is of gold at ~2000). The stop is rounded outward; the structural stop and SL min/max bounds are not used while a fixed stop is set. Remove the variables to return to the structural stop.
+Break-even win rate when a trade exits fully at TP1 (0.5R) is 1/(1+0.5) = 66.7%.
+
+### Volatility stop for BTCUSD / EURUSD
+SL = `SL_ATR_MULT` x M5 ATR(14) of the moment, clamped to `SL_ATR_MIN_PCT`..`SL_ATR_MAX_PCT` percent of the current entry price (per symbol: `BTCUSD_...`, `EURUSD_...`). TP1 / TP2 / TP3 stay 0.5R / 1R / 1.5R of that stop. Gold keeps the fixed 10.00. Multiplier and bands are uncalibrated placeholders.

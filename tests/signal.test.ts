@@ -156,7 +156,7 @@ test('config parsing: defaults, validation, no silent fallback on bad risk rules
   const c = parseSignalConfig({ MIN_RR: '2', TP_RR: '1.5,3,5', SL_MIN_DISTANCE: '1', SL_MAX_DISTANCE: '4' });
   assert.equal(c.tpRr[0], 2, 'TP1 target is raised to the minimum RR'); assert.equal(c.slMaxDistance, 4);
   assert.throws(() => parseSignalConfig({ TP_RR: '3,2,1' })); assert.throws(() => parseSignalConfig({ MIN_RR: 'abc' }));
-  assert.throws(() => parseSignalConfig({ SL_MIN_DISTANCE: '5', SL_MAX_DISTANCE: '2' })); assert.throws(() => parseSignalConfig({ MIN_RR: '0.5' }));
+  assert.throws(() => parseSignalConfig({ SL_MIN_DISTANCE: '5', SL_MAX_DISTANCE: '2' })); assert.throws(() => parseSignalConfig({ MIN_RR: '0.05' }));
 });
 
 test('position sizing: only with complete broker/account data, floored to the lot step, never rounded up past the risk', () => {
@@ -239,4 +239,60 @@ test('touch history must be complete: zones older than the M5 window or spanning
 test('unknown spread is disclosed rather than assumed to be zero', () => {
   const s = sig(generateSignal(input({ spread: undefined })));
   assert.ok(s.cautions.some((c) => /spread unknown/.test(c)));
+});
+
+// ---- fixed-stop rule: gold SL 1000 points (10.00), TP1 500 points, TP2 1000 points; BTC / EUR = same RR with a percentage stop ----
+const FIXED = { minRr: 0.5, tpRr: [0.5, 1, 1.5] as [number, number, number] };
+
+test('fixed stop, gold: SL exactly 10.00 from entry, TP1 +5.00 (500 points), TP2 +10.00 (1000 points), TP3 +15.00', () => {
+  const s = sig(generateSignal(input({ cfg: cfg({ ...FIXED, slFixedDistance: 10 }) })));
+  assert.ok(Math.abs((s.entryPrice - s.sl) - 10) < 1e-9, `SL distance ${s.entryPrice - s.sl}`);
+  assert.ok(Math.abs((s.tp1 - s.entryPrice) - 5) < 0.011, `TP1 ${s.tp1 - s.entryPrice}`);
+  assert.ok(Math.abs((s.tp2 - s.entryPrice) - 10) < 0.011); assert.ok(Math.abs((s.tp3 - s.entryPrice) - 15) < 0.011);
+  assert.ok(s.rr >= 0.5 && s.rr < 0.51); assert.ok(s.cautions.some((c) => /fixed stop rule/.test(c)));
+});
+
+test('fixed stop, gold SELL mirrors: stop above, targets below', () => {
+  const m5 = retestCandles(bearEngulfAtSupply, [90, 119.4, 102, 119.4]);
+  const s = sig(generateSignal(input({ m5, zones: { M5: [supplyZone()] }, h1: 'bearish', m15: 'bearish', cfg: cfg({ ...FIXED, slFixedDistance: 10 }) })));
+  assert.equal(s.direction, 'SELL'); assert.ok(Math.abs((s.sl - s.entryPrice) - 10) < 1e-9);
+  assert.ok(Math.abs((s.entryPrice - s.tp1) - 5) < 0.011); assert.ok(Math.abs((s.entryPrice - s.tp2) - 10) < 0.011);
+});
+
+test('fixed stop in percent (BTC / EUR): same RR ratios, stop = pct of entry; per-symbol env keeps gold\'s fixed stop away from them', async () => {
+  const s = sig(generateSignal(input({ cfg: cfg({ ...FIXED, slFixedPct: 0.5 }) })));
+  const d = s.entryPrice - s.sl; assert.ok(Math.abs(d / s.entryPrice - 0.005) < 0.0005, `pct ${d / s.entryPrice}`);
+  assert.ok(Math.abs((s.tp1 - s.entryPrice) / d - 0.5) < 0.02); assert.ok(Math.abs((s.tp2 - s.entryPrice) / d - 1) < 0.02);
+  const { symbolEnv } = await import('../src/symbols.ts');
+  const env = { SL_FIXED_DISTANCE: '10.00', BTCUSD_SL_FIXED_PCT: '0.5', EURUSD_SL_FIXED_PCT: '0.5' } as Record<string, string>;
+  const btc = parseSignalConfig(symbolEnv(env, 'BTCUSD') as Record<string, string>), eur = parseSignalConfig(symbolEnv(env, 'EURUSD') as Record<string, string>), xau = parseSignalConfig(symbolEnv(env, 'XAUUSD') as Record<string, string>);
+  assert.equal(btc.slFixedDistance, null); assert.equal(btc.slFixedPct, 0.5); assert.equal(eur.slFixedDistance, null); assert.equal(xau.slFixedDistance, 10); assert.equal(xau.slFixedPct, null);
+});
+
+test('fixed stop config is validated', () => {
+  assert.throws(() => parseSignalConfig({ SL_FIXED_PCT: '0' })); assert.throws(() => parseSignalConfig({ SL_FIXED_PCT: '60' })); assert.throws(() => parseSignalConfig({ SL_FIXED_DISTANCE: '-1' }));
+  const c = parseSignalConfig({ MIN_RR: '0.5', TP_RR: '0.5,1,1.5', SL_FIXED_DISTANCE: '10' }); assert.deepEqual(c.tpRr, [0.5, 1, 1.5]); assert.equal(c.slFixedDistance, 10);
+});
+
+test('volatility stop (BTC / EUR): SL = mult x M5 ATR, clamped to a % band of the entry; RR stays 0.5 / 1 / 1.5 of that stop', () => {
+  const base = sig(generateSignal(input({ cfg: cfg({ ...FIXED, slFixedPct: 0.5 }) })));            // gives entry price and context ATR of the fixture
+  const entry = base.entryPrice;
+  const ctx = input().views.M5.pa.ctxRange;
+  const mid = sig(generateSignal(input({ cfg: cfg({ ...FIXED, slAtrMult: 2, slAtrMinPct: 0, slAtrMaxPct: 49 }) })));
+  assert.ok(Math.abs((mid.entryPrice - mid.sl) - 2 * ctx) < 0.011, `SL ${mid.entryPrice - mid.sl} vs 2xATR ${2 * ctx}`);
+  const floor = sig(generateSignal(input({ cfg: cfg({ ...FIXED, slAtrMult: 0.0001, slAtrMinPct: 3, slAtrMaxPct: 9 }) })));
+  assert.ok(Math.abs((floor.entryPrice - floor.sl) / entry - 0.03) < 0.001, 'floor: 3% of price');
+  const cap = sig(generateSignal(input({ cfg: cfg({ ...FIXED, slAtrMult: 1000, slAtrMinPct: 0, slAtrMaxPct: 4 }) })));
+  assert.ok(Math.abs((cap.entryPrice - cap.sl) / entry - 0.04) < 0.001, 'cap: 4% of price');
+  for (const s of [mid, floor, cap]) { const d = s.entryPrice - s.sl; assert.ok(Math.abs((s.tp1 - s.entryPrice) / d - 0.5) < 0.02 && Math.abs((s.tp2 - s.entryPrice) / d - 1) < 0.02 && Math.abs((s.tp3 - s.entryPrice) / d - 1.5) < 0.02); }
+});
+
+test('volatility stop: per-symbol vars never leak (gold keeps its fixed 10.00) and bad bands are rejected', async () => {
+  const { symbolEnv } = await import('../src/symbols.ts');
+  const env = { SL_FIXED_DISTANCE: '10.00', BTCUSD_SL_ATR_MULT: '5', BTCUSD_SL_ATR_MIN_PCT: '0.3', BTCUSD_SL_ATR_MAX_PCT: '1.5', EURUSD_SL_ATR_MULT: '5', EURUSD_SL_ATR_MIN_PCT: '0.15', EURUSD_SL_ATR_MAX_PCT: '0.6' } as Record<string, string>;
+  const P = (sym: string) => parseSignalConfig(symbolEnv(env, sym) as Record<string, string>);
+  assert.equal(P('XAUUSD').slAtrMult, null); assert.equal(P('XAUUSD').slFixedDistance, 10);
+  assert.equal(P('BTCUSD').slAtrMult, 5); assert.equal(P('BTCUSD').slAtrMinPct, 0.3); assert.equal(P('BTCUSD').slFixedDistance, null);
+  assert.equal(P('EURUSD').slAtrMaxPct, 0.6);
+  assert.throws(() => parseSignalConfig({ SL_ATR_MULT: '5', SL_ATR_MIN_PCT: '2', SL_ATR_MAX_PCT: '1' })); assert.throws(() => parseSignalConfig({ SL_ATR_MULT: '0' }));
 });

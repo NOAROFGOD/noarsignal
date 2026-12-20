@@ -1,5 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { buildReport } from '../src/lib/news.ts';
+import { mulberry32, type Bar } from '../src/lib/news-math.ts';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 
@@ -85,10 +87,10 @@ test('member session shows MEMBER and the Welcome page greets by name', async ()
   assert.match(String(r.el('#tUser').innerHTML), /MEMBER/);
   assert.match(String(r.el('#tUser').innerHTML), /Somchai/);
   assert.match(String(r.el('#wHi').textContent), /Somchai/);
-  assert.equal(vm.runInContext("VIEWS.map((v) => v[0]).join()", r.ctx), 'overview,live,history,analytics,system,settings,admin', 'Signal System is the 2nd page; removed pages are gone');
+  assert.equal(vm.runInContext("VIEWS.map((v) => v[0]).join()", r.ctx), 'overview,live,news,history,analytics,system,settings,admin', 'Signal System is the 2nd page, News the 3rd; removed pages are gone');
 });
 
-test('Signal System: BUY/SELL (or WAIT) + live price + update time per market, no chart', async () => {
+test('Signal System: one big card per selected market: BUY/SELL (or WAIT) + live price + update time, no chart', async () => {
   const r = await run({ me: { status: 200, body: admin } });
   const now = Math.floor(Date.now() / 1000);
   vm.runInContext(`S.sigAll.BTCUSD=[{id:'s1',origin:'LIVE',direction:'BUY',state:'CONFIRMED',tf:'M5',created_at:${now},expires_at:${now + 600},symbol:'BTCUSD'}];` +
@@ -96,9 +98,20 @@ test('Signal System: BUY/SELL (or WAIT) + live price + update time per market, n
   assert.equal(vm.runInContext("sigOf('BTCUSD').direction", r.ctx), 'BUY');
   assert.equal(vm.runInContext("sigOf('XAUUSD')", r.ctx), null, 'a finished signal is WAIT, never shown as an active BUY/SELL');
   assert.equal(vm.runInContext("sigOf('EURUSD')", r.ctx), null);
-  const html = vm.runInContext("mkCard('BTCUSD', true)", r.ctx) as string;
+  const html = vm.runInContext("bigCard('BTCUSD')", r.ctx) as string;
   assert.match(html, /d-BUY/); assert.match(html, /data-px=\"BTCUSD\"/); assert.match(html, /data-at=\"BTCUSD\"/); assert.ok(!/canvas/.test(html));
-  assert.match(vm.runInContext("mkCard('EURUSD', true)", r.ctx) as string, /d-WAIT/);
+  assert.match(vm.runInContext("bigCard('EURUSD')", r.ctx) as string, /d-WAIT/);
+});
+
+test('Signal card explains WAIT with the latest no-trade reason; win rate cards are per market with their own unit', async () => {
+  const r = await run({ me: { status: 200, body: admin } });
+  vm.runInContext(`S.status={symbols:{EURUSD:{lastNoTrade:{reason_code:'NO_ZONE_INTERACTION',stage:'ZONE',created_at:${Math.floor(Date.now() / 1000)}}}}}`, r.ctx);
+  const wait = vm.runInContext("bigCard('EURUSD')", r.ctx) as string;
+  assert.match(wait, /d-WAIT/); assert.match(wait, /ทำไมยังไม่มีสัญญาณ/); assert.match(wait, /NO_ZONE_INTERACTION/);
+  const g = vm.runInContext("winCard('XAUUSD',{total:5,resolved:4,wins:3,losses:1,open:0,winRate:0.75,netPips:120,unit:'pips'})", r.ctx) as string;
+  const b = vm.runInContext("winCard('BTCUSD',{total:5,resolved:4,wins:2,losses:2,open:0,winRate:0.5,netPips:300,unit:'points'})", r.ctx) as string;
+  assert.match(g, /75\.0%/); assert.match(g, /pips/); assert.match(b, /50\.0%/); assert.match(b, /points/);
+  assert.match(vm.runInContext("winCard('EURUSD',null)", r.ctx) as string, /ยังไม่มีไม้ที่ปิดแล้ว/);
 });
 
 test('live price: the newest of tick / stored tick / last candle wins, BTC+EUR are LIVE only when the tick is fresh', async () => {
@@ -145,4 +158,19 @@ test('switching market reloads data for that symbol only, and a tick for another
   assert.ok(!after.some((u) => u.includes('XAUUSD')));
   assert.equal(vm.runInContext('S.tick.bid', r.ctx), 1.17, 'the latest tick seen earlier is shown immediately');
   assert.equal(r.ls.get('noar.sym'), 'EURUSD');
+});
+
+test('News page: sits 3rd in the menu, paints a full report, escapes untrusted headline text and refuses non-https links', async () => {
+  const r = await run({ me: { status: 200, body: admin } });
+  assert.equal(vm.runInContext("VIEWS[2][0]", r.ctx), 'news');
+  const rnd = mulberry32(3); let p = 1.08; const bars: Bar[] = [];
+  for (let i = 0; i < 400; i++) { const o = p; p *= Math.exp(0.0002 + 0.006 * (rnd() - 0.5) * 3); bars.push({ t: 1_700_000_000 + i * 86400, o, h: Math.max(o, p) * 1.002, l: Math.min(o, p) * 0.998, c: p }); }
+  const rep = buildReport('EURUSD=X', { symbol: 'EURUSD=X', name: 'Euro <b>X</b>', type: 'CURRENCY', exchange: 'CCY', currency: 'USD', price: null, prevClose: null }, bars,
+    [{ title: '<img src=x onerror=alert(1)> Euro rallies', publisher: 'P', link: 'https://p.test/a', time: 1_700_000_000, sentiment: 1 }, { title: 'No link', publisher: 'Q', link: null, time: null, sentiment: 0 }], 1_700_000_000 + 400 * 86400);
+  vm.runInContext(`N.rep=${JSON.stringify(rep)};paintNews()`, r.ctx);
+  const html = String(r.el('#nBody').innerHTML);
+  assert.match(html, /EURUSD=X/); assert.match(html, /ความน่าจะเป็นในอนาคต/); assert.match(html, /กรวยราคา/); assert.match(html, /<svg class="ncone"/);
+  assert.equal((html.match(/class="hz"/g) ?? []).length, 3, 'one card per horizon: 1d, 5d, 21d');
+  assert.ok(!/<img src=x/.test(html) && !/<b>X<\/b>/.test(html), 'upstream text is escaped');
+  assert.match(html, /rel="noopener noreferrer"/);
 });
