@@ -285,7 +285,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     })));
     const pj = (v: unknown) => { try { return typeof v === 'string' ? JSON.parse(v) : null; } catch { return null; } };
     const cfg = { models: { vision: env.MODEL_VISION, reasoning: env.MODEL_REASONING || null, explain: env.MODEL_EXPLAIN || null, learning: env.MODEL_LEARNING || null },
-      minRR: env.MIN_RR ?? null, tpRR: env.TP_RR ?? null, slMin: env.SL_MIN_DISTANCE || null, slMax: env.SL_MAX_DISTANCE || null, riskPct: env.RISK_PCT || null,
+      minRR: env.MIN_RR ?? null, tpRR: env.TP_RR ?? null, slFixed: env.SL_FIXED_DISTANCE || null, riskPct: env.RISK_PCT || null,
       expiryBars: env.SIGNAL_EXPIRY_BARS ?? null, requireVision: env.REQUIRE_VISION === 'true', visionVeto: env.VISION_VETO === 'true', priceDigits: Number(env.PRICE_DIGITS ?? 2) || 2,
       staleCandleSeconds: Number(env.STALE_CANDLE_SECONDS), feedMaxAgeSeconds: Number(env.FEED_MAX_AGE_SECONDS ?? 100), discrepancyTolerance: Number(env.DISCREPANCY_TOLERANCE) || null };
     return json({ serverTime: now,

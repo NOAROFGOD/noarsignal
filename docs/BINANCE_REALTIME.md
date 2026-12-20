@@ -19,8 +19,8 @@
 3. When a kline closes (`x=true`) the bar is stored instantly, M15/H1 are built from M5, and the analysis of that bar is queued: no waiting for the next cron minute.
 4. The 1-minute cron calls `/ensure` (reconnects a dead socket) and then runs a REST backfill that makes **zero requests** while the database is current, and fetches only what was missed after a reconnect. The socket is recycled every 5 minutes and when silent for 20 s.
 
-## Per-symbol configuration (all optional)
-`<SYMBOL>_SL_MIN_DISTANCE`, `<SYMBOL>_SL_MAX_DISTANCE`, and contract figures `<SYMBOL>_TICK_SIZE`, `_TICK_VALUE`, `_ACCOUNT_BALANCE`, `_RISK_PCT`, `_ACCOUNT_CURRENCY`, `_VOLUME_MIN/_STEP/_MAX` (e.g. `BTCUSD_TICK_SIZE`). Gold's values are **never** inherited: unset means "not configured" and the signal says so (no lot size). Backtest cost defaults for BTC/EUR in `symbols.ts` are placeholders: calibrate them.
+## Per-symbol configuration
+The stop is required for a symbol to trade: `<SYMBOL>_SL_ATR_MULT` / `_SL_ATR_MIN_PCT` / `_SL_ATR_MAX_PCT` (volatility stop) or `<SYMBOL>_SL_FIXED_PCT` / `_SL_FIXED_DISTANCE`. Optional: contract figures `<SYMBOL>_TICK_SIZE`, `_TICK_VALUE`, `_ACCOUNT_BALANCE`, `_RISK_PCT`, `_ACCOUNT_CURRENCY`, `_VOLUME_MIN/_STEP/_MAX` (e.g. `BTCUSD_TICK_SIZE`). Gold's values are **never** inherited: unset means "not configured" and the signal says so (no lot size). Backtest cost defaults for BTC/EUR in `symbols.ts` are placeholders: calibrate them.
 
 ## Deploy
 `wrangler deploy` (applies Durable Object migration `v2` for `PriceStream`), then `npm run db:migrate:remote` (index `0007`). No new secrets. First cron run backfills ~5 days of M5, M15 and H1 for each symbol. Backtests for BTC/EUR can only cover the history stored since then.

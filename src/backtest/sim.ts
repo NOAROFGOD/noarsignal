@@ -31,7 +31,9 @@ export function realisedR(t: Pick<BtTrade, 'direction' | 'entryType' | 'entryHig
   return outcome === 'WIN' ? (sgn * (t.tp1 - fill)) / risk : (sgn * (t.sl - sgn * slippage - fill)) / risk;
 }
 
-export function analyseBars(m5: Candle[], m15: Candle[], h1: Candle[], fromTs: number, toTs: number, p: BtParams, recent: Array<{ zoneId: string; candleTs: number }>,
+/** A recent backtest signal. direction / entryPrice / closedAt (null = still open at the end of its tracking horizon) feed the no-averaging discipline, exactly as live. */
+export interface RecentSignal { zoneId: string; candleTs: number; direction?: 'BUY' | 'SELL'; entryPrice?: number; closedAt?: number | null }
+export function analyseBars(m5: Candle[], m15: Candle[], h1: Candle[], fromTs: number, toTs: number, p: BtParams, recent: RecentSignal[],
   memo: Map<string, TfView>, deadline: number | null, stats: BarStats): { trades: BtTrade[]; nextTs: number | null } {
   const trades: BtTrade[] = []; const horizon = TRACK_HORIZON_BARS(p.cfg, p.maxHoldBars);
   const cfg: SignalConfig = { ...p.cfg, requireVision: false };
@@ -46,16 +48,16 @@ export function analyseBars(m5: Candle[], m15: Candle[], h1: Candle[], fromTs: n
     const data = stale.length ? { ok: false, code: 'STALE_DATA', reason: `${stale.join(', ')} candles are behind` } : { ok: true };
     if (!data.ok) stats.dataNotOk++;
     stats.analysed++;
-    const res: GenerationResult = generateSignal({ symbol: p.symbol, views, asOfTs: asOf, spread: p.spread, data, recentSignals: recent.filter((r) => r.candleTs !== t), origin: 'PAPER', risk: null, cfg, m5Gaps: m5Gaps(w5, p.symbol) });
+    const res: GenerationResult = generateSignal({ symbol: p.symbol, views, asOfTs: asOf, spread: p.spread, data, recentSignals: recent.filter((r) => r.candleTs !== t), openSignals: recent.filter((r) => r.direction && r.entryPrice != null && r.candleTs < t && (r.closedAt == null || r.closedAt > asOf)).map((r) => ({ zoneId: r.zoneId, direction: r.direction!, entryPrice: r.entryPrice! })), origin: 'PAPER', risk: null, cfg, m5Gaps: m5Gaps(w5, p.symbol) });
     if (res.kind !== 'SIGNAL') { stats.noTrade++; continue; }
     if (p.sessions && !p.sessions.includes(sessionOf(res.createdAt))) { stats.skippedSession++; continue; }
-    recent.push({ zoneId: res.zoneId, candleTs: t });
-    while (recent.length && recent[0].candleTs < t - RECENT_SECONDS) recent.shift();
     const zone = views[res.zoneTf].zones.find((z) => z.id === res.zoneId);
     const future = m5.slice(i + 1, i + 1 + horizon).map((c) => ({ ts: c.ts, o: c.o, h: c.h, l: c.l, c: c.c }));
     const lastBar = future.length ? future[future.length - 1].ts + TF_SECONDS.M5 : asOf;
     const out = trackSignal({ direction: res.direction, entryType: res.entryType, entry: res.entryHigh, sl: res.sl, tps: [res.tp1, res.tp2, res.tp3], state: 'CONFIRMED', currentSl: null, entryTs: null, maxTp: 0,
       candleTs: t, expiresAt: res.expiresAt, trackedUntil: null, zoneInvalidated: false, maxHoldBars: res.maxHoldBars != null ? Math.min(res.maxHoldBars, p.maxHoldBars) : p.maxHoldBars, zoneDistal: zone ? (res.direction === 'BUY' ? zone.bottom : zone.top) : null }, future, lastBar);
+    recent.push({ zoneId: res.zoneId, candleTs: t, direction: res.direction, entryPrice: res.entryHigh, closedAt: out.closedAt });
+    while (recent.length && recent[0].candleTs < t - RECENT_SECONDS) recent.shift();
     const base = { direction: res.direction, entryType: res.entryType, entryHigh: res.entryHigh, sl: res.sl, tp1: res.tp1 };
     const oc = outcomeOf({ state: out.state, max_tp: out.maxTp, entry_ts: out.entryTs });
     trades.push({ id: res.id, candleTs: t, createdAt: res.createdAt, direction: res.direction, tf: res.tf, entryType: res.entryType, entryHigh: res.entryHigh, sl: res.sl, tp1: res.tp1, tp2: res.tp2, tp3: res.tp3, rr: res.rr,

@@ -14,7 +14,7 @@ function setup(vars: Record<string, string> = {}, stopAfter: Parameters<typeof r
   const seed = (cs: Candle[]) => { for (const c of cs) db.raw.prepare('INSERT INTO candles(symbol,tf,ts,o,h,l,c,v,source,closed,received_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(c.symbol, c.tf, c.ts, c.o, c.h, c.l, c.c, null, 'yahoo', 1, 0); };
   seed(m5); seed(realScenarioM15(stopAfter)); seed(htfUptrend('H1', asOf));
   db.raw.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(\'feed.last_tick\',?,0)').run(JSON.stringify({ spread: 0.2, sentAt: asOf }));
-  const env = { DB: db, STALE_CANDLE_SECONDS: '90', MODEL_VISION: '', ...vars,
+  const env = { DB: db, STALE_CANDLE_SECONDS: '90', MODEL_VISION: '', SL_FIXED_DISTANCE: '3', ...vars,   // fixed stop sized to the synthetic scale (zones near 100; gold's real stop is 10.00)
     LIVE_HUB: { idFromName: () => 'x', get: () => ({ fetch: async (_u: string, init: { body: string }) => { sent.push(JSON.parse(init.body)); return new Response('{}'); } }) } } as unknown as Env;
   return { db, env, sent, m5, asOf, job: { symbol: 'XAUUSD', tf: 'M5' as const, candleTs: m5[m5.length - 1].ts } };
 }
@@ -85,15 +85,34 @@ test('vision is only consulted for a deterministic candidate, and a DISAGREES re
   assert.equal(r2.result.kind, 'SIGNAL'); assert.equal((ok.db.raw.prepare('SELECT ai_model FROM signals').get() as { ai_model: string }).ai_model, 'cf-model');
 });
 
-test('configured SL bounds and broker specs flow through to the stored signal', async () => {
-  const s = setup({ SL_MAX_DISTANCE: '0.3' });
-  const r = await runAnalysis(s.env, s.job, opts); assert.equal((r.result as { code: string }).code, 'SL_TOO_WIDE'); assert.equal(s.db.count('signals'), 0);
-  const ok = setup({ SL_MAX_DISTANCE: '10', SL_MIN_DISTANCE: '0.3', ACCOUNT_BALANCE: '10000', RISK_PCT: '1', ACCOUNT_CURRENCY: 'usd', TICK_SIZE: '0.01', TICK_VALUE: '1', VOLUME_MIN: '0.01', VOLUME_STEP: '0.01', VOLUME_MAX: '50' });
+test('the fixed stop and broker specs flow through to the stored signal; with no stop configured there is no trade', async () => {
+  const none = setup({ SL_FIXED_DISTANCE: '' });
+  const r = await runAnalysis(none.env, none.job, opts); assert.equal((r.result as { code: string }).code, 'SL_NOT_CONFIGURED'); assert.equal(none.db.count('signals'), 0);
+  const ok = setup({ SL_FIXED_DISTANCE: '3', ACCOUNT_BALANCE: '10000', RISK_PCT: '1', ACCOUNT_CURRENCY: 'usd', TICK_SIZE: '0.01', TICK_VALUE: '1', VOLUME_MIN: '0.01', VOLUME_STEP: '0.01', VOLUME_MAX: '50' });
   await runAnalysis(ok.env, ok.job, opts);
-  const row = ok.db.raw.prepare('SELECT risk_json, cautions_json FROM signals').get() as { risk_json: string; cautions_json: string };
+  const row = ok.db.raw.prepare('SELECT entry_high, sl, tp1, tp2, tp3, risk_json, cautions_json, details_json FROM signals').get() as { entry_high: number; sl: number; tp1: number; tp2: number; tp3: number; risk_json: string; cautions_json: string; details_json: string };
+  assert.ok(Math.abs(row.entry_high - row.sl - 3) < 1e-9, 'the stored stop is exactly the configured fixed distance'); assert.equal(row.tp3, row.tp2, 'TP2 is the final target');
   const risk = JSON.parse(row.risk_json); assert.equal(risk.currency, 'USD'); assert.ok(risk.lots > 0 && risk.actualRisk <= 100);
-  assert.ok(!JSON.parse(row.cautions_json).some((c: string) => /not configured/.test(c)));
+  assert.ok(JSON.parse(row.cautions_json).some((c: string) => /fixed stop/.test(c)));
+  const d = JSON.parse(row.details_json); assert.equal(d.setup, 'ZONE_REACTION'); assert.ok(d.zoneStrength.score > 0);
   await assert.rejects(runAnalysis(setup({ MIN_RR: 'x' }).env, setup().job, opts), /config MIN_RR invalid/, 'a malformed risk rule fails loudly instead of defaulting');
+});
+
+test('discipline: an open signal blocks stacking on its zone, an averaging entry at a worse price is refused, a better price or a closed signal is not', async () => {
+  const a = setup(); const r1 = await runAnalysis(a.env, a.job, opts); assert.equal(r1.result.kind, 'SIGNAL');
+  const sig = a.db.raw.prepare('SELECT id, zone_id FROM signals').get() as { id: string; zone_id: string };
+  a.db.raw.prepare(`INSERT INTO zones(id,symbol,tf,pattern,side,top,bottom,base_count,departure_strength,formed_ts,touch_count,status,invalidated_ts,invalidation_reason,strategy_version)
+    SELECT 'XAUUSD:M15:DEMAND:DBR:other',symbol,tf,pattern,side,top,bottom,base_count,departure_strength,formed_ts,touch_count,status,invalidated_ts,invalidation_reason,strategy_version FROM zones WHERE id=?`).run(sig.zone_id);
+  const code = async () => (await runAnalysis(a.env, a.job, opts)).result as { kind: string; code?: string };
+  // the earlier signal is a day old (outside this touch episode) but still alive
+  a.db.raw.prepare("UPDATE signals SET candle_ts = candle_ts - 86400, state='ACTIVE' WHERE id=?").run(sig.id);
+  assert.equal((await code()).code, 'DUPLICATE_OPEN_ZONE', 'the same zone already has an open signal');
+  a.db.raw.prepare("UPDATE signals SET zone_id='XAUUSD:M15:DEMAND:DBR:other', entry_high=500 WHERE id=?").run(sig.id);
+  assert.equal((await code()).code, 'NO_AVERAGING', 'another zone, open BUY at a much higher price: adding a BUY here would average');
+  a.db.raw.prepare('UPDATE signals SET entry_high=50 WHERE id=?').run(sig.id);
+  assert.equal((await code()).kind, 'SIGNAL', 'an independent setup at a better price is allowed');
+  a.db.raw.prepare("UPDATE signals SET entry_high=500, state='SL_HIT' WHERE id=?").run(sig.id);
+  assert.equal((await code()).kind, 'SIGNAL', 'a closed signal no longer blocks');
 });
 
 test('foreign key and uniqueness constraints hold in the real schema', async () => {

@@ -10,7 +10,7 @@ import type { TfView } from '../engine/mtf.ts';
 type E = Pick<Env, 'DB'> & Record<string, unknown>;
 const DAY = 86400, FIVE_YEARS = 5 * 365 * DAY;
 /** Whitelist of rule parameters a run may override (Phase 15 uses this to compare a proposal with the baseline). Anything else is refused. */
-const OVERRIDE_KEYS = ['minRr', 'slBufferCtx', 'marketMaxCtx', 'expiryBars', 'slMinDistance', 'slMaxDistance'] as const;
+const OVERRIDE_KEYS = ['minRr', 'marketMaxCtx', 'expiryBars', 'slFixedDistance', 'slFixedPct'] as const;
 const CHUNK = 600, MAX_RUNS = 20;
 
 export interface StartInput { symbol?: unknown; from?: unknown; to?: unknown; spread?: unknown; slippage?: unknown; sessions?: unknown; overrides?: unknown; isDays?: unknown; oosDays?: unknown }
@@ -34,7 +34,7 @@ export async function startBacktest(env: E, input: StartInput, now = Math.floor(
       if (v !== null && (typeof v !== 'number' || !Number.isFinite(v) || v < 0)) return { ok: false, error: `override ${k} must be a number >= 0 or null` };
       ov[k] = v as number | null; (cfg as unknown as Record<string, unknown>)[k] = v;
     }
-    if (cfg.minRr < 1) return { ok: false, error: 'minRr must be >= 1' };
+    if (cfg.minRr < 0.1) return { ok: false, error: 'minRr must be >= 0.1' };
     cfg.tpRr = [Math.max(cfg.tpRr[0], cfg.minRr), cfg.tpRr[1], cfg.tpRr[2]];
     if (cfg.expiryBars < 1) return { ok: false, error: 'expiryBars must be >= 1' };
   }
@@ -97,8 +97,8 @@ export async function backtestTick(env: E, budgetMs = Number(env.BACKTEST_BUDGET
     while (Date.now() < deadline) {
       const chunkEnd = Math.min(run.to_ts, cursor + CHUNK * TF_SECONDS.M5);
       const [m5, m15, h1] = await Promise.all([loadRange(env, run.symbol, 'M5', cursor - (WINDOW.M5 + 5) * TF_SECONDS.M5, chunkEnd + horizon * TF_SECONDS.M5), loadRange(env, run.symbol, 'M15', cursor - (WINDOW.M15 + 5) * TF_SECONDS.M15, chunkEnd), loadRange(env, run.symbol, 'H1', cursor - (WINDOW.H1 + 5) * TF_SECONDS.H1, chunkEnd)]);
-      const rec = (await env.DB.prepare('SELECT zone_id, candle_ts FROM backtest_trades WHERE run_id=? AND candle_ts>=? AND candle_ts<?').bind(run.id, cursor - RECENT_SECONDS, cursor).all<{ zone_id: string; candle_ts: number }>()).results
-        .map((r) => ({ zoneId: r.zone_id, candleTs: r.candle_ts }));
+      const rec = (await env.DB.prepare('SELECT zone_id, candle_ts, direction, entry_high, closed_at FROM backtest_trades WHERE run_id=? AND candle_ts>=? AND candle_ts<?').bind(run.id, cursor - RECENT_SECONDS, cursor).all<{ zone_id: string; candle_ts: number; direction: 'BUY' | 'SELL'; entry_high: number; closed_at: number | null }>()).results
+        .map((r) => ({ zoneId: r.zone_id, candleTs: r.candle_ts, direction: r.direction, entryPrice: r.entry_high, closedAt: r.closed_at }));
       const stats: BarStats = { analysed: 0, noTrade: 0, skippedSession: 0, dataNotOk: 0 };
       const r = analyseBars(m5, m15, h1, cursor, chunkEnd, params, rec, memo, deadline, stats); bars += stats.analysed;
       const stmts = r.trades.map((t) => tradeInsert(env, run.id, t));
@@ -137,7 +137,7 @@ export async function getRun(env: E, id: string) {
   const msPerBar = r.bars_done ? r.ms_total / r.bars_done : null; const barsLeft = Math.max(0, Math.round((r.to_ts - r.cursor_ts) / TF_SECONDS.M5));
   return { id: r.id, status: r.status, symbol: r.symbol, error: r.error, createdAt: r.created_at, finishedAt: r.finished_at, range: { from: r.from_ts, to: r.to_ts, requestedFrom: r.req_from, requestedTo: r.req_to },
     progress: { fraction: doneFrac, barsDone: r.bars_done, msPerBar: msPerBar == null ? null : Number(msPerBar.toFixed(2)), etaMinutesAtBudget: msPerBar == null || r.status !== 'RUNNING' ? null : Number(((barsLeft * msPerBar) / 60000).toFixed(1)) },
-    params: { ...params, cfg: undefined, effective: { minRr: params.cfg.minRr, tpRr: params.cfg.tpRr, slBufferCtx: params.cfg.slBufferCtx, marketMaxCtx: params.cfg.marketMaxCtx, expiryBars: params.cfg.expiryBars, slMinDistance: params.cfg.slMinDistance, slMaxDistance: params.cfg.slMaxDistance } },
+    params: { ...params, cfg: undefined, effective: { minRr: params.cfg.minRr, tpRr: params.cfg.tpRr, marketMaxCtx: params.cfg.marketMaxCtx, expiryBars: params.cfg.expiryBars, slFixedDistance: params.cfg.slFixedDistance, slFixedPct: params.cfg.slFixedPct } },
     dataQuality: JSON.parse(r.data_json), partial: r.status !== 'DONE', summary: summarize(trades, r.from_ts, r.to_ts, { isDays: params.isDays, oosDays: params.oosDays }), tradeCount: trades.length };
 }
 export async function listTrades(env: E, id: string, limit = 200, before?: number) {

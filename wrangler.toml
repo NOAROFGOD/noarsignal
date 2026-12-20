@@ -66,15 +66,16 @@ FEED_POLL_MINUTES = "2"
 MODEL_VISION = ""
 VISION_MIN_CONFIDENCE = "0.5"
 VISION_TIMEOUT_MS = "30000"
-# --- Phase 10 signal rules (strings; empty = not configured) ---
-# FIXED-STOP RULE: SL = 1000 points on gold (1 point = 0.01 -> 10.00 USD); TP1 = 500 points, TP2 = 1000 points = 0.5R / 1R. TP3 = 1.5R.
+# --- Strategy v4 signal rules (docs/STRATEGY.md). Strings; empty = not configured ---
+# FIXED RISK: SL = 1000 points on gold (1 point = 0.01 -> 10.00 USD); TP1 = 500 points (0.5R), TP2 = 1000 points (1R). TP2 is the final target (TP3 = TP2).
+# There is no structural stop: a symbol with no fixed / volatility / percentage stop configured produces NO TRADE (SL_NOT_CONFIGURED).
 MIN_RR = "0.5"
-TP_RR = "0.5,1"                # TP1,TP2 as multiples of the risk (TP2 = final target)
-ENTRY_MIN_TOUCH = "1"          # entries allowed from the first touch of an M15 zone...
+TP_RR = "0.5,1"                # TP1,TP2 as multiples of the risk
+ENTRY_MIN_TOUCH = "1"          # entries allowed from the first touch of an M15 zone (or of a broken zone being retested)...
 ENTRY_MAX_TOUCH = "3"          # ...up to the third (one signal per touch episode)
-COUNTER_TREND_MAX_HOLD_BARS = "36"   # counter-trend trades are short: auto-close after 36 M5 bars (3 h)
-SL_FIXED_DISTANCE = "10.00"    # gold only (price units). Remove to go back to the structural stop.
-# BTCUSD / EURUSD: stop = SL_ATR_MULT x M5 ATR(14) (current volatility), kept between MIN and MAX % of the CURRENT entry price. TP1 / TP2 / TP3 stay 0.5R / 1R / 1.5R of that stop.
+COUNTER_TREND_MAX_HOLD_BARS = "36"   # counter-trend trades (only at a key H4/H1 level) are short: auto-close after 36 M5 bars (3 h)
+SL_FIXED_DISTANCE = "10.00"    # gold, price units (1000 points)
+# BTCUSD / EURUSD: stop = SL_ATR_MULT x M5 ATR(14) (current volatility), kept between MIN and MAX % of the CURRENT entry price. TP1 / TP2 stay 0.5R / 1R of that stop.
 # PLACEHOLDERS (my assumption, not calibrated): 5 x ATR like gold's $10 is about 5 x its M5 ATR. Check them against real BTC / EUR bars before trading on them.
 BTCUSD_SL_ATR_MULT = "5"
 BTCUSD_SL_ATR_MIN_PCT = "0.3"
@@ -82,15 +83,10 @@ BTCUSD_SL_ATR_MAX_PCT = "1.5"
 EURUSD_SL_ATR_MULT = "5"
 EURUSD_SL_ATR_MIN_PCT = "0.15"
 EURUSD_SL_ATR_MAX_PCT = "0.6"
-# Structural SL distance bounds in PRICE UNITS (e.g. dollars per ounce). Intentionally empty: set your own. A structural stop
-# outside the bounds is rejected, never squeezed to fit. While both are empty, signals carry a caution saying so.
-SL_MIN_DISTANCE = ""
-SL_MAX_DISTANCE = ""
-SL_BUFFER_CTX = "0.15"         # stop buffer beyond the structural level, in M5 context ranges
-MARKET_MAX_CTX = "0.5"         # signal close within this many context ranges beyond the zone edge -> MARKET, otherwise LIMIT at the edge
+MARKET_MAX_CTX = "0.5"         # never chase: signal close within this many M5 context ranges beyond the zone edge -> MARKET, otherwise LIMIT at the edge (wait for the retest)
 SIGNAL_EXPIRY_BARS = "12"      # M5 bars
 PRICE_DIGITS = "2"             # set to your broker's XAUUSD digits (BTCUSD = 2 and EURUSD = 5 are fixed in src/symbols.ts)
-# BTCUSD / EURUSD: optional own SL bounds in price units and contract figures (never inherited from gold): BTCUSD_SL_MIN_DISTANCE, EURUSD_SL_MAX_DISTANCE, BTCUSD_TICK_SIZE ...
+# BTCUSD / EURUSD contract figures are never inherited from gold: BTCUSD_TICK_SIZE, EURUSD_TICK_VALUE ...
 REQUIRE_VISION = "false"
 VISION_VETO = "false"
 # Position sizing is computed ONLY when every figure below is set (take them from your broker's symbol specification):

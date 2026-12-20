@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { srZones, aggregateH4, nearH4KeyLevel, evaluateMtf, describeContext, closedUpTo, buildViews, viewsFresh, structureRows, type TfView, type MtfViews } from '../src/engine/mtf.ts';
+import { srZones, aggregateH4, nearH4KeyLevel, nearHtfKeyLevel, zoneStrength, evaluateMtf, describeContext, closedUpTo, buildViews, viewsFresh, structureRows, type TfView, type MtfViews } from '../src/engine/mtf.ts';
 import type { PAResult, StructureEvent, Trend } from '../src/engine/pa.ts';
 import type { SDZone } from '../src/engine/sd.ts';
 import type { Timeframe, Candle } from '../src/types.ts';
@@ -35,12 +35,42 @@ test('M15 pullback against H1 needs M5 resumption', () => {
   const yes = mk(view('H1', 'bullish'), view('M15', 'bearish'), view('M5', 'bearish', [ev('BOS', 'up', N - 3, 'M5')]));
   const r = evaluateMtf(yes, BUY('M15')); assert.equal(r.allowed, true); assert.equal(r.classification, 'PULLBACK_ENDED_WITH_HTF');
 });
-test('countertrend only from an H1/M15 zone with M15 turned and M5 resumed', () => {
+test('counter-trend only at a KEY H4/H1 level, with M15 turned and M5 resumed (an M15 zone alone is not a key level)', () => {
   const v = mk(view('H1', 'bullish'), view('M15', 'bearish'), view('M5', 'bearish', [ev('BOS', 'down', N - 2, 'M5')]));
   assert.equal(evaluateMtf(v, SELL('M5')).allowed, false);          // M5 zone: not enough
+  const m15 = evaluateMtf(v, SELL('M15')); assert.equal(m15.allowed, false); assert.equal(m15.code, 'COUNTERTREND_UNSUPPORTED'); assert.match(m15.reasons[0], /key support\/resistance/);
   const r = evaluateMtf(v, SELL('H1')); assert.equal(r.allowed, true); assert.equal(r.classification, 'COUNTERTREND_HTF_ZONE');
+  // an M15 supply zone that sits on an ACTIVE H1 supply zone IS at a key level
+  const withH1 = mk({ ...view('H1', 'bullish'), zones: [Z('SUPPLY', 'H1')] }, view('M15', 'bearish'), view('M5', 'bearish', [ev('BOS', 'down', N - 2, 'M5')]));
+  const k = evaluateMtf(withH1, SELL('M15')); assert.equal(k.allowed, true); assert.equal(k.classification, 'COUNTERTREND_HTF_ZONE'); assert.match(k.reasons[0], /H1 supply zone/);
   const v2 = mk(view('H1', 'bullish'), view('M15', 'bullish'), view('M5', 'bearish', [ev('BOS', 'down', N - 2, 'M5')]));
   assert.equal(evaluateMtf(v2, SELL('H1')).allowed, false);          // M15 has not turned
+});
+test('nearHtfKeyLevel: unbroken H4 swing, unbroken H1 swing, overlapping H1 zone; a bare M15 zone is not a key level', () => {
+  const sw = (type: 'high' | 'low', price: number, broken = false) => ({ type, price, ts: 1, idx: 1, confirmedIdx: 2, label: null, broken }) as unknown as PAResult['swings'][number];
+  const base = mk(view('H1', 'bullish'), view('M15', 'bearish'), view('M5', 'bearish'));
+  assert.equal(nearHtfKeyLevel(base, Z('SUPPLY', 'M15')).near, false);
+  const h1sw = mk({ ...view('H1', 'bullish'), pa: { ...view('H1', 'bullish').pa, swings: [sw('high', 101.2)] } }, view('M15', 'bearish'), view('M5', 'bearish'));
+  const a = nearHtfKeyLevel(h1sw, Z('SUPPLY', 'M15')); assert.equal(a.near, true); assert.equal(a.tf, 'H1');
+  const broken = mk({ ...view('H1', 'bullish'), pa: { ...view('H1', 'bullish').pa, swings: [sw('high', 101.2, true)] } }, view('M15', 'bearish'), view('M5', 'bearish'));
+  assert.equal(nearHtfKeyLevel(broken, Z('SUPPLY', 'M15')).near, false, 'a broken swing is no longer a key level');
+  const wrongKind = mk({ ...view('H1', 'bullish'), pa: { ...view('H1', 'bullish').pa, swings: [sw('low', 100.5)] } }, view('M15', 'bearish'), view('M5', 'bearish'));
+  assert.equal(nearHtfKeyLevel(wrongKind, Z('SUPPLY', 'M15')).near, false, 'a swing LOW does not back a supply zone');
+  const h4 = { ...base, H4: { candles: [], pa: { swings: [sw('high', 100.8)], events: [], trend: 'bullish' as Trend, range: null, ctxRange: 1 } } };
+  const b = nearHtfKeyLevel(h4, Z('SUPPLY', 'M15')); assert.equal(b.near, true); assert.equal(b.tf, 'H4');
+});
+test('zoneStrength weights the bigger timeframes: H4 x3, H1 x2, M15 x1, key levels add, and against-trend subtracts', () => {
+  const h4 = (t: Trend) => ({ candles: [], pa: { swings: [], events: [], trend: t, range: null, ctxRange: 1 } });
+  const bull = { ...mk(view('H1', 'bullish'), view('M15', 'bullish'), view('M5', 'bullish')), H4: h4('bullish') };
+  const demand = zoneStrength(bull, Z('DEMAND', 'M15')), supply = zoneStrength(bull, Z('SUPPLY', 'M15'));
+  assert.equal(demand.score, 3 + 2 + 1 + 1 + 1, 'all trends agree (+6), real S/D zone +1, strong departure +1');
+  assert.equal(supply.score, -(3 + 2 + 1) + 1 + 1, 'the same zone shape against every trend scores far lower');
+  assert.ok(demand.score > supply.score);
+  const h4Only = { ...mk(view('H1', 'range'), view('M15', 'range'), view('M5', 'bullish')), H4: h4('bullish') };
+  const hOnly = zoneStrength(h4Only, Z('DEMAND', 'M15')); const h1Only = zoneStrength(mk(view('H1', 'bullish'), view('M15', 'range'), view('M5', 'bullish')), Z('DEMAND', 'M15'));
+  assert.ok(hOnly.score > h1Only.score, 'H4 agreement is worth more than H1 agreement');
+  const sr = zoneStrength(bull, { ...Z('DEMAND', 'M15'), pattern: 'SR', departureStrength: 0 });
+  assert.equal(sr.score, 6, 'minor S/R: trend points only, no zone or departure bonus');
 });
 test('H1 CHoCH: new direction needs M15 confirmation, old direction is blocked', () => {
   const choch = [ev('CHOCH', 'down', N - 4, 'H1')];

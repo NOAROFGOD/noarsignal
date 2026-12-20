@@ -114,20 +114,6 @@ export function freshness(z: SDZone): Freshness { return z.touchCount === 0 ? 'F
 
 export function distanceFromPrice(z: SDZone, price: number): number { return price > z.top ? price - z.top : price < z.bottom ? z.bottom - price : 0; }
 
-/**
- * Entry gate for the retest rule. Touch 1: record only. Touch 2: eligible (PA must still confirm). Touch 3+: never.
- * `last` is the most recent CLOSED candle: the zone must be in its second episode and that candle must be inside it.
- */
-export function entryEligibility(z: SDZone, last: Candle): { eligible: boolean; reason: string } {
-  if (z.status !== 'ACTIVE') return { eligible: false, reason: `zone ${z.status.toLowerCase()}` };
-  const inside = last.l <= z.top && last.h >= z.bottom;
-  if (z.touchCount === 0) return { eligible: false, reason: 'fresh zone: no touch yet' };
-  if (z.touchCount === 1) return { eligible: false, reason: 'first touch: recorded, no entry' };
-  if (z.touchCount >= 3) return { eligible: false, reason: `touch ${z.touchCount}: entries only on the second touch` };
-  if (!inside || z.touches[1].lastTs !== last.ts) return { eligible: false, reason: 'second touch not in progress on the last candle' };
-  return { eligible: true, reason: 'second valid touch in progress' };
-}
-
 export const overlaps = (a: SDZone, b: SDZone) => a.bottom <= b.top && b.bottom <= a.top;
 const TF_RANK: Record<Timeframe, number> = { H1: 3, M15: 2, M5: 1 };
 
@@ -191,8 +177,8 @@ export function fineTouches(z: SDZone, fine: Candle[], fineTf: Timeframe, zoneCt
   return { touchCount: touches.length, touches, inEpisodeOnLast: !!last && touches.length > 0 && inEp && touches[touches.length - 1].lastTs === last.ts, invalidatedTs };
 }
 
-/** Retest rule on a fine series: ONLY the second touch episode, and only while it is in progress on the last closed candle. */
-export function fineEntryEligibility(z: SDZone, r: FineTouchResult, minTouch = 2, maxTouch = 2): { eligible: boolean; code: string; reason: string } {
+/** Touch rule on a fine series: entries on touches minTouch..maxTouch (strategy default 1..3: frequent entries, never a worn zone), only while that touch is in progress on the last closed candle. */
+export function fineEntryEligibility(z: SDZone, r: FineTouchResult, minTouch = 1, maxTouch = 3): { eligible: boolean; code: string; reason: string } {
   if (z.status !== 'ACTIVE') return { eligible: false, code: 'ZONE_NOT_ACTIVE', reason: `zone ${z.status.toLowerCase()}` };
   if (r.invalidatedTs != null) return { eligible: false, code: 'ZONE_NOT_ACTIVE', reason: 'a close beyond the distal edge invalidated the zone' };
   if (r.touchCount === 0) return { eligible: false, code: 'TOUCH_FRESH', reason: 'fresh zone: no touch yet' };
@@ -200,4 +186,35 @@ export function fineEntryEligibility(z: SDZone, r: FineTouchResult, minTouch = 2
   if (r.touchCount > maxTouch) return { eligible: false, code: 'TOUCH_THIRD_PLUS', reason: `touch ${r.touchCount}: entries only on touches ${minTouch}-${maxTouch}` };
   if (!r.inEpisodeOnLast) return { eligible: false, code: 'TOUCH_NOT_IN_PROGRESS', reason: `touch ${r.touchCount} is not in progress on the last closed candle` };
   return { eligible: true, code: 'OK', reason: `valid touch ${r.touchCount} in progress` };
+}
+
+/**
+ * Break-and-retest (continuation) zones.
+ * A zone that price CLOSED THROUGH (CLOSE_BEYOND_DISTAL, by a real candle) is not discarded: its band flips role (broken demand -> supply, broken supply -> demand)
+ * and is offered again so the M5 can enter on the RETEST of the broken level, in the direction of the break. Entering on the retest instead of on the break
+ * candle is what keeps the strategy from chasing an extended move.
+ *  - only real zones (not minor S/R) broken by a candle whose body is >= `minBreakCtx` x context range;
+ *  - ACTIVE for `maxAgeBars` zone-timeframe bars after the break, then EXPIRED (kept for `keepBars` so the stored row is closed instead of left ACTIVE);
+ *  - formedTs = the break candle, so touch counting (fineTouches) starts after the break and the first return to the band is touch 1.
+ * Ids are `<original id>:RETEST`; the pattern is kept from the original zone (the zones table only knows the four base patterns).
+ */
+export const RETEST_SUFFIX = ':RETEST';
+export const isRetestZone = (z: Pick<SDZone, 'id'>) => z.id.endsWith(RETEST_SUFFIX);
+export function retestZones(candles: Candle[], zones: SDZone[], tf: Timeframe, cfg: { maxAgeBars?: number; keepBars?: number; minBreakCtx?: number; period?: number } = {}): SDZone[] {
+  const maxAge = cfg.maxAgeBars ?? 32, keep = cfg.keepBars ?? 128, minBody = cfg.minBreakCtx ?? 0.6, period = cfg.period ?? 14;
+  const last = candles[candles.length - 1]; if (!last) return [];
+  const byTs = new Map<number, number>(); candles.forEach((c, k) => byTs.set(c.ts, k));
+  const out: SDZone[] = [];
+  for (const z of zones) {
+    if (z.status !== 'INVALIDATED' || z.invalidationReason !== 'CLOSE_BEYOND_DISTAL' || z.pattern === 'SR' || z.invalidatedTs == null) continue;
+    const k = byTs.get(z.invalidatedTs); if (k == null || k < 1) continue;
+    const age = (last.ts - z.invalidatedTs) / TF_SECONDS[tf]; if (age > keep) continue;
+    const ctx = ctxRangeAt(candles, k - 1, period); const br = candles[k];
+    if (!(ctx > 0) || Math.abs(br.c - br.o) < minBody * ctx) continue;
+    const side = z.side === 'DEMAND' ? 'SUPPLY' : 'DEMAND';
+    const live = age <= maxAge;
+    out.push({ id: `${z.id}${RETEST_SUFFIX}`, tf, pattern: z.pattern, side, top: z.top, bottom: z.bottom, baseCount: z.baseCount, departureStrength: Math.abs(br.c - br.o) / ctx,
+      formedIdx: k, formedTs: z.invalidatedTs, touchCount: 0, touches: [], reactions: 0, status: live ? 'ACTIVE' : 'EXPIRED', ...(live ? {} : { invalidatedTs: last.ts, invalidationReason: 'AGE' }) });
+  }
+  return out;
 }

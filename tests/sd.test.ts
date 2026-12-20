@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeZones, entryEligibility, freshness, rankZones, primaryZones, distanceFromPrice, zoneRow, type SDZone } from '../src/engine/sd.ts';
+import { analyzeZones, fineEntryEligibility, fineTouches, freshness, rankZones, primaryZones, distanceFromPrice, zoneRow, type SDZone } from '../src/engine/sd.ts';
 import { path, bar } from './helpers.ts';
 import type { Candle } from '../src/types.ts';
 
 const B = 100;
+/** Touch-window eligibility on M5 candles (strategy default: touches 1..3). */
+const elig = (c: Candle[], min = 1, max = 3) => { const a = analyzeZones(c, 'M5'); const z = a.zones[0]; return fineEntryEligibility(z, fineTouches(z, c, 'M5', a.ctxRange), min, max); };
 /** leg-in (5 bars) -> 2-bar base near B -> big departure bar. SYNTHETIC. Returns candles ending on the departure bar. */
 function formation(legIn: 'up' | 'down', legOut: 'up' | 'down'): Candle[] {
   const lead = legIn === 'down' ? path([B + 10, B], 5) : path([B - 10, B], 5);
@@ -50,14 +52,14 @@ const pull = (c: Candle[], to: number) => { // two bars down into `to`
   const l = c[c.length - 1].c; next(c, l, (l + to) / 2 + 1); next(c, (l + to) / 2 + 1, to + 0.2, 0.1, 0.1);
 };
 
-test('touch counting: first touch recorded, same-episode candles count once, second touch eligible, third not', () => {
+test('touch counting: first touch recorded, same-episode candles count once, entries on touches 1-3 (strict 2..2 and 1..2 windows are configurable)', () => {
   const c = scenario(); assert.equal(analyzeZones(c, 'M5').zones[0].touchCount, 0);
   assert.equal(freshness(analyzeZones(c, 'M5').zones[0]), 'FRESH');
   pull(c, 100.6);                                    // into the zone (low reaches ~100.5 <= top? make it enter)
   next(c, 100.6, 100.4, 0.1, 0.5);                   // dips inside the zone (low ~99.9)
   next(c, 100.4, 100.3, 0.1, 0.2);                   // another candle in the SAME episode
   let z = analyzeZones(c, 'M5').zones[0];
-  assert.equal(z.touchCount, 1); assert.equal(entryEligibility(z, c[c.length - 1]).eligible, false);
+  assert.equal(z.touchCount, 1); assert.equal(elig(c).eligible, true, 'touch 1 is tradable by default'); assert.equal(elig(c, 2, 2).code, 'TOUCH_FIRST');
   // leave for 4 bars, > 1 context range away
   for (const [o, cl] of [[100.3, 103], [103, 106], [106, 109], [109, 111]]) next(c, o, cl);
   z = analyzeZones(c, 'M5').zones[0];
@@ -65,11 +67,11 @@ test('touch counting: first touch recorded, same-episode candles count once, sec
   pull(c, 100.6); next(c, 100.6, 100.4, 0.1, 0.5);   // second touch
   z = analyzeZones(c, 'M5').zones[0];
   assert.equal(z.touchCount, 2); assert.equal(z.status, 'ACTIVE');
-  const e = entryEligibility(z, c[c.length - 1]); assert.equal(e.eligible, true, e.reason);
+  const e = elig(c); assert.equal(e.eligible, true, e.reason); assert.equal(elig(c, 2, 2).eligible, true);
   for (const [o, cl] of [[100.4, 103], [103, 106], [106, 109], [109, 111]]) next(c, o, cl);
   pull(c, 100.6); next(c, 100.6, 100.4, 0.1, 0.5);   // third touch
   z = analyzeZones(c, 'M5').zones[0];
-  assert.equal(z.touchCount, 3); assert.equal(entryEligibility(z, c[c.length - 1]).eligible, false);
+  assert.equal(z.touchCount, 3); assert.equal(elig(c).eligible, true, 'touch 3 is still inside the default window'); assert.equal(elig(c, 1, 2).code, 'TOUCH_THIRD_PLUS');
   assert.equal(freshness(z), 'WORN');
 });
 
@@ -89,7 +91,7 @@ test('a close beyond the distal edge invalidates the zone; nothing counts afterw
   for (const [o, cl] of [[98.9, 103], [103, 106], [106, 109], [109, 111]]) next(c, o, cl);
   pull(c, 100.6);
   z = analyzeZones(c, 'M5').zones[0];
-  assert.equal(z.touchCount, before); assert.equal(entryEligibility(z, c[c.length - 1]).eligible, false);
+  assert.equal(z.touchCount, before); assert.equal(elig(c).eligible, false);
 });
 
 test('a wick through the distal edge that closes back inside does not invalidate', () => {

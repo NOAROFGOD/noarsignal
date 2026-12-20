@@ -83,7 +83,7 @@ async function ensureStrategyVersion(env: Env, cfg: SignalConfig, now: number): 
 }
 
 async function saveSignal(env: Env, s: GeneratedSignal, symbolZoneId: string): Promise<boolean> {
-  const details = JSON.stringify({ rrTargets: s.rrTargets, slDistance: s.slDistance, structureRoom: s.structureRoom, alternatives: s.alternatives, entryPrice: s.entryPrice, counterTrend: s.counterTrend, maxHoldBars: s.maxHoldBars });
+  const details = JSON.stringify({ rrTargets: s.rrTargets, slDistance: s.slDistance, structureRoom: s.structureRoom, alternatives: s.alternatives, entryPrice: s.entryPrice, counterTrend: s.counterTrend, maxHoldBars: s.maxHoldBars, setup: s.setup, zoneStrength: s.zoneStrength });
   const res = await env.DB.batch([
     env.DB.prepare(
       `INSERT OR IGNORE INTO signals(id,symbol,direction,tf,entry_type,entry_low,entry_high,sl,tp1,tp2,tp3,rr,pa_explanation,sd_explanation,mtf_explanation,zone_id,strategy_version,ai_model,state,origin,
@@ -142,7 +142,11 @@ export async function runAnalysis(env: Env, job: AnalysisJob, opts: RunOptions =
   const prefix = `${job.symbol}:`;
   const recentSignals = recent.results.filter((r) => r.candle_ts !== job.candleTs).map((r) => ({ zoneId: r.zone_id.startsWith(prefix) ? r.zone_id.slice(prefix.length) : r.zone_id, candleTs: r.candle_ts }));
 
-  const base = { symbol: job.symbol, views, asOfTs, spread, data, recentSignals, origin, risk, cfg, m5Gaps: m5Gaps(m5, job.symbol) } as const;
+  // Discipline input: signals that are still alive (pending, active, or past TP1/TP2). The engine refuses to average into them or stack on their zone.
+  const alive = await env.DB.prepare(`SELECT zone_id, direction, entry_high FROM signals WHERE symbol=? AND origin=? AND candle_ts<>? AND state IN ('CONFIRMED','ACTIVE','TP1_HIT','TP2_HIT')`).bind(job.symbol, origin, job.candleTs).all<{ zone_id: string; direction: 'BUY' | 'SELL'; entry_high: number }>();
+  const openSignals = alive.results.map((r) => ({ zoneId: r.zone_id.startsWith(prefix) ? r.zone_id.slice(prefix.length) : r.zone_id, direction: r.direction, entryPrice: r.entry_high }));
+
+  const base = { symbol: job.symbol, views, asOfTs, spread, data, recentSignals, openSignals, origin, risk, cfg, m5Gaps: m5Gaps(m5, job.symbol) } as const;
   let result = generateSignal(base);
   const aiFailures: Array<{ tf: Timeframe; reason: string }> = [];
 

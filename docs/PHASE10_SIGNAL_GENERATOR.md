@@ -7,18 +7,19 @@ This is a signal generator only. Nothing opens, modifies or closes an order.
 ## Gate order (first failing gate stops a candidate; the furthest-reaching failure becomes the NO TRADE reason)
 1. **DATA** (caller): missing candle, stale (per timeframe), unresolved MT5/external discrepancy, wall-clock staleness → `NO TRADE`, and no zone/structure state is written from unreliable data.
 2. **ZONE** (strategy v2): the last closed M5 candle must be inside an ACTIVE **M15** zone. H1 and M5 zones are no longer entry zones; they still count as opposing structure (RR room / opposing-zone conflict).
-3. **TOUCH**: second touch episode only, counted at **M5 resolution** while in progress on the last candle (`fineTouches`). Separation is scaled by the zone's timeframe (an M15 zone needs 3 M15 bars = 9 M5 bars away). One signal per zone per episode. Zones whose life is not fully covered by loaded M5 history, or that span a missing-candle gap, are refused (`TOUCH_HISTORY_INCOMPLETE/GAP`) because the touch count cannot be trusted.
+3. **TOUCH**: touches `ENTRY_MIN_TOUCH`..`ENTRY_MAX_TOUCH` (default 1..3), counted at **M5 resolution** while in progress on the last candle (`fineTouches`). Separation is scaled by the zone's timeframe (an M15 zone needs 3 M15 bars = 9 M5 bars away). One signal per zone per episode. Zones whose life is not fully covered by loaded M5 history, or that span a missing-candle gap, are refused (`TOUCH_HISTORY_INCOMPLETE/GAP`) because the touch count cannot be trusted.
 4. **PA**: `paConfirmation` on the closed M5 candle, with context.
 5. **MTF**: `evaluateMtf` (Phase 8). Anything ambiguous is NO TRADE.
-6. **ENTRY / SL**: structural stop, then the configured distance bounds.
+6. **ENTRY / SL**: the fixed stop (gold 10.00 = 1000 points; BTC / EUR volatility or % stop), rounded outward. No structural stop: with none configured the result is `SL_NOT_CONFIGURED`.
+6b. **DISCIPLINE**: no averaging (`NO_AVERAGING`) and no stacking on a zone that already has an open signal (`DUPLICATE_OPEN_ZONE`).
 7. **RR**: TPs and minimum RR, room to opposing structure.
 8. **VISION**: caution or veto only.
 
 ## Entry
 `MARKET` when the signal candle closed inside the zone or within `MARKET_MAX_CTX` (0.5) context ranges beyond the proximal edge: entry = close (BUY adds the spread, because MT5 candles are bid). Otherwise `LIMIT` at the proximal edge (price already left; wait for a retest, expires with the signal). There is no fallback from one to the other: the method is chosen once from context.
 
-## Stop loss (structural, never forced)
-Structural level = zone distal edge, or the signal candle's extreme if it pierced the distal edge (whichever is further). SL = that level ± `SL_BUFFER_CTX` × M5 context range (SELL also adds the spread, as SELL stops trigger on ask), rounded **outward**. If `SL_MIN_DISTANCE`/`SL_MAX_DISTANCE` are set and the distance violates them the trade is rejected (`SL_TOO_WIDE`/`SL_TOO_TIGHT`). **Those two numbers are deliberately empty** (you said the exact distance is yours to set). While both are empty, every signal carries the caution "SL distance constraint is not configured".
+## Stop loss (fixed)
+SL = entry -/+ `SL_FIXED_DISTANCE` (gold 10.00 = 1000 points), rounded outward so it is never tighter than asked. TP1 = 0.5R (500 points), TP2 = 1R (1000 points), TP3 = TP2. BTCUSD / EURUSD: `*_SL_ATR_MULT` (clamped to a % band) or `*_SL_FIXED_PCT`, same RR. There is no structural stop and no SL min/max bound. See `docs/STRATEGY.md`.
 
 ## Take profit and RR
 TP1/TP2/TP3 = entry ± `TP_RR` × actual risk (default 1.5 / 2.5 / 4), rounded so the realised RR is never below the target (TP1 is therefore ≥ `MIN_RR` after rounding). `signals.rr` stores RR to TP1; all three are in `details_json.rrTargets`.
@@ -41,7 +42,7 @@ Spread comes from the EA tick stored at each closed M5 (`settings.mt5.last_tick`
 ## Design decisions you may want to change
 - All new signals start `CONFIRMED`. `WAITING` stays in the state machine but is not produced here; Phase 13 decides when a LIMIT signal becomes `ACTIVE`.
 - If valid BUY and SELL setups coexist on one candle the engine returns `STRATEGY_CONFLICT`. I could not construct that case with the current entry rules (the opposing-zone check removes it first), so that branch is defensive and **untested**.
-- Only one signal per zone per touch episode; no global cap on simultaneous open signals yet.
+- One signal per zone per touch episode. Several open signals are allowed only as independent setups at an equal or better price (no averaging, no stacking on one zone); there is no global cap on open signals.
 
 ## Not verified (be aware)
 - No `tsc` run (workers-types not installable here): run `npm install && npm run typecheck`.
@@ -52,7 +53,7 @@ Spread comes from the EA tick stored at each closed M5 (`settings.mt5.last_tick`
 
 ## Fixed-stop rule (wrangler.toml)
 Gold: SL 1000 points (1 point = 0.01, so 10.00 USD), TP1 500 points (0.5R), TP2 1000 points (1R), TP3 1.5R. `MIN_RR=0.5`, `TP_RR=0.5,1,1.5`, `SL_FIXED_DISTANCE=10.00`.
-BTCUSD / EURUSD: same RR ratios; the stop is a percentage of the entry price (`BTCUSD_SL_FIXED_PCT`, `EURUSD_SL_FIXED_PCT`, 0.5 = the share $10 is of gold at ~2000). The stop is rounded outward; the structural stop and SL min/max bounds are not used while a fixed stop is set. Remove the variables to return to the structural stop.
+BTCUSD / EURUSD: same RR ratios; the stop is a volatility stop (`*_SL_ATR_*`) or a percentage of the entry (`*_SL_FIXED_PCT`). Gold's fixed stop never applies to them.
 Break-even win rate when a trade exits fully at TP1 (0.5R) is 1/(1+0.5) = 66.7%.
 
 ### Volatility stop for BTCUSD / EURUSD

@@ -1,12 +1,12 @@
 import { TF_SECONDS, type Candle, type Timeframe } from '../types.ts';
 import { analyzeStructure, type PAConfig, type PAResult, type StructureEvent, type Trend, DEFAULT_PA } from './pa.ts';
-import { analyzeZones, type SDConfig, type SDZone, DEFAULT_SD } from './sd.ts';
+import { analyzeZones, retestZones, type SDConfig, type SDZone, DEFAULT_SD } from './sd.ts';
 
 /**
- * Multi-timeframe engine. H1 = context, M15 = intermediate structure and zones, M5 = entry timing.
- * Deterministic. It never follows the higher timeframe blindly: a counter-H1 setup is classified
- * (temporary pullback / structural reversal / countertrend from a higher-timeframe zone / unclear)
- * and anything ambiguous is NOT allowed.
+ * Multi-timeframe engine (strategy v4): H4 + H1 = main trend and key support/resistance, M15 = zones (S/D, order blocks, minor S/R, break-and-retest), M5 = entry timing.
+ * Deterministic. It never follows the higher timeframe blindly: a counter-trend setup is classified
+ * (temporary pullback / structural reversal / counter-trend from an H4/H1 KEY level / unclear)
+ * and anything ambiguous is NOT allowed. Counter-trend is allowed only at a key H4/H1 level (see nearHtfKeyLevel).
  */
 export interface TfView { tf: Timeframe; candles: Candle[]; pa: PAResult; zones: SDZone[]; }
 /** H4 is derived from the stored H1 candles (no extra feed or table): structure only, used for the main trend and for key support/resistance. */
@@ -56,6 +56,42 @@ export function nearH4KeyLevel(views: MtfViews, zone: SDZone): { near: boolean; 
   }
   return { near: false };
 }
+/** How close (in H1 context ranges) a zone must be to an unbroken H1 swing to count as an H1 key level. */
+export const H1_KEY_LEVEL_CTX = 0.5;
+
+/**
+ * Key support/resistance on the higher timeframes (strategy: counter-trend is allowed ONLY here).
+ * The zone must sit on an unbroken H4 swing of the matching kind, on an unbroken H1 swing, or inside/overlapping an ACTIVE H1 zone of the same side.
+ * An M15 zone on its own is NOT a key level.
+ */
+export function nearHtfKeyLevel(views: MtfViews, zone: SDZone): { near: boolean; tf?: 'H4' | 'H1'; price?: number; kind?: string } {
+  const h4 = nearH4KeyLevel(views, zone); if (h4.near) return { near: true, tf: 'H4', price: h4.price, kind: 'H4 swing' };
+  if (zone.tf === 'H1' && zone.status === 'ACTIVE') return { near: true, tf: 'H1', price: zone.side === 'DEMAND' ? zone.top : zone.bottom, kind: `H1 ${zone.side.toLowerCase()} zone` };   // an H1 zone is itself an H1 key level
+  const want = zone.side === 'DEMAND' ? 'low' : 'high'; const tol = H1_KEY_LEVEL_CTX * (views.H1.pa.ctxRange || 0);
+  for (const sw of views.H1.pa.swings) {
+    if (sw.broken || sw.type !== want) continue;
+    if (sw.price >= zone.bottom - tol && sw.price <= zone.top + tol) return { near: true, tf: 'H1', price: sw.price, kind: 'H1 swing' };
+  }
+  const z1 = views.H1.zones.find((h) => h.status === 'ACTIVE' && h.side === zone.side && h.bottom <= zone.top && zone.bottom <= h.top);
+  if (z1) return { near: true, tf: 'H1', price: zone.side === 'DEMAND' ? z1.top : z1.bottom, kind: `H1 ${z1.side.toLowerCase()} zone` };
+  return { near: false };
+}
+
+/**
+ * Zone strength, weighted toward the bigger timeframes (strategy: "zone quality, weight the large timeframe").
+ * Integer points so the ranking is explainable: trend agreement H4 x3 / H1 x2 / M15 x1 (+ when the zone sits with the trend, - against it),
+ * H4 key level +3 / H1 key level +2, a real S/D zone +1 (minor S/R and retest zones 0), a strong departure (>= 2 context ranges) +1.
+ */
+export interface ZoneStrength { score: number; parts: string[]; }
+export function zoneStrength(views: MtfViews, z: SDZone): ZoneStrength {
+  const parts: string[] = []; let score = 0; const side = z.side === 'DEMAND' ? 1 : -1;
+  const trends: Array<[string, number, Trend | undefined]> = [['H4', 3, views.H4?.pa.trend], ['H1', 2, views.H1.pa.trend], ['M15', 1, views.M15.pa.trend]];
+  for (const [name, w, t] of trends) { const sg = t ? sign(t) : 0; if (!sg) continue; const v = sg === side ? w : -w; score += v; parts.push(`${name} ${t} ${v > 0 ? '+' : ''}${v}`); }
+  const key = nearHtfKeyLevel(views, z); if (key.near) { const v = key.tf === 'H4' ? 3 : 2; score += v; parts.push(`${key.kind} +${v}`); }
+  if (z.pattern !== 'SR' && !z.id.endsWith(':RETEST')) { score += 1; parts.push('S/D zone +1'); }
+  if (z.departureStrength >= 2) { score += 1; parts.push('strong departure +1'); }
+  return { score, parts };
+}
 export interface MtfConfig { lookbackBars: Record<Timeframe, number>; }
 export const DEFAULT_MTF: MtfConfig = { lookbackBars: { H1: 12, M15: 16, M5: 24 } };
 
@@ -83,7 +119,9 @@ export function buildViews(raw: Record<Timeframe, Candle[]>, asOfTs: number, pa:
     const hit = key ? memo!.get(key) : undefined; if (hit) return hit;
     const paRes = analyzeStructure(candles, pa); const sdZones = analyzeZones(candles, tf, sd).zones;
     // M15 also offers minor support/resistance (strategy: "S/D, OB and minor S/R"). An order block is a 1-candle base in analyzeZones (maxBase counts from 1).
-    const v: TfView = { tf, candles, pa: paRes, zones: tf === 'M15' ? [...sdZones, ...srZones(candles, paRes, tf, sdZones)] : sdZones };
+    // Break-and-retest: broken M15 zones come back flipped (see retestZones), so a continuation can be entered on the retest instead of chasing the break.
+    const m15Zones = tf === 'M15' ? (() => { const base = [...sdZones, ...retestZones(candles, sdZones, tf)]; return [...base, ...srZones(candles, paRes, tf, base)]; })() : sdZones;
+    const v: TfView = { tf, candles, pa: paRes, zones: m15Zones };
     if (key) { memo!.set(key, v); if (memo!.size > 60) memo!.delete(memo!.keys().next().value as string); }
     return v;
   };
@@ -124,10 +162,10 @@ export function evaluateMtf(views: MtfViews, cand: Candidate, cfg: MtfConfig = D
   // H4 = main trend (strategy). Against H4 only from a key H4 level, with M15 and M5 turned; otherwise no trade.
   const t4 = views.H4 ? sign(views.H4.pa.trend) : 0;
   if (t4 === -s) {
-    const key = nearH4KeyLevel(views, cand.zone);
+    const key = nearHtfKeyLevel(views, cand.zone);
     const turned = sign(views.M15.pa.trend) === s && (() => { const e = lastOf(recentEvents(views.M5, cfg.lookbackBars.M5)); return !!e && evSign(e) === s; })();
-    if (!key.near) return out(false, 'UNCLEAR', 'H4_AGAINST', `H4 trend is ${views.H4!.pa.trend}: counter-trend is only allowed at a key H4 level`);
-    if (!turned) return out(false, 'UNCLEAR', 'H4_COUNTER_NO_TURN', `counter-H4 at H4 level ${key.price}, but M15 and M5 have not turned yet`);
+    if (!key.near) return out(false, 'UNCLEAR', 'H4_AGAINST', `H4 trend is ${views.H4!.pa.trend}: counter-trend is only allowed at a key H4/H1 level`);
+    if (!turned) return out(false, 'UNCLEAR', 'H4_COUNTER_NO_TURN', `counter-H4 at ${key.kind} ${key.price}, but M15 and M5 have not turned yet`);
   }
   const t1 = sign(views.H1.pa.trend), t15 = sign(views.M15.pa.trend), t5 = sign(views.M5.pa.trend);
   const ev1 = recentEvents(views.H1, cfg.lookbackBars.H1), ev15 = recentEvents(views.M15, cfg.lookbackBars.M15), ev5 = recentEvents(views.M5, cfg.lookbackBars.M5);
@@ -162,8 +200,9 @@ export function evaluateMtf(views: MtfViews, cand: Candidate, cfg: MtfConfig = D
   // C) trading AGAINST H1 bias (no H1 CHoCH)
   if (t1 === -s) {
     if (m15ChochAgainst) return out(false, 'UNCLEAR', 'M15_CHOCH_AGAINST', 'recent M15 CHoCH against this direction');
-    if (htfZone && t15 === s && m5Resumed(s)) return out(true, 'COUNTERTREND_HTF_ZONE', 'COUNTERTREND_FROM_HTF_ZONE', `countertrend from an ${cand.zone.tf} zone with M15 and M5 turned`);
-    return out(false, 'UNCLEAR', 'COUNTERTREND_UNSUPPORTED', 'against H1 without a higher-timeframe zone plus M15 and M5 turning');
+    const key = nearHtfKeyLevel(views, cand.zone);
+    if (key.near && t15 === s && m5Resumed(s)) return out(true, 'COUNTERTREND_HTF_ZONE', 'COUNTERTREND_FROM_HTF_ZONE', `counter-trend at ${key.kind} ${key.price} with M15 and M5 turned`);
+    return out(false, 'UNCLEAR', 'COUNTERTREND_UNSUPPORTED', key.near ? 'against H1 at a key level, but M15 and M5 have not both turned' : 'against H1 away from a key H4/H1 level: counter-trend is only allowed at key support/resistance');
   }
 
   // D) H1 sideways: only from range edges, using M15/H1 zones

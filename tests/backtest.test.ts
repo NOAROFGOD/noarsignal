@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { D1Shim } from './d1-shim.ts';
 import { realScenario, realScenarioM15, htfUptrend } from './signal-fixtures.ts';
-import { analyseBars, realisedR, type BtParams, type BarStats } from '../src/backtest/sim.ts';
+import { analyseBars, realisedR, type BtParams, type BarStats, type RecentSignal } from '../src/backtest/sim.ts';
 import { walkForward } from '../src/backtest/summary.ts';
 import { startBacktest, backtestTick, getRun, listTrades, cancelRun } from '../src/backtest/run.ts';
 import { DEFAULT_SIGNAL } from '../src/engine/signal.ts';
@@ -30,6 +30,16 @@ test('the simulator finds the live engine\'s signal on the same candle and the r
   assert.equal(base.trades[0].r, null);
   // 2) analysing a bar BEFORE the signal bar yields nothing even though the signal exists later in the array
   const early = run(m5, m5[0].ts, last.ts - 600); assert.equal(early.trades.length, 0);
+});
+
+test('discipline in the backtest mirrors live: signals are remembered with their entry, an open BUY at a worse price blocks, a closed one does not', () => {
+  const recent: RecentSignal[] = [];
+  const r = analyseBars(m5, m15, h1, m5[0].ts, last.ts, P, recent, new Map(), null, fresh());
+  assert.equal(r.trades.length, 1); assert.equal(recent.length, 1);
+  assert.equal(recent[0].direction, 'BUY'); assert.equal(recent[0].entryPrice, r.trades[0].entryHigh); assert.equal(recent[0].closedAt, null, 'unresolved at the end of the data: still open');
+  const open = (closedAt: number | null): RecentSignal[] => [{ zoneId: 'M15:DEMAND:DBR:other', candleTs: last.ts - 3600, direction: 'BUY', entryPrice: 500, closedAt }];
+  assert.equal(analyseBars(m5, m15, h1, m5[0].ts, last.ts, P, open(null), new Map(), null, fresh()).trades.length, 0, 'averaging a BUY opened at 500 is refused');
+  assert.equal(analyseBars(m5, m15, h1, m5[0].ts, last.ts, P, open(last.ts - 1800), new Map(), null, fresh()).trades.length, 1, 'closed before this candle: no longer blocks');
 });
 
 test('costs: slippage hurts every trade, spread is the configured constant; sessions and deadline are honoured', () => {
@@ -61,7 +71,7 @@ function seeded() {
   for (const c of [...m5, ...future(40, 100.2, 0.4)]) ins.run('XAUUSD', 'M5', c.ts, c.o, c.h, c.l, c.c, null, 'yahoo', 1);
   for (const c of [...m15, ...h1]) ins.run('XAUUSD', c.tf, c.ts, c.o, c.h, c.l, c.c, null, 'yahoo', 1);
   ins.run('XAUUSD', 'M5', m5[0].ts, 1, 1, 1, 1, null, 'twelvedata', 1);                 // an external-feed candle must be ignored and reported
-  return { db, env: { DB: db, STALE_CANDLE_SECONDS: '90' } as unknown as Env };
+  return { db, env: { DB: db, STALE_CANDLE_SECONDS: '90', SL_FIXED_DISTANCE: '3' } as unknown as Env };   // fixed stop sized to the synthetic price scale
 }
 test('D1 run: data-quality report, chunked execution, trade stored with cost-adjusted R, idempotent ticks', async () => {
   const { db, env } = seeded();

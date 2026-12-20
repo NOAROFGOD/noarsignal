@@ -187,6 +187,19 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
 .hsum{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.hsum .chip{padding:5px 12px;font-size:12.5px}
 .b-void{color:var(--mut);border-color:var(--line2)}.pl-pos{color:var(--buy)}.pl-neg{color:var(--sell)}
 @media(max-width:900px){.sig1{padding:20px 16px}.chartcard{padding:14px 12px 8px;border-radius:22px}.bigsel{font-size:16px}}
+
+/* header v2: logo left, user button right; old price/status bar kept in DOM (hidden) because scripts still write into it */
+.tp-old{display:none!important}
+#top{flex-wrap:nowrap!important;gap:10px!important}
+#top .tp-l{width:auto!important;flex:0 0 auto}#top .sp{flex:1}
+.tp-logo{display:inline-flex;align-items:center;text-decoration:none;color:inherit;padding:6px 0 0 6px}
+.tp-r2{display:flex!important;align-items:center;gap:10px}
+.uwrap{position:relative}
+.ubtn{width:38px;height:38px;border-radius:50%;border:1px solid var(--line2,var(--line));background:var(--accs,rgba(255,255,255,.08));color:var(--tx);font:700 15px/1 inherit;cursor:pointer;display:grid;place-items:center}
+.ubtn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.upop{position:absolute;right:0;top:46px;min-width:260px;max-width:calc(100vw - 24px);padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--bg2);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);box-shadow:0 12px 40px rgba(0,0,0,.45);z-index:60}
+.upop[hidden]{display:none}
+.upop h4{margin:0 0 8px;font-size:15px}.upop .kv{padding:7px 0}.upop .btn{width:100%;margin-top:10px}
 </style>
 </head>
 <body>
@@ -198,7 +211,6 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
 <div id="app">
  <div class="scrim" id="scrim"></div>
  <aside id="side">
-  <div class="brand"><div class="bl"><span class="nl" style="--nls:25px" role="img" aria-label="NOAR-AI"><span class="nl-n"><svg class="hat" viewBox="0 0 44 40" aria-hidden="true"><path d="M5 28C5 13 14 4 25 5c8 1 13 7 15 15l1 8z" fill="#e5233f"/><path d="M25 5c8 1 13 7 15 15l1 8h-9c0-10-3-18-7-23z" fill="#9c0f27" opacity=".38"/><path d="M9 24C10 15 16 8 24 7" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="2" stroke-linecap="round"/><rect x="2" y="26" width="42" height="10" rx="5" fill="#fff"/><rect x="2" y="32" width="42" height="4" rx="2" fill="#dfe3f2" opacity=".8"/><circle cx="40.5" cy="21" r="4.6" fill="#fff"/><circle cx="39" cy="19.8" r="1.6" fill="#dfe3f2" opacity=".8"/></svg>N</span><span class="nl-t">OAR</span><span class="nl-d">-</span><span class="nl-a">AI</span></span><small>Signal Terminal</small></div></div>
   <nav aria-label="Main navigation" id="nav"></nav>
   <div class="sidefoot">Signals only. NOAR-AI never places, modifies or closes orders.<br>Shortcut: press 1–8 to switch pages.<button class="btn" id="sideOut">Sign out</button></div>
  </aside>
@@ -206,9 +218,27 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
  <header id="top" role="banner">
   <div class="tp-l">
    <button class="btn" id="menuBtn" aria-label="Open menu" title="Menu"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+   <a class="tp-logo" href="#" id="tLogo" aria-label="NOAR-AI"><span class="nl" style="--nls:23px" role="img" aria-label="NOAR-AI"><span class="nl-n"><svg class="hat" viewBox="0 0 44 40" aria-hidden="true"><path d="M5 28C5 13 14 4 25 5c8 1 13 7 15 15l1 8z" fill="#e5233f"/><path d="M25 5c8 1 13 7 15 15l1 8h-9c0-10-3-18-7-23z" fill="#9c0f27" opacity=".38"/><path d="M9 24C10 15 16 8 24 7" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="2" stroke-linecap="round"/><rect x="2" y="26" width="42" height="10" rx="5" fill="#fff"/><rect x="2" y="32" width="42" height="4" rx="2" fill="#dfe3f2" opacity=".8"/><circle cx="40.5" cy="21" r="4.6" fill="#fff"/><circle cx="39" cy="19.8" r="1.6" fill="#dfe3f2" opacity=".8"/></svg>N</span><span class="nl-t">OAR</span><span class="nl-d">-</span><span class="nl-a">AI</span></span></a>
+  </div>
+  <span class="sp"></span>
+  <div class="tp-r2">
+   <button class="btn" id="thBtn" title="Toggle dark / light theme" aria-label="Toggle theme">◐</button>
+   <div class="uwrap">
+    <button class="ubtn" id="uBtn" aria-haspopup="true" aria-expanded="false" aria-label="ผู้ใช้งาน · Account" title="ข้อมูลผู้ใช้งาน"><span id="uAv">?</span></button>
+    <div class="upop" id="uPop" role="dialog" aria-label="ข้อมูลผู้ใช้งาน" hidden></div>
+   </div>
+  </div>
+  <div class="tp-old" hidden aria-hidden="true">
    <select id="symSel" aria-label="Market" title="Switch market"><option>XAUUSD</option><option>BTCUSD</option><option>EURUSD</option></select>
    <span><span class="px" id="tPx">—</span> <span id="tChg" class="mono mut" title="Change vs the H1 candle about 24h ago (market feed data)">—</span></span>
-  </div>
+  <div class="tp-s">
+   <span class="chip" id="tMkt" title="Open when a fresh price/candle has arrived from the market feed">Market —</span>
+   <span class="chip"><i class="dot" id="dFeed"></i>Feed <span id="tFeed">—</span></span>
+   <span class="chip" title="AI reads the chart only when the rules find a candidate signal. idle = no candidate yet (or market closed / data stale)."><i class="dot" id="dAi"></i>AI <span id="tAi">—</span></span>
+   <span class="chip"><i class="dot" id="dWs"></i>Live <span id="tWs">—</span></span>
+   <span class="chip hide-s" title="Spread: the free feed does not provide one, so this stays empty">Spread <span class="mono" id="tSpr">—</span></span>
+   <span class="chip hide-s" title="Time since the last tick or candle">Updated <span class="mono" id="tUpd">—</span></span>
+
   <div class="tp-s">
    <span class="chip" id="tMkt" title="Open when a fresh price/candle has arrived from the market feed">Market —</span>
    <span class="chip"><i class="dot" id="dFeed"></i>Feed <span id="tFeed">—</span></span>
@@ -217,11 +247,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
    <span class="chip hide-s" title="Spread: the free feed does not provide one, so this stays empty">Spread <span class="mono" id="tSpr">—</span></span>
    <span class="chip hide-s" title="Time since the last tick or candle">Updated <span class="mono" id="tUpd">—</span></span>
   </div>
-  <span class="sp"></span>
-  <div class="tp-r">
-   <span class="chip mono hide-s" id="tClock" title="Browser time / server UTC"></span>
-   <button class="btn" id="thBtn" title="Toggle dark / light theme" aria-label="Toggle theme">◐</button>
-   <span class="chip" id="tUser" title="Signed-in account"></span><button class="btn" id="tOut" title="Sign out">Sign out</button>
+   <span id="tClock"></span><span id="tUser"></span><button id="tOut" type="button"></button>
   </div>
  </header>
   <main id="main" tabindex="-1">
@@ -238,13 +264,6 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
     </div>
     <div class="sec">ทางลัด · Shortcuts</div>
     <div class="tiles" id="wTiles"></div>
-    <div class="sec">อัตราชนะ · Win rate (LIVE)</div>
-    <div class="mkgrid" id="wWin"></div>
-    <p class="note" id="wWinNote"></p>
-    <div class="grid g2" style="margin-top:16px">
-     <div class="card"><h3>บัญชีของคุณ · Your account</h3><div id="wAcc"></div></div>
-     <div class="card"><h3>ข้อควรรู้ · Notice</h3><div class="mut" style="line-height:1.75">ระบบนี้ให้สัญญาณเท่านั้น ไม่เปิด แก้ไข หรือปิดออเดอร์ให้ · การเทรดมีความเสี่ยง ผลในอดีตไม่ได้รับประกันผลในอนาคต</div></div>
-    </div>
    </section>
 
    <section class="view" id="v-live"><div class="sigwrap">
@@ -411,13 +430,16 @@ function sigOf(sym){const s=(S.sigAll[sym]||[]).find(x=>x.origin==='LIVE');if(!s
 const UNIT={XAUUSD:'pips',BTCUSD:'points',EURUSD:'pips'};
 S.win={};S.winAt={};S.chart={};S.cTf=pick(lsGet('noar.ctf','M5'),['M5','H1'],'M5');S.hist=[];S.hLoaded=false;
 async function loadWin(org='LIVE',force){if(!force&&S.winAt[org]&&Date.now()-S.winAt[org]<45000)return S.win[org]||{};const r=await api('/api/analytics?origin='+org);const a=r.byOrigin?.[org];S.win[org]=Object.fromEntries((a?.bySymbol||[]).map(x=>[x.symbol,x]));S.winAt[org]=Date.now();return S.win[org]}
+const loadAllWin=()=>Promise.all(['LIVE','PAPER','BACKTEST'].map(o=>loadWin(o).catch(()=>({}))));
+const ORG_TH={LIVE:'',PAPER:' · Paper',BACKTEST:' · Backtest'};
+const winPick=sym=>{for(const o of ['LIVE','PAPER','BACKTEST']){const w=S.win[o]?.[sym];if(w&&w.resolved)return{w,o}}return null};
 const f1=(n,d=1)=>(n>=0?'+':'')+Number(n).toFixed(d);
 function winCard(sym,w){if(!w||!w.resolved)return `<div class="wr"><div class="wh"><b>${sym}</b><span class="chip">${w?w.total:0} สัญญาณ</span></div><div class="wp mut">—</div><div class="ws">ยังไม่มีไม้ที่ปิดแล้ว (ถึง TP หรือโดน SL)${w&&w.open?' · กำลังเปิดอยู่ '+w.open:''}</div></div>`;
  const pc=Math.round(w.winRate*1000)/10;
  return `<div class="wr"><div class="wh"><b>${sym}</b><span class="chip ${w.resolved<30?'warn':''}">${w.resolved<30?'ตัวอย่างน้อย (<30)':w.resolved<100?'ตัวอย่างพอใช้':'ตัวอย่างมาก'}</span></div><div class="wp ${pc>=50?'buy':'sell'}">${pc.toFixed(1)}%</div><div class="wbar"><i style="width:${pc}%"></i></div><div class="ws">ชนะ <b class="buy">${w.wins}</b> · แพ้ <b class="sell">${w.losses}</b> (จาก ${w.resolved} ไม้ที่ปิดแล้ว)<br>กำไรสุทธิ <b class="${w.netPips>=0?'buy':'sell'}">${f1(w.netPips)} ${w.unit}</b></div></div>`}
-const winLine=sym=>{const w=S.win.LIVE?.[sym];if(!w||!w.resolved)return 'Win rate '+sym+': ยังไม่มีไม้ที่ปิดแล้ว';const pc=(w.winRate*100).toFixed(1);return `Win rate ${sym}: <b class="${w.winRate>=.5?'buy':'sell'}">${pc}%</b> · ชนะ ${w.wins} / แพ้ ${w.losses} · สุทธิ <b class="${w.netPips>=0?'buy':'sell'}">${f1(w.netPips)} ${w.unit}</b>`};
-const WHY={NO_ZONE_INTERACTION:'ราคายังไม่เข้าโซน Supply/Demand ที่ระบบเฝ้าอยู่',ZONE_NOT_ACTIVE:'โซนที่เฝ้าอยู่หมดอายุหรือถูกทะลุแล้ว',STALE_DATA:'ข้อมูลราคาล่าช้า ระบบพักสัญญาณชั่วคราว',MISSING_CANDLE:'แท่งเทียนล่าสุดยังไม่เข้าระบบ',FEED_DISCREPANCY:'ราคาจากสองแหล่งไม่ตรงกัน ระบบพักสัญญาณ',NOT_ENOUGH_DATA:'ข้อมูลแท่งเทียนยังสะสมไม่พอ',TOUCH_HISTORY_INCOMPLETE:'ประวัติแท่งเทียนยังย้อนไปไม่ถึงตอนเกิดโซน',TOUCH_HISTORY_GAP:'แท่งเทียนขาดช่วง นับการแตะโซนไม่ได้',PA_NOT_CONFIRMED:'ราคาเข้าโซนแล้ว แต่แท่งเทียนยังไม่ยืนยันทิศทาง',RR_BELOW_MIN:'กำไรต่อความเสี่ยง (RR) ไม่ถึงเกณฑ์',RR_BLOCKED_BY_STRUCTURE:'มีแนวสวนทางใกล้เกินไป',VISION_DISAGREES:'AI อ่านกราฟแล้วไม่เห็นด้วย',DUPLICATE_IN_EPISODE:'ออกสัญญาณโซนนี้ไปแล้วในรอบนี้',STRATEGY_CONFLICT:'มีทั้ง BUY และ SELL พร้อมกัน จึงไม่เข้า',INSIDE_OPPOSING_ZONE:'จุดเข้าอยู่ในโซนฝั่งตรงข้าม',SL_TOO_WIDE:'Stop loss กว้างเกินที่กำหนด',SL_TOO_TIGHT:'Stop loss แคบเกินที่กำหนด',CLOSE_BEYOND_DISTAL:'แท่งเทียนปิดทะลุโซนไปแล้ว'};
-const whyTh=n=>!n?'ระบบยังไม่ได้วิเคราะห์ตลาดนี้ รอแท่ง M5 ปิดแท่งถัดไป':WHY[n.reason_code]||(String(n.reason_code).startsWith('MTF_')?'Timeframe ใหญ่ไม่เห็นด้วยกับทิศทางนี้':String(n.reason_code).startsWith('TOUCH_')?'ยังไม่ถึงจังหวะแตะโซนครั้งที่ 2 (ระบบรอ retest)':'ไม่ผ่านเงื่อนไข: '+n.reason_code);
+const winLine=sym=>{const pk=winPick(sym);if(!pk){const l=S.win.LIVE?.[sym];return 'Win rate '+sym+': ยังไม่มีไม้ที่ปิดแล้ว'+(l&&l.total?` · มี ${l.total} สัญญาณ (${l.open||0} กำลังเปิดอยู่ รอถึง TP หรือโดน SL)`:' · ยังไม่มีสัญญาณที่ถูกบันทึก')}const w=pk.w,pc=(w.winRate*100).toFixed(1);return `Win rate ${sym}${ORG_TH[pk.o]}: <b class="${w.winRate>=.5?'buy':'sell'}">${pc}%</b> · ชนะ ${w.wins} / แพ้ ${w.losses} · สุทธิ <b class="${w.netPips>=0?'buy':'sell'}">${f1(w.netPips)} ${w.unit}</b>`};
+const WHY={NO_ZONE_INTERACTION:'ราคายังไม่เข้าโซน Supply/Demand ที่ระบบเฝ้าอยู่',ZONE_NOT_ACTIVE:'โซนที่เฝ้าอยู่หมดอายุหรือถูกทะลุแล้ว',STALE_DATA:'ข้อมูลราคาล่าช้า ระบบพักสัญญาณชั่วคราว',MISSING_CANDLE:'แท่งเทียนล่าสุดยังไม่เข้าระบบ',FEED_DISCREPANCY:'ราคาจากสองแหล่งไม่ตรงกัน ระบบพักสัญญาณ',NOT_ENOUGH_DATA:'ข้อมูลแท่งเทียนยังสะสมไม่พอ',TOUCH_HISTORY_INCOMPLETE:'ประวัติแท่งเทียนยังย้อนไปไม่ถึงตอนเกิดโซน',TOUCH_HISTORY_GAP:'แท่งเทียนขาดช่วง นับการแตะโซนไม่ได้',PA_NOT_CONFIRMED:'ราคาเข้าโซนแล้ว แต่แท่งเทียนยังไม่ยืนยันทิศทาง',RR_BELOW_MIN:'กำไรต่อความเสี่ยง (RR) ไม่ถึงเกณฑ์',RR_BLOCKED_BY_STRUCTURE:'มีแนวสวนทางใกล้เกินไป',VISION_DISAGREES:'AI อ่านกราฟแล้วไม่เห็นด้วย',DUPLICATE_IN_EPISODE:'ออกสัญญาณโซนนี้ไปแล้วในรอบนี้',DUPLICATE_OPEN_ZONE:'โซนนี้มีสัญญาณที่ยังเปิดอยู่ ไม่ซ้อนไม้ในจุดเดิม',NO_AVERAGING:'มีไม้ทิศเดียวกันเปิดอยู่ และราคานี้แย่กว่าไม้เดิม ระบบไม่ถัวไม้',SL_NOT_CONFIGURED:'ยังไม่ได้ตั้ง Stop loss แบบคงที่ของตลาดนี้',STRATEGY_CONFLICT:'มีทั้ง BUY และ SELL พร้อมกัน จึงไม่เข้า',INSIDE_OPPOSING_ZONE:'จุดเข้าอยู่ในโซนฝั่งตรงข้าม',CLOSE_BEYOND_DISTAL:'แท่งเทียนปิดทะลุโซนไปแล้ว'};
+const whyTh=n=>!n?'ระบบยังไม่ได้วิเคราะห์ตลาดนี้ รอแท่ง M5 ปิดแท่งถัดไป':WHY[n.reason_code]||(String(n.reason_code).startsWith('MTF_')?'Timeframe ใหญ่ไม่เห็นด้วยกับทิศทางนี้':String(n.reason_code).startsWith('TOUCH_')?'ราคายังไม่อยู่ในจังหวะแตะโซน (ระบบเข้าได้ที่การแตะครั้งที่ 1–3 ขณะราคาอยู่ในโซน)':'ไม่ผ่านเงื่อนไข: '+n.reason_code);
 function bigCard(sym){const s=sigOf(sym),dir=s?s.direction:'WAIT',nt=S.status?.symbols?.[sym]?.lastNoTrade,last=(S.sigAll[sym]||[]).find(x=>x.origin==='LIVE'&&x!==s),f=n=>fxs(sym,n);
  const body=s?`<div class="lv"><div><small>Entry · ${esc(s.entry_type)}</small><b>${f(s.entry_low)}${s.entry_high!==s.entry_low?' – '+f(s.entry_high):''}</b></div><div><small>Stop loss</small><b class="sell">${f(s.sl)}</b></div><div><small>TP1</small><b class="buy">${f(s.tp1)}</b></div><div><small>TP2</small><b class="buy">${f(s.tp2)}</b></div><div><small>TP3</small><b class="buy">${f(s.tp3)}</b></div><div><small>RR (TP1)</small><b>1 : ${Number(s.rr).toFixed(2)}</b></div></div><button class="btn" style="justify-self:start;margin-top:8px" data-detail="${esc(s.id)}">รายละเอียดสัญญาณ</button>`
   :`<div class="why"><b>ทำไมยังไม่มีสัญญาณ</b><br>${whyTh(nt)}${nt?`<div class="mono">${esc(nt.reason_code)} · ขั้น ${esc(nt.stage)} · วิเคราะห์เมื่อ ${agoTh(nt.created_at)}</div>`:''}</div>`;
@@ -450,10 +472,9 @@ function drawChart(el,candles,sym){const live=pxOf(sym);const pts=candles.map(c=
   tip.style.left=Math.max(0,Math.min(r.width-tip.offsetWidth,X(i)/W*r.width-tip.offsetWidth/2))+'px'};
  const lv=()=>{cx.style.display=cd.style.display='none';tip.style.display='none'};svg.addEventListener('pointermove',mv);svg.addEventListener('pointerdown',mv);svg.addEventListener('pointerleave',lv)}
 async function drawOv(force){const sym=S.sym,tf=S.cTf,el=$('#wChart');if(!el)return;try{const c=await loadChart(sym,tf,force);if(S.view!=='overview'||sym!==S.sym||tf!==S.cTf)return;drawChart(el,c,sym)}catch(e){if(e.message!=='unauthorized')errBox(el,e,()=>drawOv(true))}}
-function paintWin(){if(S.view!=='overview')return;const w=S.win.LIVE||{};$('#wWin').innerHTML=SYMS.map(x=>winCard(x,w[x])).join('');
- $('#wWinNote').textContent='นับเฉพาะไม้ที่ปิดแล้ว: ชนะ = ถึง TP1 · แพ้ = โดน SL เดิม · ไม่นับไม้ที่ยังเปิด / ไม่ถูก fill / หมดเวลา · แต่ละตลาดนับแยกกัน และหน่วยกำไรต่างกัน (ทอง = pips 0.10 · BTC = points $1 · EURUSD = pips 0.0001) จึงไม่นำมาบวกรวมกัน';paintTiles()}
-function paintTiles(){const w=S.win.LIVE?.[S.sym],s=sigOf(S.sym),d=s?s.direction:'WAIT',adm=S.me?.role==='admin';
- const T=[['live','สัญญาณ',S.sym,`<span class="d-${d}">${d}</span>`],['news','News','ค้นหาสินทรัพย์ · ความน่าจะเป็น','วิเคราะห์'],['history','ประวัติสัญญาณ','ทุกตลาด · กรองได้','ดูย้อนหลัง'],['analytics','สถิติ & Win rate',S.sym,w&&w.resolved?(w.winRate*100).toFixed(1)+'%':'—'],['system','สถานะระบบ','ฟีด · AI · การเชื่อมต่อ',$('#tFeed')?.textContent||'—'],['settings','ตั้งค่า','ธีม · การแจ้งเตือน','']];
+function paintWin(){if(S.view!=='overview')return;paintTiles()}
+function paintTiles(){const pk=winPick(S.sym),w=pk&&pk.w,l0=S.win.LIVE?.[S.sym],s=sigOf(S.sym),d=s?s.direction:'WAIT',adm=S.me?.role==='admin';
+ const T=[['live','สัญญาณ',S.sym,`<span class="d-${d}">${d}</span>`],['news','News','ค้นหาสินทรัพย์ · ความน่าจะเป็น','วิเคราะห์'],['history','ประวัติสัญญาณ','ทุกตลาด · กรองได้','ดูย้อนหลัง'],['analytics','สถิติ & Win rate',S.sym,w&&w.resolved?(w.winRate*100).toFixed(1)+'%'+(pk.o==='LIVE'?'':ORG_TH[pk.o]):(l0&&l0.total?l0.total+' สัญญาณ':'รอไม้แรก')],['system','สถานะระบบ','ฟีด · AI · การเชื่อมต่อ',$('#tFeed')?.textContent||'—'],['settings','ตั้งค่า','ธีม · การแจ้งเตือน','']];
  if(adm)T.push(['admin','จัดการ License Key','เฉพาะแอดมิน','']);
  $('#wTiles').innerHTML=T.map(([k,t,sub,v])=>`<button class="tile" data-v="${k}"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg></span><span><b>${t}</b><br><span class="t">${sub}</span></span><span class="tv">${v}</span></button>`).join('');
  $$('#wTiles .tile').forEach(b=>b.onclick=()=>go(b.dataset.v))}
@@ -461,8 +482,7 @@ function renderOverview(){banners();const m=S.me||{};$('#wHi').textContent=greet
  $('#wSym').innerHTML=SYMS.map(x=>`<option${x===S.sym?' selected':''}>${x}</option>`).join('');$('#wSym').onchange=e=>setSym(e.target.value);
  seg($('#wTf'),['M5','H1'],()=>S.cTf,v=>{S.cTf=v;lsSet('noar.ctf',v);drawOv(true)});$('#wPx').setAttribute('data-px',S.sym);
  const s=sigOf(S.sym),d=s?s.direction:'WAIT';$('#wFoot').innerHTML=`<span class="chip"><i class="dot" data-lv="${S.sym}"></i><span data-lt="${S.sym}">—</span></span><span>อัปเดต <b class="mono" data-at="${S.sym}">—</b></span><span>สัญญาณตอนนี้ <b class="d-${d}">${d}</b></span><span class="mut">${S.cTf==='M5'?'M5 ย้อนหลัง ~8 ชม.':'H1 ย้อนหลัง ~4 วัน'} · ปลายเส้น = ราคาสด</span>`;
- $('#wAcc').innerHTML=kv('สถานะ · Role',m.role==='admin'?'<b class="warn">Admin</b>':'Member')+kv('หมดอายุ · Expires',m.expires?esc(String(m.expires).slice(0,10)):'ไม่มีวันหมดอายุ · Never');
- paintTiles();paintWin();paintLive();drawOv();loadWin().then(paintWin).catch(()=>{})}
+ paintTiles();paintWin();paintLive();drawOv();loadAllWin().then(paintWin).catch(()=>{})}
 function bindDetail(root){$$('[data-detail]',root).forEach(b=>b.onclick=()=>showSignal(b.dataset.detail))}
 async function showSignal(id){try{const r=await api('/api/signals/'+encodeURIComponent(id));const s=r.signal;const fx=n=>fxs(s.symbol||S.sym,n);
  modal(`<h3 style="margin-top:0">${badge(s.direction)} ${esc(s.symbol)} ${s.tf} ${stBadge(s.state)}</h3>${sigCard(s,false)}${kv('Strategy version',esc(s.strategy_version))}${kv('AI model',esc(s.ai_model||'—'))}${kv('Origin',s.origin)}${kv('Zone',esc(s.zone_id))}
@@ -470,7 +490,7 @@ async function showSignal(id){try{const r=await api('/api/signals/'+encodeURICom
  <h4>State history</h4>${r.events.length?r.events.map(e=>`<div class="kv"><span>${esc(e.from_state||'—')} → ${esc(e.to_state)}</span><span class="mono mut">${tstr(e.ts)}${e.price!=null?' @ '+fx(e.price):''}${e.note?' · '+esc(e.note):''}</span></div>`).join(''):'<div class="mut">No state changes recorded.</div>'}
  ${s.risk?`<h4>Risk sizing</h4><pre class="js">${esc(JSON.stringify(s.risk,null,1))}</pre>`:''}`)}catch(e){toast('error','Signal',e.message)}}
 function renderLive(){banners();$('#lSym').innerHTML=SYMS.map(x=>`<option${x===S.sym?' selected':''}>${x}</option>`).join('');$('#lSym').onchange=e=>setSym(e.target.value);$('#lDot').dataset.lv=S.sym;$('#lLt').dataset.lt=S.sym;
- $('#lBig').innerHTML=bigCard(S.sym);bindDetail($('#lBig'));paintLive();loadWin().then(()=>{const e=$('#lWin');if(S.view==='live'&&e)e.innerHTML=winLine(S.sym)}).catch(()=>{})}
+ $('#lBig').innerHTML=bigCard(S.sym);bindDetail($('#lBig'));paintLive();loadAllWin().then(()=>{const e=$('#lWin');if(S.view==='live'&&e)e.innerHTML=winLine(S.sym)}).catch(()=>{})}
 const outCls=o=>o==='WIN'?'b-win':o==='LOSS'?'b-loss':o==='OPEN'?'b-st':'b-void',outTxt=o=>o==='NOT_FILLED'||o==='TIMEOUT'?'VOID':o;
 const plTxt=p=>p?`<span class="mono ${p.value>=0?'pl-pos':'pl-neg'}">${f1(p.value)} ${p.unit}</span>`:'<span class="mut">—</span>';
 async function loadHistory(more){const q=new URLSearchParams({limit:'200'}),sy=$('#hSym').value,d=$('#hDir').value,tf=$('#hTf').value,og=$('#hOrg').value;if(sy)q.set('symbol',sy);if(d)q.set('direction',d);if(tf)q.set('tf',tf);if(og)q.set('origin',og);if(more&&S.hOldest!=null)q.set('before',S.hOldest);
@@ -517,7 +537,7 @@ function renderSettings(){seg($('#sTheme'),['dark','light'],()=>S.theme,setTheme
  {const m=S.me;$('#sSess').innerHTML=m?kv('Role',m.role==='admin'?'<b class="warn">Admin</b>':'Member')+(m.name&&m.role!=='admin'?kv('Name',esc(m.name)):'')+(m.role==='admin'?'':kv('License key','<span class="mono">'+esc(m.key)+'</span>'))+(m.activated?kv('First used',esc(String(m.activated).slice(0,10))):'')+kv('Expires',m.expires?esc(String(m.expires).slice(0,10)):'Never'):''}
  $('#sNotif').innerHTML=NOTIFY.map(([k,l])=>`<label class="kv"><span>${l}</span><input type="checkbox" data-k="${k}" ${S.prefs[k]!==false?'checked':''}></label>`).join('')+`<div style="margin-top:8px"><button class="btn" id="nTest">Send test toast</button></div>`;
  $$('#sNotif input').forEach(i=>i.onchange=()=>{S.prefs[i.dataset.k]=i.checked;lsSet('noar.prefs',JSON.stringify(S.prefs))});$('#nTest').onclick=()=>toast('info','Test notification','Toasts are working.');
- const c=S.status?.config;$('#sCfg').innerHTML=c?[['Market',S.sym],['Timeframes','M5 entry · M15 · H1'],['AI reading model',c.models.vision],['Min RR',c.minRR],['TP multiples',c.tpRR],['SL min / max',(c.slMin||'not set')+' / '+(c.slMax||'not set')],['Risk %',c.riskPct||'not set'],['Signal expiry (M5 bars)',c.expiryBars],['Data providers','Yahoo (primary) · Binance (cross-check, tolerance '+(c.discrepancyTolerance??'—')+')'],['Feed watchdog','Market-data job must report within '+c.feedMaxAgeSeconds+' s']].map(([a,b])=>kv(a,esc(b))).join('')+'<div class="mut" style="margin-top:6px">Credentials are never sent to the browser.</div>':'<div class="state">Loading…</div>'}
+ const c=S.status?.config;$('#sCfg').innerHTML=c?[['Market',S.sym],['Timeframes','M5 entry · M15 zones · H1 / H4 trend'],['AI reading model',c.models.vision],['Min RR',c.minRR],['TP multiples',c.tpRR],['Stop loss (fixed)',c.slFixed||'per-symbol ATR / % stop'],['Risk %',c.riskPct||'not set'],['Signal expiry (M5 bars)',c.expiryBars],['Data providers','Yahoo (primary) · Binance (cross-check, tolerance '+(c.discrepancyTolerance??'—')+')'],['Feed watchdog','Market-data job must report within '+c.feedMaxAgeSeconds+' s']].map(([a,b])=>kv(a,esc(b))).join('')+'<div class="mut" style="margin-top:6px">Credentials are never sent to the browser.</div>':'<div class="state">Loading…</div>'}
 $('#sOut').onclick=askSignOut;
 
 const KST={ACTIVE:'b-win',UNUSED:'b-st',EXPIRED:'b-loss'},dshort=s=>s?String(s).slice(0,10):'—';
@@ -621,7 +641,15 @@ async function onEvent(m){if(m.channel==='market'){if(m.type==='tick'){S.ticks[m
  else if(m.channel==='signal'){S.winAt={};S.hLoaded=false;const sy=m.data.symbol||S.sym;try{await loadSignalsFor(sy,sy===S.sym?200:30)}catch{}render(S.view)}
  else if(m.channel==='system'){if(m.type==='ai_status')S.aiFailedAt=m.ts;try{await loadStatus()}catch{}render(S.view)}}
 
-function paintUser(){const m=S.me;if(!m)return;const adm=m.role==='admin';$$('#nav [data-admin]').forEach(e=>e.hidden=!adm);$('#tUser').innerHTML=`<span class="badge ${adm?'b-admin':'b-member'}">${adm?'ADMIN':'MEMBER'}</span><span class="hide-s">${esc(m.name||'')}</span>`}
+function paintUserPop(){const m=S.me;if(!m)return;const adm=m.role==='admin';const nm=m.name||(adm?'Admin':'Member');
+ $('#uAv').textContent=(nm.trim()[0]||'?').toUpperCase();
+ $('#uPop').innerHTML=`<h4>${esc(nm)}</h4>`+kv('สถานะ · Role',adm?'<b class="warn">Admin</b>':'Member')+kv('หมดอายุ · Expires',m.expires?esc(String(m.expires).slice(0,10)):'ไม่มีวันหมดอายุ · Never')+(adm||!m.key?'':kv('License key','<span class="mono">'+esc(m.key)+'</span>'))+'<button class="btn" id="uOut">Sign out</button>';
+ const o=$('#uOut');if(o)o.onclick=()=>{closeUserPop();askSignOut()}}
+function closeUserPop(){const p=$('#uPop'),b=$('#uBtn');if(p)p.hidden=true;if(b)b.setAttribute('aria-expanded','false')}
+function toggleUserPop(){const p=$('#uPop'),b=$('#uBtn');const open=p.hidden;if(open)paintUserPop();p.hidden=!open;b.setAttribute('aria-expanded',String(open))}
+$('#uBtn').onclick=e=>{e.stopPropagation();toggleUserPop()};
+document.addEventListener('click',e=>{if(!e.target.closest('.uwrap'))closeUserPop()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeUserPop()});
+function paintUser(){const m=S.me;if(!m)return;const adm=m.role==='admin';paintUserPop();$$('#nav [data-admin]').forEach(e=>e.hidden=!adm);$('#tUser').innerHTML=`<span class="badge ${adm?'b-admin':'b-member'}">${adm?'ADMIN':'MEMBER'}</span><span class="hide-s">${esc(m.name||'')}</span>`}
 async function signOut(){stopped=true;try{ws&&ws.close()}catch{}try{await fetch('/api/logout',{method:'POST'})}catch{}location.replace('/login')}
 async function askSignOut(){if(await confirmDlg('Sign out of NOAR-AI?'))signOut()}
 function start(){stopped=false;retry=0;S.hsFail=0;S.seq=null;S.instance=null;go(location.hash.slice(1)||'overview');loadAll();wsConnect()}

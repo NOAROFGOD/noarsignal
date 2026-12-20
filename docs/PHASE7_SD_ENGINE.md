@@ -24,7 +24,7 @@ The first return during the departure leg is not a touch. Touch 1 = record only;
 
 ## Tested
 All four patterns, boundaries per formation, no zone on weak departure/no base, touch counting (one episode across several candles, brief exit = same episode,
-second touch eligible, third not), invalidation by close vs wick, expiry, ranking/shadowing, and the causality property (prefix results equal full-run results).
+entries on touches 1-3 by default, a configurable stricter window), invalidation by close vs wick, expiry, ranking/shadowing, and the causality property (prefix results equal full-run results).
 
 ## Limits (honest)
 Synthetic candles only; thresholds are starting values, not tuned on XAUUSD. "Timeframe relevance" and "historical reactions" are captured as data (tf, reactions)
