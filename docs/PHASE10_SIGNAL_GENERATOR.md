@@ -1,0 +1,51 @@
+# Phase 10 — Entry, Stop Loss, Take Profit and the Signal Generator
+
+Files: `src/engine/signal.ts` (pure engine), `src/engine/sd.ts` (+`fineTouches`, `fineEntryEligibility`), `src/pipeline.ts` (load → gates → persist → broadcast),
+`migrations/0003_signals.sql`, routes in `src/index.ts`, tests `tests/signal.test.ts` (24), `tests/pipeline.test.ts` (8, real SQLite with the real migrations via `tests/d1-shim.ts`). 115 tests total, all pass.
+This is a signal generator only. Nothing opens, modifies or closes an order.
+
+## Gate order (first failing gate stops a candidate; the furthest-reaching failure becomes the NO TRADE reason)
+1. **DATA** (caller): missing candle, stale (per timeframe), unresolved MT5/external discrepancy, wall-clock staleness → `NO TRADE`, and no zone/structure state is written from unreliable data.
+2. **ZONE**: the last closed M5 candle must be inside an ACTIVE zone (any of H1/M15/M5).
+3. **TOUCH**: second touch episode only, counted at **M5 resolution** while in progress on the last candle (`fineTouches`). Separation is scaled by the zone's timeframe (an H1 zone needs 3 H1 bars = 36 M5 bars away). One signal per zone per episode. Zones whose life is not fully covered by loaded M5 history, or that span a missing-candle gap, are refused (`TOUCH_HISTORY_INCOMPLETE/GAP`) because the touch count cannot be trusted.
+4. **PA**: `paConfirmation` on the closed M5 candle, with context.
+5. **MTF**: `evaluateMtf` (Phase 8). Anything ambiguous is NO TRADE.
+6. **ENTRY / SL**: structural stop, then the configured distance bounds.
+7. **RR**: TPs and minimum RR, room to opposing structure.
+8. **VISION**: caution or veto only.
+
+## Entry
+`MARKET` when the signal candle closed inside the zone or within `MARKET_MAX_CTX` (0.5) context ranges beyond the proximal edge: entry = close (BUY adds the spread, because MT5 candles are bid). Otherwise `LIMIT` at the proximal edge (price already left; wait for a retest, expires with the signal). There is no fallback from one to the other: the method is chosen once from context.
+
+## Stop loss (structural, never forced)
+Structural level = zone distal edge, or the signal candle's extreme if it pierced the distal edge (whichever is further). SL = that level ± `SL_BUFFER_CTX` × M5 context range (SELL also adds the spread, as SELL stops trigger on ask), rounded **outward**. If `SL_MIN_DISTANCE`/`SL_MAX_DISTANCE` are set and the distance violates them the trade is rejected (`SL_TOO_WIDE`/`SL_TOO_TIGHT`). **Those two numbers are deliberately empty** (you said the exact distance is yours to set). While both are empty, every signal carries the caution "SL distance constraint is not configured".
+
+## Take profit and RR
+TP1/TP2/TP3 = entry ± `TP_RR` × actual risk (default 1.5 / 2.5 / 4), rounded so the realised RR is never below the target (TP1 is therefore ≥ `MIN_RR` after rounding). `signals.rr` stores RR to TP1; all three are in `details_json.rrTargets`.
+Room check: the nearest opposing structure (opposing ACTIVE zone edge on any timeframe, unbroken M15/H1 swing) must leave ≥ `MIN_RR`·R, otherwise `RR_BLOCKED_BY_STRUCTURE`. If TP2/TP3 lie beyond that structure the signal is still valid but carries a caution and `tpBeyondStructure` flags. Entering inside an opposing zone is `INSIDE_OPPOSING_ZONE`.
+Trailing: advisory data on the signal (`MOVE_SL_TO_ENTRY` after TP1; trail behind the latest confirmed M5 swing after TP2, never loosening, never past TP1). `trailRecommendation()` computes the level; Phase 13 tracking will call it.
+
+## Risk / position size
+`positionSize` returns a result only when balance, risk %, tick size, tick value, volume min/step/max and currency are ALL configured. Lots are floored to the step and never rounded up past the risk; below one minimum lot gives `lots: null` with a note. `MAX_RISK_AMOUNT` caps the risk. Nothing assumes a broker's contract.
+
+## Vision contract (from Phase 9)
+Called only once a deterministic candidate exists (M5 + the zone's timeframe, cached per candle). `DISAGREES` vetoes (`VISION_DISAGREES`, set `VISION_VETO=false` to downgrade to a caution); `REJECTED/UNAVAILABLE` add a caution; `REQUIRE_VISION=true` makes a usable reading mandatory. Vision never changes entry, SL, TP or direction (tested).
+
+## Persistence and broadcast
+Signal + its `CONFIRMED` event are written in one batch (`INSERT OR IGNORE`, id is deterministic from symbol, candle, direction, zone and origin), so queue retries cannot duplicate. NO TRADE is logged once per candle with stage and per-candidate reasons. Zones (with M5-resolution touch counts and episodes) and structure points are upserted. Broadcasts: `signal/signal_confirmed` (dedupeKey `signal:<id>`) and `candle_close/analysis` for every analysed candle; the hub drops repeated keys. A failed broadcast never fails the analysis.
+Spread comes from the EA tick stored at each closed M5 (`settings.mt5.last_tick`, one write per 5 minutes, used only if within 120 s of the candle close); unknown spread is disclosed as a caution.
+
+## API
+`GET /api/signals` (filters: state, origin, direction, tf, before, limit) · `GET /api/signals/:id` (with events) · `GET /api/zones` · `GET /api/structure` (viewer) · `POST /api/analysis/run {symbol, candleTs?}` (admin; always origin `PAPER`, skips the wall-clock freshness check).
+
+## Design decisions you may want to change
+- All new signals start `CONFIRMED`. `WAITING` stays in the state machine but is not produced here; Phase 13 decides when a LIMIT signal becomes `ACTIVE`.
+- If valid BUY and SELL setups coexist on one candle the engine returns `STRATEGY_CONFLICT`. I could not construct that case with the current entry rules (the opposing-zone check removes it first), so that branch is defensive and **untested**.
+- Only one signal per zone per touch episode; no global cap on simultaneous open signals yet.
+
+## Not verified (be aware)
+- No `tsc` run (workers-types not installable here): run `npm install && npm run typecheck`.
+- Not run against real D1, Queues or the Durable Object. Pipeline tests use real SQLite (`node:sqlite`) with the actual migrations, but D1-specific behaviour (batch limits, subrequest counts per invocation) is untested. A Worker invocation does ~10 D1 calls plus batches of up to 80 statements; check the limits of your plan.
+- The HTTP routes in `index.ts` have no automated tests (the file imports `cloudflare:workers`, which Node cannot load).
+- All fixtures are synthetic. The tests prove rule enforcement, not that the strategy is profitable. Defaults (`slBufferCtx`, `marketMaxCtx`, TP multiples, 12-bar expiry) are my starting values for Phase 14 to evaluate.
+- The window (1500 M5 / 600 M15 / 300 H1 bars) means zones older than ~5 days of M5 are refused rather than guessed.
