@@ -80,25 +80,42 @@ test('admin session: app starts, no Authorization header anywhere, WebSocket is 
   assert.equal(JSON.stringify(r.sockets[0].protocols), '["noar.v1"]');   // no bearer.<token>: the session cookie authenticates the handshake
 });
 
-test('member session shows MEMBER and hides the backtest form', async () => {
+test('member session shows MEMBER and the Welcome page greets by name', async () => {
   const r = await run({ me: { status: 200, body: member } });
   assert.match(String(r.el('#tUser').innerHTML), /MEMBER/);
   assert.match(String(r.el('#tUser').innerHTML), /Somchai/);
-  vm.runInContext("S.me.role==='admin'", r.ctx); // sanity: state is reachable
-  await vm.runInContext('renderBacktest()', r.ctx);
-  assert.equal(r.el('#btForm').hidden, true); assert.equal(r.el('#btNote').hidden, false);
+  assert.match(String(r.el('#wHi').textContent), /Somchai/);
+  assert.equal(vm.runInContext("VIEWS.map((v) => v[0]).join()", r.ctx), 'overview,live,history,analytics,system,settings,admin', 'Signal System is the 2nd page; removed pages are gone');
 });
 
-test('admin sees the backtest form', async () => {
+test('Signal System: BUY/SELL (or WAIT) + live price + update time per market, no chart', async () => {
   const r = await run({ me: { status: 200, body: admin } });
-  await vm.runInContext('renderBacktest()', r.ctx);
-  assert.equal(r.el('#btForm').hidden, false); assert.equal(r.el('#btNote').hidden, true);
+  const now = Math.floor(Date.now() / 1000);
+  vm.runInContext(`S.sigAll.BTCUSD=[{id:'s1',origin:'LIVE',direction:'BUY',state:'CONFIRMED',tf:'M5',created_at:${now},expires_at:${now + 600},symbol:'BTCUSD'}];` +
+    `S.sigAll.XAUUSD=[{id:'s2',origin:'LIVE',direction:'SELL',state:'SL_HIT',tf:'M5',created_at:${now},expires_at:${now},symbol:'XAUUSD'}]`, r.ctx);
+  assert.equal(vm.runInContext("sigOf('BTCUSD').direction", r.ctx), 'BUY');
+  assert.equal(vm.runInContext("sigOf('XAUUSD')", r.ctx), null, 'a finished signal is WAIT, never shown as an active BUY/SELL');
+  assert.equal(vm.runInContext("sigOf('EURUSD')", r.ctx), null);
+  const html = vm.runInContext("mkCard('BTCUSD', true)", r.ctx) as string;
+  assert.match(html, /d-BUY/); assert.match(html, /data-px=\"BTCUSD\"/); assert.match(html, /data-at=\"BTCUSD\"/); assert.ok(!/canvas/.test(html));
+  assert.match(vm.runInContext("mkCard('EURUSD', true)", r.ctx) as string, /d-WAIT/);
+});
+
+test('live price: the newest of tick / stored tick / last candle wins, BTC+EUR are LIVE only when the tick is fresh', async () => {
+  const r = await run({ me: { status: 200, body: admin } });
+  const now = Math.floor(Date.now() / 1000);
+  await vm.runInContext(`onEvent({channel:'market',type:'tick',data:{symbol:'BTCUSD',bid:46500.5,ask:46500.6,spread:0.1,source:'binance',sentAt:${now}}})`, r.ctx);
+  assert.equal(vm.runInContext("pxOf('BTCUSD').v", r.ctx), 46500.5);
+  assert.equal(vm.runInContext("liveOf('BTCUSD', pxOf('BTCUSD'))[1]", r.ctx), 'LIVE');
+  vm.runInContext(`S.ticks.BTCUSD.sentAt=${now - 120}`, r.ctx);
+  assert.equal(vm.runInContext("liveOf('BTCUSD', pxOf('BTCUSD'))[1]", r.ctx), 'ล่าช้า', 'a stale stream is flagged, not shown as live');
+  vm.runInContext(`S.last.XAUUSD={ts:${now - 600},c:2650.12,closed:true}`, r.ctx);
+  assert.equal(vm.runInContext("pxOf('XAUUSD').v", r.ctx), 2650.12, 'gold keeps using the M5 feed');
 });
 
 test('corrupt localStorage (bad prefs JSON, unknown timeframe/theme) cannot break start-up', async () => {
   const r = await run({ me: { status: 200, body: admin }, ls: { 'noar.prefs': '{bad', 'noar.tf': 'M1', 'noar.theme': 'neon', 'noar.sym': 'DOGE' } });
   assert.equal(r.replaced.length, 0);
-  assert.equal(vm.runInContext('S.tf', r.ctx), 'M5');
   assert.equal(vm.runInContext('S.theme', r.ctx), 'dark');
   assert.equal(vm.runInContext('S.sym', r.ctx), 'XAUUSD', 'unknown saved symbol falls back');
   assert.ok(r.calls.some((c) => c.url.startsWith('/api/market/candles?tf=M5')));
@@ -124,7 +141,7 @@ test('switching market reloads data for that symbol only, and a tick for another
   const before = r.calls.length; await vm.runInContext("setSym('EURUSD')", r.ctx);
   for (let i = 0; i < 10; i++) await new Promise((x) => setImmediate(x));
   const after = r.calls.slice(before).map((c) => c.url);
-  assert.ok(after.some((u) => u.startsWith('/api/market/candles') && u.includes('symbol=EURUSD')) && after.some((u) => u.startsWith('/api/signals?symbol=EURUSD')) && after.some((u) => u.startsWith('/api/zones?symbol=EURUSD')));
+  assert.ok(after.some((u) => u.startsWith('/api/market/candles') && u.includes('symbol=EURUSD')) && after.some((u) => u.startsWith('/api/signals?symbol=EURUSD')) && !after.some((u) => u.startsWith('/api/zones')));
   assert.ok(!after.some((u) => u.includes('XAUUSD')));
   assert.equal(vm.runInContext('S.tick.bid', r.ctx), 1.17, 'the latest tick seen earlier is shown immediately');
   assert.equal(r.ls.get('noar.sym'), 'EURUSD');
