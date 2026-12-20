@@ -1,3 +1,5 @@
+> **v6 note:** Vision AI, position sizing and trailing-stop recommendations were removed (see STRATEGY.md). Any mention of them below is historical.
+
 # Phase 11 — Real-time WebSocket broadcasting
 
 Files: `src/realtime/{protocol,hub-core,client,events,notify}.ts`, `src/live-hub.ts` (Durable Object shell), `src/lib/broadcast.ts`, `src/lib/feed-watch.ts`, routes/cron in `src/index.ts`.

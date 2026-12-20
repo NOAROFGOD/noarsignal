@@ -9,7 +9,7 @@ import { outcomeOf, sessionOf } from '../lib/analytics.ts';
  * Historical simulator (requirement 19). It replays the SAME engine the live pipeline uses, one closed M5 candle at a time.
  * No look-ahead: for the bar analysed at close time T the engine receives only candles that closed at or before T (the same windows as live,
  * M5 1500 / M15 600 / H1 300). Outcomes are tracked afterwards with the live tracker rules, using later candles ONLY to resolve that
- * signal - never to decide whether to create one. Not simulated: the AI vision check (deterministic engine only), the live feed-discrepancy
+ * signal - never to decide whether to create one. Not simulated: the live feed-discrepancy
  * gate, swaps, partial fills, requotes. Spread is one configured constant (historical spread is not stored); slippage is configured.
  */
 export interface BtParams { symbol: string; cfg: SignalConfig; spread: number; slippage: number; sessions: string[] | null; maxHoldBars: number; staleToleranceSeconds: number }
@@ -36,7 +36,7 @@ export interface RecentSignal { zoneId: string; candleTs: number; direction?: 'B
 export function analyseBars(m5: Candle[], m15: Candle[], h1: Candle[], fromTs: number, toTs: number, p: BtParams, recent: RecentSignal[],
   memo: Map<string, TfView>, deadline: number | null, stats: BarStats): { trades: BtTrade[]; nextTs: number | null } {
   const trades: BtTrade[] = []; const horizon = TRACK_HORIZON_BARS(p.cfg, p.maxHoldBars);
-  const cfg: SignalConfig = { ...p.cfg, requireVision: false };
+  const cfg: SignalConfig = p.cfg;
   for (let i = upper(m5, fromTs - 1); i < m5.length; i++) {
     const t = m5[i].ts; if (t > toTs) return { trades, nextTs: null };
     if (deadline != null && Date.now() > deadline) return { trades, nextTs: t };
@@ -48,7 +48,7 @@ export function analyseBars(m5: Candle[], m15: Candle[], h1: Candle[], fromTs: n
     const data = stale.length ? { ok: false, code: 'STALE_DATA', reason: `${stale.join(', ')} candles are behind` } : { ok: true };
     if (!data.ok) stats.dataNotOk++;
     stats.analysed++;
-    const res: GenerationResult = generateSignal({ symbol: p.symbol, views, asOfTs: asOf, spread: p.spread, data, recentSignals: recent.filter((r) => r.candleTs !== t), openSignals: recent.filter((r) => r.direction && r.entryPrice != null && r.candleTs < t && (r.closedAt == null || r.closedAt > asOf)).map((r) => ({ zoneId: r.zoneId, direction: r.direction!, entryPrice: r.entryPrice! })), origin: 'PAPER', risk: null, cfg, m5Gaps: m5Gaps(w5, p.symbol) });
+    const res: GenerationResult = generateSignal({ symbol: p.symbol, views, asOfTs: asOf, spread: p.spread, data, recentSignals: recent.filter((r) => r.candleTs !== t), openSignals: recent.filter((r) => r.direction && r.entryPrice != null && r.candleTs < t && (r.closedAt == null || r.closedAt > asOf)).map((r) => ({ zoneId: r.zoneId, direction: r.direction!, entryPrice: r.entryPrice! })), origin: 'PAPER', cfg, m5Gaps: m5Gaps(w5, p.symbol) });
     if (res.kind !== 'SIGNAL') { stats.noTrade++; continue; }
     if (p.sessions && !p.sessions.includes(sessionOf(res.createdAt))) { stats.skippedSession++; continue; }
     const zone = views[res.zoneTf].zones.find((z) => z.id === res.zoneId);

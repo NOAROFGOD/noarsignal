@@ -25,7 +25,7 @@ export async function startBacktest(env: E, input: StartInput, now = Math.floor(
   if (!isDays || !oosDays || !Number.isInteger(isDays) || !Number.isInteger(oosDays) || isDays < 7 || oosDays < 7) return { ok: false, error: 'isDays and oosDays must be integers >= 7' };
   let sessions: string[] | null = null;
   if (input.sessions != null) { const ok = ['Asia', 'London', 'London/NY', 'New York', 'Late NY']; if (!Array.isArray(input.sessions) || input.sessions.some((s) => !ok.includes(s as string))) return { ok: false, error: `sessions must be a subset of ${ok.join(', ')}` }; sessions = input.sessions as string[]; }
-  const base = parseSignalConfig(symbolEnv(env, symbol) as unknown as Record<string, string | undefined>); const cfg: SignalConfig = { ...base, requireVision: false };
+  const base = parseSignalConfig(symbolEnv(env, symbol) as unknown as Record<string, string | undefined>); const cfg: SignalConfig = { ...base };
   const ov: Record<string, number | null> = {};
   if (input.overrides != null) {
     if (typeof input.overrides !== 'object' || Array.isArray(input.overrides)) return { ok: false, error: 'overrides must be an object' };
@@ -48,7 +48,7 @@ export async function startBacktest(env: E, input: StartInput, now = Math.floor(
   const first = await env.DB.prepare('SELECT MIN(ts) AS ts FROM candles WHERE symbol=? AND tf=\'M5\' AND source=? AND closed=1 AND ts>=?').bind(symbol, primarySource(symbol), from).first<{ ts: number }>();
   const id = `bt-${now}-${Math.random().toString(36).slice(2, 7)}`;
   const params = { spread, slippage, sessions, overrides: ov, isDays, oosDays, maxHoldBars: Number(env.MAX_TRACK_BARS) > 0 ? Number(env.MAX_TRACK_BARS) : 288, staleToleranceSeconds: Number(env.STALE_CANDLE_SECONDS) || 90, cfg,
-    excluded: 'AI vision is not simulated; feed-discrepancy gate not simulated; swaps/partial fills not modelled' };
+    excluded: 'feed-discrepancy gate not simulated; swaps/partial fills not modelled' };
   await env.DB.prepare('INSERT INTO backtest_runs(id,status,symbol,params_json,req_from,req_to,from_ts,to_ts,cursor_ts,data_json,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
     .bind(id, 'RUNNING', symbol, JSON.stringify(params), reqFrom, reqTo, from, to, first!.ts, JSON.stringify(dq), now).run();
   // retention: keep the newest MAX_RUNS finished runs

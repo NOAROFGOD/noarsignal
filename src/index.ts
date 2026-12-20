@@ -4,7 +4,6 @@ import { SYMBOL_IDS, DEFAULT_SYMBOL, SYMBOLS, primarySource, tickKey } from './s
 import { bearer, roleFor, allowed } from './lib/auth.ts';
 import { RateLimiter } from './lib/rate-limit.ts';
 import { login, logout, resolveSession, sessionIdFrom, sessionCookie, sameOrigin, type Me } from './lib/session.ts';
-import { analyzeChart } from './ai/vision-service.ts';
 import { runAnalysis } from './pipeline.ts';
 import { normalizeSymbol } from './lib/candles.ts';
 import { runTracker } from './lib/track-run.ts';
@@ -16,7 +15,7 @@ import { runFeedIngest } from './lib/feed-ingest.ts';
 import { createKeys, deleteKey, KeyError, listKeys, updateKey } from './lib/keys.ts';
 import { extractLiveToken, originAllowed } from './realtime/protocol.ts';
 import { analyzeSymbol, searchNews, NewsError, normalizeQuery } from './lib/news.ts';
-import type { AnalysisJob, Env, Role, Timeframe } from './types.ts';
+import type { AnalysisJob, Env, Role } from './types.ts';
 
 export { LiveHub, PriceStream };
 
@@ -50,15 +49,12 @@ async function readJson(req: Request, maxBytes: number): Promise<{ ok: true; val
 
 function shapeSignal(r: Record<string, unknown>) {
   const j = (v: unknown) => { if (typeof v !== 'string') return null; try { return JSON.parse(v); } catch { return null; } };
-  const { trailing_json, risk_json, cautions_json, details_json, invalidation_conditions, ...rest } = r;
+  const { trailing_json, risk_json, ai_model, cautions_json, details_json, invalidation_conditions, ...rest } = r;
+  void trailing_json; void risk_json; void ai_model;   // legacy columns, never filled any more
   const row = rest as unknown as SigRow;
   const outcome = row.state ? outcomeOf(row) : null; const u = unitOf(row.symbol); const pips = row.state ? pnlPips(row) : null;
-  return { ...rest, outcome, pnl: pips === null ? null : { value: Number(pips.toFixed(u.digits + 1)), unit: u.unit }, invalidation_conditions: j(invalidation_conditions) ?? [], trailing: j(trailing_json), risk: j(risk_json), cautions: j(cautions_json) ?? [], details: j(details_json) };
+  return { ...rest, outcome, pnl: pips === null ? null : { value: Number(pips.toFixed(u.digits + 1)), unit: u.unit }, invalidation_conditions: j(invalidation_conditions) ?? [], cautions: j(cautions_json) ?? [], details: j(details_json) };
 }
-
-const NOT_YET: Record<string, string> = {
-  '/api/learning/proposals': 'phase 15', '/api/learning/approve': 'phase 15', '/api/learning/reject': 'phase 15',
-};
 
 async function handle(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
@@ -129,18 +125,6 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const out = await runFeedIngest(env, {}, { force: true });
     await audit(env, 'admin', 'feed.refresh', undefined, out.ok ? 'ok' : out.errors[0]);
     return json(out, out.ok ? 200 : 502, cors);
-  }
-
-  // Admin-only vision self-test / on-demand run. Spends model quota, so it is admin-gated and cached per chart candle.
-  if (url.pathname === '/api/analysis/vision' && req.method === 'POST') {
-    if (!allowed(role, 'admin')) return json({ error: 'unauthorized' }, 401, cors);
-    const body = await readJson(req, 1024); if (!body.ok) return body.res;
-    const b = body.value as { symbol?: unknown; tf?: unknown; asOfTs?: unknown };
-    const symbol = typeof b.symbol === 'string' ? normalizeSymbol(b.symbol) : null;
-    if (!symbol || (b.tf !== 'M5' && b.tf !== 'M15' && b.tf !== 'H1') || !Number.isInteger(b.asOfTs)) return json({ error: 'need symbol, tf (M5|M15|H1), integer asOfTs (UTC close time)' }, 422, cors);
-    const a = await analyzeChart(env, symbol, b.tf as Timeframe, b.asOfTs as number);
-    await audit(env, 'admin', 'vision.run', `${symbol}:${b.tf}:${b.asOfTs}`, a.status);
-    return json({ assessment: a }, 200, cors);
   }
 
   // ---- Phase 10: signals, zones, structure (viewer), manual analysis run (admin) ----
@@ -266,11 +250,9 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const hub = await probe(async () => (await env.LIVE_HUB.get(env.LIVE_HUB.idFromName('global')).fetch('https://hub/stats')).json());
     const stream = await probe(async () => (await env.PRICE_STREAM.get(env.PRICE_STREAM.idFromName('binance')).fetch('https://stream/stats')).json());
     const q = async (sql: string, ...a: unknown[]) => (await probe(() => env.DB.prepare(sql).bind(...a).first<Record<string, unknown>>())).value ?? null;
-    const [feed, lastM5, lastM15, lastH1, ai24, aiLast, nt, sig, strat, tick] = await Promise.all([
+    const [feed, lastM5, lastM15, lastH1, nt, sig, strat, tick] = await Promise.all([
       q('SELECT ts, ok, detail FROM provider_health WHERE provider=\'feed\' ORDER BY ts DESC LIMIT 1'),
       q('SELECT MAX(ts) AS ts FROM candles WHERE tf=\'M5\' AND source=\'yahoo\''), q('SELECT MAX(ts) AS ts FROM candles WHERE tf=\'M15\' AND source=\'yahoo\''), q('SELECT MAX(ts) AS ts FROM candles WHERE tf=\'H1\' AND source=\'yahoo\''),
-      q('SELECT COUNT(*) AS n, SUM(CASE WHEN valid=1 THEN 1 ELSE 0 END) AS ok, AVG(latency_ms) AS avg_ms FROM ai_analyses WHERE created_at>?', now - 86400),
-      q('SELECT kind, model, valid, error, latency_ms, created_at FROM ai_analyses ORDER BY created_at DESC LIMIT 1'),
       q('SELECT candle_ts, reason_code, reason_text, created_at FROM no_trade_log ORDER BY created_at DESC LIMIT 1'),
       q('SELECT id, direction, created_at FROM signals WHERE origin=\'LIVE\' ORDER BY created_at DESC LIMIT 1'),
       q('SELECT version FROM strategy_versions WHERE status=\'ACTIVE\' ORDER BY created_at DESC LIMIT 1'),
@@ -284,18 +266,16 @@ async function handle(req: Request, env: Env): Promise<Response> {
       return [s, { digits: SYMBOLS[s].digits, source: primarySource(s), market: SYMBOLS[s].market, lastM5: c?.ts ?? null, lastNoTrade: nt, lastTick: t ? { ...(JSON.parse(String(t.value_json)) as object), updatedAt: t.updated_at } : null }];
     })));
     const pj = (v: unknown) => { try { return typeof v === 'string' ? JSON.parse(v) : null; } catch { return null; } };
-    const cfg = { models: { vision: env.MODEL_VISION, reasoning: env.MODEL_REASONING || null, explain: env.MODEL_EXPLAIN || null, learning: env.MODEL_LEARNING || null },
-      minRR: env.MIN_RR ?? null, tpRR: env.TP_RR ?? null, slFixed: env.SL_FIXED_DISTANCE || null, riskPct: env.RISK_PCT || null,
-      expiryBars: env.SIGNAL_EXPIRY_BARS ?? null, requireVision: env.REQUIRE_VISION === 'true', visionVeto: env.VISION_VETO === 'true', priceDigits: Number(env.PRICE_DIGITS ?? 2) || 2,
+    const cfg = { minRR: env.MIN_RR ?? null, tpRR: env.TP_RR ?? null, slFixed: env.SL_FIXED_DISTANCE || null,
+      expiryBars: env.SIGNAL_EXPIRY_BARS ?? null, priceDigits: Number(env.PRICE_DIGITS ?? 2) || 2,
       staleCandleSeconds: Number(env.STALE_CANDLE_SECONDS), feedMaxAgeSeconds: Number(env.FEED_MAX_AGE_SECONDS ?? 100), discrepancyTolerance: Number(env.DISCREPANCY_TOLERANCE) || null };
     return json({ serverTime: now,
       d1: { ok: d1.ok, latencyMs: d1Ms, error: d1.error ?? null }, hub: hub.ok ? hub.value : null, stream: stream.ok ? stream.value : { error: stream.error }, symbols,
       feed: feed ? { lastHeartbeat: feed.ts, ageSeconds: now - Number(feed.ts), ...(pj(feed.detail) ?? {}) } : null,
       lastCandle: { M5: lastM5?.ts ?? null, M15: lastM15?.ts ?? null, H1: lastH1?.ts ?? null },
       lastTick: tick ? { ...(pj(tick.value_json) ?? {}), updatedAt: tick.updated_at } : null,
-      ai: { last24h: { calls: Number(ai24?.n ?? 0), valid: Number(ai24?.ok ?? 0), avgLatencyMs: ai24?.avg_ms == null ? null : Math.round(Number(ai24.avg_ms)) }, last: aiLast },
       lastNoTrade: nt, lastLiveSignal: sig, strategyVersion: strat?.version ?? null, config: cfg,
-      cost: null /* token usage / cost is not metered by this Worker; see Cloudflare dashboard */ }, 200, cors);
+    }, 200, cors);
   }
 
   // Admin-only manual analysis of one closed M5 candle. Always origin PAPER (never pollutes LIVE numbers) and skips the wall-clock freshness check.
@@ -345,8 +325,6 @@ async function handle(req: Request, env: Env): Promise<Response> {
     return json({ error: 'not found' }, 404, cors);
   }
 
-  const phase = NOT_YET[url.pathname];
-  if (phase) return json({ error: 'not implemented', plannedPhase: phase }, 501, cors);
   return json({ error: 'not found' }, 404, cors);
 }
 

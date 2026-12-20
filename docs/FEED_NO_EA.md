@@ -1,3 +1,5 @@
+> **v6 note:** Vision AI, position sizing and trailing-stop recommendations were removed (see STRATEGY.md). Any mention of them below is historical.
+
 # Market data without the MT5 EA
 
 ## What changed

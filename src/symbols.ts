@@ -40,11 +40,9 @@ export const symbolFromBinance = (binanceSymbol: string): SymbolId | null => SYM
 export function symbolEnv<T extends object>(env: T, symbol: string): T {
   if (symbol === 'XAUUSD') return env;
   const e = env as unknown as Record<string, string | undefined>;
-  const tickBased = ['ACCOUNT_BALANCE', 'RISK_PCT', 'MAX_RISK_AMOUNT', 'ACCOUNT_CURRENCY', 'TICK_SIZE', 'TICK_VALUE', 'VOLUME_MIN', 'VOLUME_STEP', 'VOLUME_MAX'];
   const out: Record<string, string | undefined> = { ...e, PRICE_DIGITS: String(profile(symbol).digits),
     SL_FIXED_DISTANCE: e[`${symbol}_SL_FIXED_DISTANCE`] ?? '', SL_FIXED_PCT: e[`${symbol}_SL_FIXED_PCT`] ?? '',
     SL_ATR_MULT: e[`${symbol}_SL_ATR_MULT`] ?? '', SL_ATR_MIN_PCT: e[`${symbol}_SL_ATR_MIN_PCT`] ?? '', SL_ATR_MAX_PCT: e[`${symbol}_SL_ATR_MAX_PCT`] ?? '' };   // gold's fixed stop must never apply to BTC / EUR
-  for (const k of tickBased) out[k] = e[`${symbol}_${k}`] ?? '';   // gold's contract figures must never size a BTC or EUR position
   return out as unknown as T;
 }
 

@@ -3,14 +3,12 @@ import { TF_SECONDS, type AnalysisJob, type Candle, type Env, type Timeframe } f
 import { buildViews, structureRows, type MtfViews } from './engine/mtf.ts';
 import { DEFAULT_SD, fineTouches, zoneRow, type SDZone } from './engine/sd.ts';
 import { DEFAULT_PA } from './engine/pa.ts';
-import { generateSignal, parseRiskSpec, parseSignalConfig, STRATEGY_VERSION, type GenerationResult, type GeneratedSignal, type NoTrade, type SignalConfig } from './engine/signal.ts';
+import { generateSignal, parseSignalConfig, STRATEGY_VERSION, type GenerationResult, type GeneratedSignal, type NoTrade, type SignalConfig } from './engine/signal.ts';
 import { findGaps, isStale, isWeekendClosure } from './lib/candles.ts';
 import { primarySource, symbolEnv, tickKey } from './symbols.ts';
-import { analyzeChart } from './ai/vision-service.ts';
-import type { VisionAssessment } from './ai/vision-check.ts';
 
 /**
- * Candle-close analysis: load market-feed candles -> data-health gates -> PA/S&D/MTF -> deterministic signal or NO TRADE -> persist -> broadcast.
+ * Candle-close analysis: load market-feed candles -> data-health gates -> PA/S&D/MTF -> rule-based signal or NO TRADE -> persist -> broadcast.
  * Every write is idempotent (queue retries and manual re-runs are safe). Only the primary feed's candles (Yahoo) are used; the cross-check feed is never mixed in.
  */
 export const WINDOW: Record<Timeframe, number> = { M5: 1500, M15: 600, H1: 300 };   // ~5 days of M5; zones older than the M5 window are rejected (history incomplete)
@@ -21,7 +19,6 @@ export interface RunOptions {
   origin?: 'LIVE' | 'PAPER';
   skipWallClock?: boolean;          // manual runs on historical candles
   now?: number;
-  vision?: (env: Env, symbol: string, tf: Timeframe, asOfTs: number) => Promise<VisionAssessment>;
 }
 export interface RunResult { result: GenerationResult; inserted: boolean; strategyVersion: string; }
 
@@ -83,15 +80,15 @@ async function ensureStrategyVersion(env: Env, cfg: SignalConfig, now: number): 
 }
 
 async function saveSignal(env: Env, s: GeneratedSignal, symbolZoneId: string): Promise<boolean> {
-  const details = JSON.stringify({ rrTargets: s.rrTargets, slDistance: s.slDistance, structureRoom: s.structureRoom, alternatives: s.alternatives, entryPrice: s.entryPrice, counterTrend: s.counterTrend, maxHoldBars: s.maxHoldBars, setup: s.setup, zoneStrength: s.zoneStrength });
+  const details = JSON.stringify({ rrTargets: s.rrTargets, slDistance: s.slDistance, alternatives: s.alternatives, entryPrice: s.entryPrice, counterTrend: s.counterTrend, maxHoldBars: s.maxHoldBars, setup: s.setup, zoneStrength: s.zoneStrength });
   const res = await env.DB.batch([
     env.DB.prepare(
       `INSERT OR IGNORE INTO signals(id,symbol,direction,tf,entry_type,entry_low,entry_high,sl,tp1,tp2,tp3,rr,pa_explanation,sd_explanation,mtf_explanation,zone_id,strategy_version,ai_model,state,origin,
         invalidation_conditions,created_at,expires_at,candle_ts,zone_tf,trailing_json,risk_json,cautions_json,details_json)
        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .bind(s.id, s.symbol, s.direction, s.tf, s.entryType, s.entryLow, s.entryHigh, s.sl, s.tp1, s.tp2, s.tp3, s.rr, s.paExplanation, s.sdExplanation, s.mtfExplanation,
-        symbolZoneId, s.strategyVersion, s.aiModel, s.state, s.origin, JSON.stringify(s.invalidationConditions), s.createdAt, s.expiresAt, s.candleTs, s.zoneTf,
-        JSON.stringify(s.trailing), s.risk ? JSON.stringify(s.risk) : null, JSON.stringify(s.cautions), details),
+        symbolZoneId, s.strategyVersion, null, s.state, s.origin, JSON.stringify(s.invalidationConditions), s.createdAt, s.expiresAt, s.candleTs, s.zoneTf,
+        null, null, JSON.stringify(s.cautions), details),
     env.DB.prepare(
       `INSERT INTO signal_events(signal_id,from_state,to_state,price,ts,note)
        SELECT ?,NULL,'CONFIRMED',?,?,? WHERE NOT EXISTS (SELECT 1 FROM signal_events WHERE signal_id=? AND to_state='CONFIRMED')`)
@@ -113,7 +110,6 @@ export async function runAnalysis(env: Env, job: AnalysisJob, opts: RunOptions =
   const now = opts.now ?? Math.floor(Date.now() / 1000);
   const senv = symbolEnv(env, job.symbol) as unknown as Record<string, string | undefined>;   // digits, SL bounds and contract figures are per symbol; gold keeps the plain vars
   const cfg = parseSignalConfig(senv);
-  const risk = parseRiskSpec(senv);
   const origin = opts.origin ?? 'LIVE'; const asOfTs = job.candleTs + TF_SECONDS.M5;
   const stale = Number(env.STALE_CANDLE_SECONDS) || 90;
 
@@ -146,19 +142,8 @@ export async function runAnalysis(env: Env, job: AnalysisJob, opts: RunOptions =
   const alive = await env.DB.prepare(`SELECT zone_id, direction, entry_high FROM signals WHERE symbol=? AND origin=? AND candle_ts<>? AND state IN ('CONFIRMED','ACTIVE','TP1_HIT','TP2_HIT')`).bind(job.symbol, origin, job.candleTs).all<{ zone_id: string; direction: 'BUY' | 'SELL'; entry_high: number }>();
   const openSignals = alive.results.map((r) => ({ zoneId: r.zone_id.startsWith(prefix) ? r.zone_id.slice(prefix.length) : r.zone_id, direction: r.direction, entryPrice: r.entry_high }));
 
-  const base = { symbol: job.symbol, views, asOfTs, spread, data, recentSignals, openSignals, origin, risk, cfg, m5Gaps: m5Gaps(m5, job.symbol) } as const;
-  let result = generateSignal(base);
-  const aiFailures: Array<{ tf: Timeframe; reason: string }> = [];
-
-  // Vision is consulted only for a deterministic candidate (cost control) and can only add caution or veto.
-  if (result.kind === 'SIGNAL' && env.MODEL_VISION) {
-    const run = opts.vision ?? analyzeChart; const vision: Partial<Record<Timeframe, VisionAssessment>> = {};
-    for (const tf of new Set<Timeframe>(['M5', result.zoneTf])) {
-      try { const a = await run(env, job.symbol, tf, asOfTs); vision[tf] = a; if (a.status === 'UNAVAILABLE') aiFailures.push({ tf, reason: a.reason ?? 'vision model unavailable' }); }
-      catch (e) { console.error('vision failed', e); aiFailures.push({ tf, reason: 'vision call threw' }); }
-    }
-    result = generateSignal({ ...base, vision, aiModel: env.MODEL_VISION });
-  }
+  const base = { symbol: job.symbol, views, asOfTs, spread, data, recentSignals, openSignals, origin, cfg, m5Gaps: m5Gaps(m5, job.symbol) } as const;
+  const result = generateSignal(base);
 
   await ensureStrategyVersion(env, cfg, now);
   if (data.ok) await persistContext(env, job.symbol, views, asOfTs, cfg.strategyVersion, now);   // never write structure/zone state derived from unreliable data
@@ -172,9 +157,6 @@ export async function runAnalysis(env: Env, job: AnalysisJob, opts: RunOptions =
   await broadcast(env, 'candle_close', 'analysis', `analysis:${job.symbol}:${job.candleTs}:${origin}`,
     result.kind === 'SIGNAL' ? { symbol: job.symbol, candleTs: job.candleTs, result: 'SIGNAL', signalId: result.id, direction: result.direction }
       : { symbol: job.symbol, candleTs: job.candleTs, result: 'NO_TRADE', code: result.code, stage: result.stage, reason: result.reason });
-  // AI trouble is reported on the system channel (notification 'AI analysis failure'); the deterministic result above is unaffected.
-  for (const f of aiFailures) await broadcast(env, 'system', 'ai_status', `ai:${job.symbol}:${asOfTs}:${f.tf}:${origin}`,
-    { status: 'FAILED', symbol: job.symbol, candleTs: job.candleTs, tf: f.tf, reason: f.reason.slice(0, 200) });
   return { result, inserted, strategyVersion: cfg.strategyVersion };
 }
 

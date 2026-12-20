@@ -30,8 +30,8 @@ async function run(o: Opts) {
   const els = new Map<string, any>(); const el = (sel: string) => { if (!els.has(sel)) els.set(sel, stubEl()); return els.get(sel); };
   const ls = new Map(Object.entries(o.ls ?? {}));
   const json = (b: unknown, status = 200) => ({ ok: status < 400, status, json: async () => b });
-  const status = { serverTime: 1, d1: { ok: true, latencyMs: 1 }, hub: null, feed: null, lastCandle: {}, lastTick: null, ai: { last24h: { calls: 0, valid: 0, avgLatencyMs: null }, last: null },
-    lastNoTrade: null, lastLiveSignal: null, strategyVersion: 'v', config: { models: { vision: 'm' }, priceDigits: 2, staleCandleSeconds: 90, feedMaxAgeSeconds: 100 } };
+  const status = { serverTime: 1, d1: { ok: true, latencyMs: 1 }, hub: null, feed: null, lastCandle: {}, lastTick: null,
+    lastNoTrade: null, lastLiveSignal: null, strategyVersion: 'v', config: { priceDigits: 2, staleCandleSeconds: 90, feedMaxAgeSeconds: 100 } };
   const ctx: any = {
     console, Math, Date, JSON, Promise, URLSearchParams, Object, Array, Number, String, Map, Set, Error, isFinite, encodeURIComponent,
     document: { querySelector: (s: string) => el(s), querySelectorAll: () => [], createElement: () => stubEl(), documentElement: { dataset: {} }, addEventListener() {}, hidden: false },

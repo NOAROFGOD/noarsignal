@@ -1,9 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { generateSignal, parseSignalConfig, positionSize, trailRecommendation, signalId, DEFAULT_SIGNAL, type GenInput, type NoTrade, type GeneratedSignal, type SignalConfig } from '../src/engine/signal.ts';
+import { generateSignal, parseSignalConfig, signalId, DEFAULT_SIGNAL, type GenInput, type NoTrade, type GeneratedSignal, type SignalConfig } from '../src/engine/signal.ts';
 import { analyzeZones, fineTouches, fineEntryEligibility, retestZones, isRetestZone } from '../src/engine/sd.ts';
 import { analyzeStructure } from '../src/engine/pa.ts';
-import type { VisionAssessment } from '../src/ai/vision-check.ts';
 import type { Candle } from '../src/types.ts';
 import { path, bar } from './helpers.ts';
 import { retestCandles, bullEngulf, bearEngulfAtSupply, demandZone, supplyZone, makeViews, realScenarioM15, T0 } from './signal-fixtures.ts';
@@ -33,7 +32,7 @@ test('valid BUY at an M15 demand zone: all required fields, TP/RR computed from 
   assert.equal(s.setup, 'ZONE_REACTION'); assert.ok(s.zoneStrength.score > 0 && s.zoneStrength.parts.length > 0); assert.match(s.sdExplanation, /zone strength/);
   assert.ok(s.entryLow <= s.entryHigh); assert.ok(s.expiresAt > s.createdAt);
   assert.ok(s.paExplanation && s.sdExplanation && s.mtfExplanation); assert.ok(s.invalidationConditions.length >= 3);
-  assert.equal(s.zoneId, 'M15:DEMAND:DBR:test'); assert.match(s.strategyVersion, /^noar-xau-m5-scalp-v5\./);
+  assert.equal(s.zoneId, 'M15:DEMAND:DBR:test'); assert.match(s.strategyVersion, /^noar-m5-scalp-v6\./);
   assert.equal(s.id, signalId('XAUUSD', s.candleTs, 'BUY', s.zoneId, 'LIVE'));
   assert.equal(s.candleTs, asOf(retestCandles(bullEngulf)) - 300);
 });
@@ -88,19 +87,9 @@ test('the stop is fixed and mandatory: there is no structural stop to fall back 
   assert.ok(Math.abs((sig(generateSignal(input({ cfg: cfg({ slFixedDistance: 5 }) }))).slDistance) - 5) < 1e-9, 'the configured distance is the stop distance');
 });
 
-test('opposing structure is only a caution now (no room gate); a TP1 floor below the minimum RR still gives NO TRADE', () => {
-  const near = supplyZone({ id: 'M15:SUPPLY:RBD:near', tf: 'M15', top: 104, bottom: 102.6 });
-  const r = sig(generateSignal(input({ zones: { M15: [demandZone(), near] } })));
-  assert.ok(r.cautions.some((c) => /opposing structure/.test(c)));
+test('a TP1 floor below the minimum RR gives NO TRADE', () => {
   const rr = nt(generateSignal(input({ cfg: cfg({ minRr: 1.5, tpRr: [1.0, 2.5, 4] }) })));   // tpRr[0] below minRr, config not routed through parse
   assert.equal(rr.code, 'RR_BELOW_MIN');
-});
-
-test('opposing structure beyond TP1 is allowed but flagged for TP2/TP3', () => {
-  const far = supplyZone({ id: 'M15:SUPPLY:RBD:far', tf: 'M15', top: 106, bottom: 104 });
-  const s = sig(generateSignal(input({ zones: { M15: [demandZone(), far] } })));
-  assert.equal(s.structureRoom.obstacle, 104); assert.deepEqual(s.structureRoom.tpBeyondStructure, [false, true, true]);
-  assert.ok(s.cautions.some((c) => /beyond opposing structure/.test(c)));
 });
 
 test('an opposing zone near the entry no longer blocks the trade', () => {
@@ -143,21 +132,10 @@ test('zone cooldown: the same zone is not fired again within COOLDOWN_BARS candl
   assert.equal(sig(generateSignal(input({ recentSignals: [{ zoneId: 'M15:DEMAND:DBR:test', candleTs: now - 600 }], cfg: cfg({ cooldownBars: 0 }) }))).kind, 'SIGNAL', 'cooldown 0 only blocks the immediately previous candle');
 });
 
-const vis = (status: VisionAssessment['status'], extra: Partial<VisionAssessment> = {}): VisionAssessment =>
-  ({ status, tf: 'M5', score: 0.5, trendAgrees: null, zoneMatches: [], aiOnlyZones: 0, cautions: [], ...extra });
-test('vision can only add caution or veto: it never creates or alters a trade', () => {
-  const base = sig(generateSignal(input()));
-  const agrees = sig(generateSignal(input({ vision: { M5: vis('AGREES') }, aiModel: 'test-model' })));
-  assert.equal(agrees.aiModel, 'test-model');
-  for (const k of ['entryPrice', 'sl', 'tp1', 'tp2', 'tp3', 'rr', 'direction', 'zoneId'] as const) assert.equal(agrees[k], base[k], `${k} unchanged by vision`);
-  assert.equal(nt(generateSignal(input({ vision: { M5: vis('DISAGREES') } }))).code, 'VISION_DISAGREES');
-  const withCaution = sig(generateSignal(input({ vision: { M15: vis('PARTIAL', { tf: 'M15', cautions: ['2 zone(s) seen only on the image (ignored for trading)'] }) } })));
-  assert.ok(withCaution.cautions.some((c) => /M15 chart/.test(c)));
-  const rejected = sig(generateSignal(input({ vision: { M5: vis('REJECTED', { reason: 'LOW_CONFIDENCE' }) } })));
-  assert.ok(rejected.cautions.some((c) => /rejected/.test(c)) && rejected.aiModel === null);
-  assert.equal(nt(generateSignal(input({ cfg: cfg({ requireVision: true }), vision: { M5: vis('UNAVAILABLE', { reason: 'no image' }) } }))).code, 'VISION_REQUIRED');
-  // vision AGREES on a setup the engine rejected is still NO TRADE
-  assert.equal(nt(generateSignal(input({ h1: 'bearish', m15: 'bearish', vision: { M5: vis('AGREES') } }))).stage, 'MTF');
+test('the engine carries no AI, no position sizing and no trailing logic: the signal is the rules and nothing else', () => {
+  const s = sig(generateSignal(input()));
+  for (const k of ['aiModel', 'risk', 'trailing', 'structureRoom']) assert.ok(!(k in s), `${k} is gone`);
+  assert.ok(!('requireVision' in DEFAULT_SIGNAL) && !('visionVeto' in DEFAULT_SIGNAL));
 });
 
 test('config parsing: defaults, validation, no silent fallback on bad risk rules', () => {
@@ -167,30 +145,6 @@ test('config parsing: defaults, validation, no silent fallback on bad risk rules
   assert.equal(c.tpRr[0], 2, 'TP1 target is raised to the minimum RR'); assert.equal(c.slFixedDistance, 4);
   assert.ok(!('slMaxDistance' in c) && !('slMinDistance' in c) && !('slBufferCtx' in c), 'the structural stop settings are gone');
   assert.throws(() => parseSignalConfig({ TP_RR: '3,2,1' })); assert.throws(() => parseSignalConfig({ MIN_RR: 'abc' })); assert.throws(() => parseSignalConfig({ MIN_RR: '0.05' }));
-});
-
-test('position sizing: only with complete broker/account data, floored to the lot step, never rounded up past the risk', () => {
-  const spec = { balance: 10_000, riskPct: 1, currency: 'USD', tickSize: 0.01, tickValue: 1, volumeMin: 0.01, volumeStep: 0.01, volumeMax: 50 };
-  const r = positionSize(spec, 2.5)!;                       // risk 100 USD; loss/lot = 250 USD -> 0.4 lot
-  assert.equal(r.lots, 0.4); assert.equal(r.actualRisk, 100); assert.equal(r.lossPerLot, 250);
-  assert.equal(positionSize({ ...spec, tickValue: undefined }, 2.5), null);
-  assert.equal(positionSize({ ...spec, currency: '' }, 2.5), null); assert.equal(positionSize(null, 2.5), null);
-  assert.equal(positionSize({ ...spec, maxRiskAmount: 50 }, 2.5)!.lots, 0.2);
-  const small = positionSize({ ...spec, balance: 100 }, 2.5)!; assert.equal(small.lots, null); assert.match(small.note!, /below one minimum lot/);
-  assert.equal(positionSize({ ...spec, volumeStep: 0.1, volumeMin: 0.1 }, 2.5)!.lots, 0.4);
-  const s = sig(generateSignal(input({ risk: spec }))); assert.ok(s.risk && s.risk.actualRisk! <= 100 + 1e-9);
-});
-
-test('trailing stop recommendation: breakeven after TP1, confirmed M5 swing after TP2, never loosens', () => {
-  const m5 = retestCandles(bullEngulf); const pa = analyzeStructure(m5);
-  const s = sig(generateSignal(input()));
-  assert.deepEqual(trailRecommendation(s, 'TP1_HIT', pa, s.sl), { level: s.entryPrice, basis: 'breakeven after TP1' });
-  assert.equal(trailRecommendation(s, 'TP1_HIT', pa, s.entryPrice), null, 'already at breakeven');
-  const t2 = trailRecommendation(s, 'TP2_HIT', pa, s.entryPrice); assert.ok(t2 && t2.level > s.entryPrice && t2.level <= s.tp1);
-  assert.equal(trailRecommendation(s, 'ACTIVE', pa, s.sl), null);
-  const sellLike = { ...s, direction: 'SELL' as const, entryPrice: 100, tp1: 97 };
-  assert.equal(trailRecommendation(sellLike, 'TP1_HIT', pa, 98), null, 'a SELL stop already below breakeven is never loosened');
-  assert.deepEqual(trailRecommendation(sellLike, 'TP1_HIT', pa, 102), { level: 100, basis: 'breakeven after TP1' });
 });
 
 // ---------- fine-resolution touch counting ----------

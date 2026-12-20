@@ -34,5 +34,5 @@ test('risk rules of the strategy: gold SL 1000 points (10.00), TP1 500 points (0
   const c = parseSignalConfig({ SL_FIXED_DISTANCE: '10.00', TP_RR: '0.5,1', MIN_RR: '0.5' });
   assert.equal(c.slFixedDistance, 10); assert.deepEqual(c.tpRr, [0.5, 1, 1]);
   for (const k of ['minEntryTouch', 'maxEntryTouch', 'relaxed']) assert.ok(!(k in c), `${k} must not exist any more`);
-  assert.match(c.strategyVersion, /v5\./);
+  assert.match(c.strategyVersion, /v6\./);
 });

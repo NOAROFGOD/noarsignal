@@ -1,3 +1,5 @@
+> **v6 note:** Vision AI, position sizing and trailing-stop recommendations were removed (see STRATEGY.md). Any mention of them below is historical.
+
 > **Superseded by strategy v5 (`docs/STRATEGY.md`).** The gate list, touch window (1..3), structure-room gate, opposing-zone gate and duplicate-per-zone rules below are no longer used. Entry / stop / TP mechanics (MARKET vs LIMIT, fixed SL, rounding, persistence) still apply.
 
 # Phase 10 — Entry, Stop Loss, Take Profit and the Signal Generator

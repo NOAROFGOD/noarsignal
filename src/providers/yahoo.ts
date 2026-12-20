@@ -7,7 +7,7 @@ import { ProviderError, type FetchLike, type MarketProvider } from './types.ts';
  * Intraday history limits (community-verified): 5m/15m about 58 days, 60m about 730 days. Volume for FX is 0/absent.
  * Prices come back with float noise (4012.300048828125), so they are rounded to the symbol's 2 decimals.
  */
-export const YAHOO_ID = 'yahoo';   // MUST equal the `source` literal used by the candle queries (pipeline.ts, vision-service.ts, track-run.ts, backtest/run.ts)
+export const YAHOO_ID = 'yahoo';   // MUST equal the `source` literal used by the candle queries (pipeline.ts, track-run.ts, backtest/run.ts)
 const INTERVAL: Record<Timeframe, string> = { M5: '5m', M15: '15m', H1: '60m' };
 const BARS_PER_DAY: Record<Timeframe, number> = { M5: 276, M15: 92, H1: 23 };   // gold trades ~23h/day
 const DIGITS = 2;

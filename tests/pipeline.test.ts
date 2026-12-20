@@ -4,7 +4,6 @@ import { D1Shim } from './d1-shim.ts';
 import { runAnalysis, staleViews, m5Gaps } from '../src/pipeline.ts';
 import { realScenario, realScenarioM15, htfUptrend } from './signal-fixtures.ts';
 import type { Candle, Env } from '../src/types.ts';
-import type { VisionAssessment } from '../src/ai/vision-check.ts';
 import { buildViews } from '../src/engine/mtf.ts';
 
 type Sent = { channel: string; type: string; dedupeKey: string; data: Record<string, unknown> };
@@ -14,7 +13,7 @@ function setup(vars: Record<string, string> = {}, stopAfter: Parameters<typeof r
   const seed = (cs: Candle[]) => { for (const c of cs) db.raw.prepare('INSERT INTO candles(symbol,tf,ts,o,h,l,c,v,source,closed,received_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(c.symbol, c.tf, c.ts, c.o, c.h, c.l, c.c, null, 'yahoo', 1, 0); };
   seed(m5); seed(realScenarioM15(stopAfter)); seed(htfUptrend('H1', asOf));
   db.raw.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(\'feed.last_tick\',?,0)').run(JSON.stringify({ spread: 0.2, sentAt: asOf }));
-  const env = { DB: db, STALE_CANDLE_SECONDS: '90', MODEL_VISION: '', SL_FIXED_DISTANCE: '3', ...vars,   // fixed stop sized to the synthetic scale (zones near 100; gold's real stop is 10.00)
+  const env = { DB: db, STALE_CANDLE_SECONDS: '90', SL_FIXED_DISTANCE: '3', ...vars,   // fixed stop sized to the synthetic scale (zones near 100; gold's real stop is 10.00)
     LIVE_HUB: { idFromName: () => 'x', get: () => ({ fetch: async (_u: string, init: { body: string }) => { sent.push(JSON.parse(init.body)); return new Response('{}'); } }) } } as unknown as Env;
   return { db, env, sent, m5, asOf, job: { symbol: 'XAUUSD', tf: 'M5' as const, candleTs: m5[m5.length - 1].ts } };
 }
@@ -28,7 +27,7 @@ test('signal is persisted (signal + CONFIRMED event + zone + structure), broadca
   const row = db.raw.prepare('SELECT * FROM signals').get() as Record<string, unknown>;
   assert.equal(row.state, 'CONFIRMED'); assert.equal(row.origin, 'PAPER'); assert.equal(row.tf, 'M5'); assert.equal(row.direction, 'BUY');
   assert.ok((row.zone_id as string).startsWith('XAUUSD:M15:DEMAND:DBR:'));
-  assert.ok(JSON.parse(row.invalidation_conditions as string).length >= 3); assert.equal(row.risk_json, null, 'no broker specs configured -> no position size');
+  assert.ok(JSON.parse(row.invalidation_conditions as string).length >= 3); assert.equal(row.risk_json, null, 'no position sizing is stored'); assert.equal(row.ai_model, null, 'no AI is involved');
   assert.ok(db.count('zones', "status='ACTIVE'") >= 1); assert.ok(db.count('structure_points') > 0);
   assert.equal(db.count('zone_touches', "episode=2 AND zone_id LIKE 'XAUUSD:M15:%'"), 1, 'the second touch episode of the M15 entry zone is stored');
   assert.equal(db.count('strategy_versions', "status='ACTIVE'"), 1);
@@ -72,27 +71,13 @@ test('data problems suspend signals and write no zone/structure state', async ()
   assert.equal((await runAnalysis(hole.env, hole.job, opts)).result.kind, 'NO_TRADE');
 });
 
-test('vision is only consulted for a deterministic candidate, and a DISAGREES reading vetoes the stored signal', async () => {
-  const calls: string[] = [];
-  const mk = (status: VisionAssessment['status']) => async (_e: Env, _s: string, tf: string): Promise<VisionAssessment> => { calls.push(tf); return { status, tf: tf as 'M5', score: 0.2, trendAgrees: false, zoneMatches: [], aiOnlyZones: 0, cautions: [] }; };
-  const none = setup({ MODEL_VISION: 'm' }, 'touch2');
-  await runAnalysis(none.env, none.job, { ...opts, vision: mk('AGREES') }); assert.equal(calls.length, 0, 'no candidate -> no paid call');
-  const veto = setup({ MODEL_VISION: 'm' });
-  const r = await runAnalysis(veto.env, veto.job, { ...opts, vision: mk('DISAGREES') });
-  assert.equal((r.result as { code: string }).code, 'VISION_DISAGREES'); assert.equal(veto.db.count('signals'), 0); assert.equal(calls.length, 2, 'one reading for the entry timeframe (M5) and one for the M15 zone timeframe');
-  const ok = setup({ MODEL_VISION: 'cf-model' });
-  const r2 = await runAnalysis(ok.env, ok.job, { ...opts, vision: mk('AGREES') });
-  assert.equal(r2.result.kind, 'SIGNAL'); assert.equal((ok.db.raw.prepare('SELECT ai_model FROM signals').get() as { ai_model: string }).ai_model, 'cf-model');
-});
-
-test('the fixed stop and broker specs flow through to the stored signal; with no stop configured there is no trade', async () => {
+test('the fixed stop flows through to the stored signal; with no stop configured there is no trade', async () => {
   const none = setup({ SL_FIXED_DISTANCE: '' });
   const r = await runAnalysis(none.env, none.job, opts); assert.equal((r.result as { code: string }).code, 'SL_NOT_CONFIGURED'); assert.equal(none.db.count('signals'), 0);
-  const ok = setup({ SL_FIXED_DISTANCE: '3', ACCOUNT_BALANCE: '10000', RISK_PCT: '1', ACCOUNT_CURRENCY: 'usd', TICK_SIZE: '0.01', TICK_VALUE: '1', VOLUME_MIN: '0.01', VOLUME_STEP: '0.01', VOLUME_MAX: '50' });
+  const ok = setup({ SL_FIXED_DISTANCE: '3' });
   await runAnalysis(ok.env, ok.job, opts);
-  const row = ok.db.raw.prepare('SELECT entry_high, sl, tp1, tp2, tp3, risk_json, cautions_json, details_json FROM signals').get() as { entry_high: number; sl: number; tp1: number; tp2: number; tp3: number; risk_json: string; cautions_json: string; details_json: string };
+  const row = ok.db.raw.prepare('SELECT entry_high, sl, tp1, tp2, tp3, cautions_json, details_json FROM signals').get() as { entry_high: number; sl: number; tp1: number; tp2: number; tp3: number; cautions_json: string; details_json: string };
   assert.ok(Math.abs(row.entry_high - row.sl - 3) < 1e-9, 'the stored stop is exactly the configured fixed distance'); assert.equal(row.tp3, row.tp2, 'TP2 is the final target');
-  const risk = JSON.parse(row.risk_json); assert.equal(risk.currency, 'USD'); assert.ok(risk.lots > 0 && risk.actualRisk <= 100);
   assert.ok(JSON.parse(row.cautions_json).some((c: string) => /fixed stop/.test(c)));
   const d = JSON.parse(row.details_json); assert.equal(d.setup, 'ZONE_REACTION'); assert.ok(d.zoneStrength.score > 0);
   await assert.rejects(runAnalysis(setup({ MIN_RR: 'x' }).env, setup().job, opts), /config MIN_RR invalid/, 'a malformed risk rule fails loudly instead of defaulting');
@@ -138,18 +123,8 @@ test('the zone cooldown stops the very next candle from firing a second signal o
   assert.equal(db.count('signals'), 1); assert.equal((r.result as { code: string }).code, 'ZONE_COOLDOWN');
 });
 
-test('Phase 11: an unavailable or throwing vision model is announced on the system channel, once per candle/timeframe, and never changes the signal', async () => {
-  const dead = async (_e: Env, _s: string, tf: string): Promise<VisionAssessment> => ({ status: 'UNAVAILABLE', tf: tf as 'M5', score: 0, trendAgrees: null, zoneMatches: [], aiOnlyZones: 0, cautions: [], reason: 'model timeout' });
-  const a = setup({ MODEL_VISION: 'm' }); const r = await runAnalysis(a.env, a.job, { ...opts, vision: dead });
-  assert.equal(r.result.kind, 'SIGNAL', 'AI trouble does not veto a deterministic signal unless REQUIRE_VISION=true');
-  const sys = a.sent.filter((e) => e.channel === 'system'); assert.ok(sys.length >= 1); assert.ok(sys.every((e) => e.type === 'ai_status' && e.data.status === 'FAILED' && e.data.reason === 'model timeout'));
-  assert.equal(new Set(sys.map((e) => e.dedupeKey)).size, sys.length, 'one dedupe key per timeframe');
-  await runAnalysis(a.env, a.job, { ...opts, vision: dead });
-  assert.deepEqual([...new Set(a.sent.filter((e) => e.channel === 'system').map((e) => e.dedupeKey))].length, sys.length, 'a queue retry re-offers the same keys (the hub drops them)');
-
-  const boom = setup({ MODEL_VISION: 'm' }); const orig = console.error; console.error = () => {};
-  try { await runAnalysis(boom.env, boom.job, { ...opts, vision: async () => { throw new Error('net'); } }); } finally { console.error = orig; }
-  assert.ok(boom.sent.some((e) => e.channel === 'system' && e.data.reason === 'vision call threw'));
-  const quiet = setup({ MODEL_VISION: '' }); await runAnalysis(quiet.env, quiet.job, opts); assert.equal(quiet.sent.filter((e) => e.channel === 'system').length, 0);
-  const order = a.sent.slice(0, 3).map((e) => e.channel); assert.deepEqual(order.slice(0, 2), ['signal', 'candle_close'], 'system events come after the main events');
+test('Phase 11: a signal is broadcast on the signal channel first and the candle-close event second, and nothing is sent on the system channel', async () => {
+  const a = setup(); await runAnalysis(a.env, a.job, opts);
+  assert.deepEqual(a.sent.slice(0, 2).map((e) => e.channel), ['signal', 'candle_close']);
+  assert.equal(a.sent.filter((e) => e.channel === 'system').length, 0);
 });

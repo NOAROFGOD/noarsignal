@@ -1,3 +1,5 @@
+> **v6 note:** Vision AI, position sizing and trailing-stop recommendations were removed (see STRATEGY.md). Any mention of them below is historical.
+
 # BTCUSD / EURUSD from Binance (real time)
 
 | Symbol | Binance market | Series the engine reads | Hours |

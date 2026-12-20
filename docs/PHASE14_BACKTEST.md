@@ -1,3 +1,5 @@
+> **v6 note:** Vision AI, position sizing and trailing-stop recommendations were removed (see STRATEGY.md). Any mention of them below is historical.
+
 # Phase 14 — Historical backtesting
 
 Files: `migrations/0005_backtest.sql` (backtest_runs, backtest_trades), `src/backtest/sim.ts` (simulator), `summary.ts` (walk-forward + analytics), `run.ts` (D1 orchestration), routes in `src/index.ts`, "Backtest" screen in the dashboard.
