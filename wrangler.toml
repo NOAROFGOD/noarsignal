@@ -13,12 +13,12 @@ binding = "AI"
 [[d1_databases]]
 binding = "DB"
 database_name = "noar-ai"
-database_id = "REPLACE_WITH_ID_FROM_wrangler_d1_create"
+database_id = "ec09b1b5-ec95-4381-8ac5-425890cd7edd"
 
 # Login: License Keys (`key:<KEY>`) and sessions (`sess:<id>`). Use the SAME namespace as NOARSignal and its existing keys keep working.
 [[kv_namespaces]]
 binding = "KEYS"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "a0a4ca5a55b043958aa8f7259af69137"
 
 [[durable_objects.bindings]]
 name = "LIVE_HUB"
