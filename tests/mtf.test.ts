@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateMtf, describeContext, closedUpTo, buildViews, viewsFresh, structureRows, type TfView, type MtfViews } from '../src/engine/mtf.ts';
+import { srZones, aggregateH4, nearH4KeyLevel, evaluateMtf, describeContext, closedUpTo, buildViews, viewsFresh, structureRows, type TfView, type MtfViews } from '../src/engine/mtf.ts';
 import type { PAResult, StructureEvent, Trend } from '../src/engine/pa.ts';
 import type { SDZone } from '../src/engine/sd.ts';
 import type { Timeframe, Candle } from '../src/types.ts';
@@ -111,4 +111,44 @@ test('structure rows map to the D1 table shape', () => {
     events: [ev('BOS', 'up', 5, 'M5')], trend: 'bullish', range: null, ctxRange: 1 };
   const rows = structureRows(pa, 'XAUUSD', 'M5', 'v1');
   assert.deepEqual(rows.map((r) => r.kind), ['HH', 'BOS']);
+});
+
+// ---- H4 (main trend and key levels) ----
+const h4 = (trend: Trend, swings: PAResult['swings'] = []) => ({ candles: [], pa: { swings, events: [], trend, range: null, ctxRange: 1 } as PAResult });
+const sw = (type: 'high' | 'low', price: number, broken = false) => ({ type, idx: 1, ts: 1, price, confirmedIdx: 2, label: null, broken });
+
+test('aggregateH4 builds UTC-aligned 4h candles, only from closed buckets with at least 2 H1 bars', () => {
+  const t0 = Math.floor(1_800_000_000 / 14400) * 14400;
+  const h1c = [0, 1, 2, 3, 4, 5].map((i) => ({ symbol: 'X', tf: 'H1' as const, ts: t0 + i * 3600, o: 100 + i, h: 110 + i, l: 90 - i, c: 101 + i, source: 't', closed: true }));
+  const out = aggregateH4(h1c, t0 + 6 * 3600);                      // second bucket (t0+4h..t0+8h) is still forming
+  assert.equal(out.length, 1); assert.equal(out[0].ts, t0); assert.equal(out[0].o, 100); assert.equal(out[0].c, 104); assert.equal(out[0].h, 113); assert.equal(out[0].l, 87);
+  assert.equal(aggregateH4(h1c, t0 + 8 * 3600).length, 2);
+});
+test('H4 bearish: a with-trend SELL is unaffected, a BUY needs a key H4 level plus M15/M5 turned', () => {
+  const base = mk(view('H1', 'bullish'), view('M15', 'bullish'), view('M5', 'bullish', [ev('BOS', 'up', N - 2, 'M5')]));
+  const noLevel = { ...base, H4: h4('bearish') };
+  const r = evaluateMtf(noLevel, BUY('M15')); assert.equal(r.allowed, false); assert.equal(r.code, 'H4_AGAINST');
+  const atLevel = { ...base, H4: h4('bearish', [sw('low', 100.5)]) };
+  assert.equal(nearH4KeyLevel(atLevel, Z('DEMAND', 'M15')).near, true);
+  assert.equal(evaluateMtf(atLevel, BUY('M15')).allowed, true);
+  const broken = { ...base, H4: h4('bearish', [sw('low', 100.5, true)]) };
+  assert.equal(evaluateMtf(broken, BUY('M15')).code, 'H4_AGAINST');
+  const notTurned = { ...atLevel, M5: view('M5', 'bearish', [ev('BOS', 'down', N - 2, 'M5')]) };
+  assert.equal(evaluateMtf(notTurned, BUY('M15')).code, 'H4_COUNTER_NO_TURN');
+  const bear = { ...mk(view('H1', 'bearish'), view('M15', 'bearish'), view('M5', 'bearish')), H4: h4('bearish') };
+  assert.equal(evaluateMtf(bear, SELL('M15')).allowed, true);
+});
+test('no H4 data: behaviour is unchanged (H4 is optional context)', () => {
+  const v = mk(view('H1', 'bullish'), view('M15', 'bullish'), view('M5', 'bullish'));
+  assert.equal(evaluateMtf(v, BUY()).allowed, true);
+});
+
+test('srZones: unbroken swings become small M15 zones; broken ones and ones inside an existing zone are skipped', () => {
+  const cs = fakeCandles('M15');
+  const swing = (type: 'high' | 'low', price: number, idx: number, broken = false) => ({ type, idx, ts: cs[idx].ts, price, confirmedIdx: idx + 2, label: null, broken });
+  const pa = { swings: [swing('low', 100, 10), swing('high', 110, 20), swing('low', 95, 30, true), swing('low', 100.1, 40)], events: [], trend: 'range', range: null, ctxRange: 2 } as PAResult;
+  const out = srZones(cs, pa, 'M15', []);
+  assert.deepEqual(out.map((z) => z.side + z.pattern).sort(), ['DEMANDSR', 'DEMANDSR', 'SUPPLYSR']);
+  const demand = out.filter((z) => z.side === 'DEMAND')[0]; assert.ok(demand.top - demand.bottom > 0 && /:SR:/.test(demand.id));
+  assert.equal(srZones(cs, pa, 'M15', [Z('DEMAND', 'M15', 101, 99)]).filter((z) => z.side === 'DEMAND').length, 0, 'sits inside an active demand zone');
 });

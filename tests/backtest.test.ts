@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { D1Shim } from './d1-shim.ts';
-import { realScenario, htfUptrend } from './signal-fixtures.ts';
+import { realScenario, realScenarioM15, htfUptrend } from './signal-fixtures.ts';
 import { analyseBars, realisedR, type BtParams, type BarStats } from '../src/backtest/sim.ts';
 import { walkForward } from '../src/backtest/summary.ts';
 import { startBacktest, backtestTick, getRun, listTrades, cancelRun } from '../src/backtest/run.ts';
@@ -9,17 +9,19 @@ import { DEFAULT_SIGNAL } from '../src/engine/signal.ts';
 import type { Candle, Env } from '../src/types.ts';
 
 const m5 = realScenario('signal'); const last = m5[m5.length - 1]; const asOf = last.ts + 300;
-const m15 = htfUptrend('M15', asOf), h1 = htfUptrend('H1', asOf);
+const m15 = realScenarioM15('signal'), h1 = htfUptrend('H1', asOf);
 const P: BtParams = { symbol: 'XAUUSD', cfg: { ...DEFAULT_SIGNAL }, spread: 0.2, slippage: 0.1, sessions: null, maxHoldBars: 288, staleToleranceSeconds: 90 };
 const fresh = (): BarStats => ({ analysed: 0, noTrade: 0, skippedSession: 0, dataNotOk: 0 });
-const future = (n: number, from: number, step: number): Candle[] => Array.from({ length: n }, (_, k) => ({ symbol: 'XAUUSD', tf: 'M5' as const, ts: last.ts + 300 * (k + 1), o: from + step * k, c: from + step * (k + 1),
-  h: Math.max(from + step * k, from + step * (k + 1)) + 0.1, l: Math.min(from + step * k, from + step * (k + 1)) - 0.1, source: 'yahoo', closed: true }));
+// The v2 entry in this fixture is a LIMIT at the zone's proximal edge, so the future first dips back through it (the fill), then walks from `from` by `step` per bar.
+const future = (n: number, from: number, step: number): Candle[] => [{ symbol: 'XAUUSD', tf: 'M5' as const, ts: last.ts + 300, o: last.c, c: 100.2, h: last.c, l: 99.95, source: 'yahoo', closed: true },
+  ...Array.from({ length: n }, (_, k) => ({ symbol: 'XAUUSD', tf: 'M5' as const, ts: last.ts + 300 * (k + 2), o: from + step * k, c: from + step * (k + 1),
+    h: Math.max(from + step * k, from + step * (k + 1)) + 0.1, l: Math.min(from + step * k, from + step * (k + 1)) - 0.1, source: 'yahoo', closed: true }))];
 const run = (a: Candle[], from = a[0].ts, to = a[a.length - 1].ts) => analyseBars(a, m15, h1, from, to, P, [], new Map(), null, fresh());
 
 test('the simulator finds the live engine\'s signal on the same candle and the result is not influenced by later candles (no look-ahead)', () => {
   const base = run(m5); assert.equal(base.trades.length, 1); const t = base.trades[0]; assert.equal(t.candleTs, last.ts); assert.equal(t.direction, 'BUY');
   // 1) future candles that make the trade a clear winner / clear loser must not change WHETHER or HOW the signal is created
-  const up = run([...m5, ...future(40, last.c, 0.4)], m5[0].ts, last.ts), dn = run([...m5, ...future(40, last.c, -0.6)], m5[0].ts, last.ts);
+  const up = run([...m5, ...future(40, 100.2, 0.4)], m5[0].ts, last.ts), dn = run([...m5, ...future(40, 100.2, -0.6)], m5[0].ts, last.ts);
   const core = (x: typeof t) => ({ id: x.id, dir: x.direction, entry: x.entryHigh, sl: x.sl, tp1: x.tp1, tp2: x.tp2, tp3: x.tp3, rr: x.rr, type: x.entryType, zone: x.zoneId });
   assert.deepEqual(core(up.trades[0]), core(t)); assert.deepEqual(core(dn.trades[0]), core(t));
   // ... while the OUTCOME does use them (and only them)
@@ -56,7 +58,7 @@ test('walk-forward: rolling non-overlapping out-of-sample windows, honest messag
 
 function seeded() {
   const db = new D1Shim(); const ins = db.raw.prepare('INSERT INTO candles(symbol,tf,ts,o,h,l,c,v,source,closed,received_at) VALUES(?,?,?,?,?,?,?,?,?,?,0)');
-  for (const c of [...m5, ...future(40, last.c, 0.4)]) ins.run('XAUUSD', 'M5', c.ts, c.o, c.h, c.l, c.c, null, 'yahoo', 1);
+  for (const c of [...m5, ...future(40, 100.2, 0.4)]) ins.run('XAUUSD', 'M5', c.ts, c.o, c.h, c.l, c.c, null, 'yahoo', 1);
   for (const c of [...m15, ...h1]) ins.run('XAUUSD', c.tf, c.ts, c.o, c.h, c.l, c.c, null, 'yahoo', 1);
   ins.run('XAUUSD', 'M5', m5[0].ts, 1, 1, 1, 1, null, 'twelvedata', 1);                 // an external-feed candle must be ignored and reported
   return { db, env: { DB: db, STALE_CANDLE_SECONDS: '90' } as unknown as Env };

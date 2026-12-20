@@ -21,7 +21,8 @@ export interface SDConfig {
 }
 export const DEFAULT_SD: SDConfig = { maxBase: 6, baseBodyCtx: 0.6, baseRangeCtx: 2.0, legInCtx: 0.75, departBodyCtx: 1.2, sepBars: 3, sepDistCtx: 1.0, maxAgeBars: 3000, period: 14 };
 
-export type ZonePattern = 'RBR' | 'DBD' | 'RBD' | 'DBR';
+/** 'SR' = a minor support/resistance level (unbroken confirmed swing) used as a small zone; it is stored with the reversal pattern of its side (DBR / RBD) and an ':SR:' id. */
+export type ZonePattern = 'RBR' | 'DBD' | 'RBD' | 'DBR' | 'SR';
 export interface TouchEpisode { episode: number; firstTs: number; lastTs: number; }
 export interface SDZone {
   id: string; tf: Timeframe; pattern: ZonePattern; side: 'SUPPLY' | 'DEMAND';
@@ -131,11 +132,13 @@ export const overlaps = (a: SDZone, b: SDZone) => a.bottom <= b.top && b.bottom 
 const TF_RANK: Record<Timeframe, number> = { H1: 3, M15: 2, M5: 1 };
 
 /** Deterministic ordering (no numeric score): active, aligned with trend, higher timeframe, stronger departure, fewer base candles, more recent. */
-export function rankZones(zones: SDZone[], trend: Trend): SDZone[] {
-  const aligned = (z: SDZone) => (trend === 'bullish' && z.side === 'DEMAND') || (trend === 'bearish' && z.side === 'SUPPLY') ? 1 : 0;
+export function rankZones(zones: SDZone[], trend: Trend, h4Trend?: Trend): SDZone[] {
+  const al = (t: Trend | undefined, z: SDZone) => (t === 'bullish' && z.side === 'DEMAND') || (t === 'bearish' && z.side === 'SUPPLY') ? 1 : 0;
+  const aligned = (z: SDZone) => al(trend, z) + 2 * al(h4Trend, z);      // the bigger timeframe weighs more: H4 alignment counts double H1
+  const isSr = (z: SDZone) => (z.pattern === 'SR' ? 1 : 0);              // a real supply/demand zone beats a minor S/R level
   return [...zones].sort((a, b) =>
     (b.status === 'ACTIVE' ? 1 : 0) - (a.status === 'ACTIVE' ? 1 : 0) ||
-    aligned(b) - aligned(a) || TF_RANK[b.tf] - TF_RANK[a.tf] ||
+    aligned(b) - aligned(a) || TF_RANK[b.tf] - TF_RANK[a.tf] || isSr(a) - isSr(b) ||
     b.departureStrength - a.departureStrength || a.baseCount - b.baseCount || b.formedTs - a.formedTs);
 }
 
@@ -149,7 +152,7 @@ export function primaryZones(zones: SDZone[], trend: Trend): { primary: SDZone[]
 }
 
 export function zoneRow(z: SDZone, symbol: string, strategyVersion: string) {
-  return { id: z.id, symbol, tf: z.tf, pattern: z.pattern, side: z.side, top: z.top, bottom: z.bottom, base_count: z.baseCount,
+  return { id: z.id, symbol, tf: z.tf, pattern: z.pattern === 'SR' ? (z.side === 'DEMAND' ? 'DBR' : 'RBD') : z.pattern, side: z.side, top: z.top, bottom: z.bottom, base_count: z.baseCount,
     departure_strength: z.departureStrength, formed_ts: z.formedTs, touch_count: z.touchCount, status: z.status,
     invalidated_ts: z.invalidatedTs ?? null, invalidation_reason: z.invalidationReason ?? null, strategy_version: strategyVersion };
 }
@@ -189,12 +192,12 @@ export function fineTouches(z: SDZone, fine: Candle[], fineTf: Timeframe, zoneCt
 }
 
 /** Retest rule on a fine series: ONLY the second touch episode, and only while it is in progress on the last closed candle. */
-export function fineEntryEligibility(z: SDZone, r: FineTouchResult): { eligible: boolean; code: string; reason: string } {
+export function fineEntryEligibility(z: SDZone, r: FineTouchResult, minTouch = 2, maxTouch = 2): { eligible: boolean; code: string; reason: string } {
   if (z.status !== 'ACTIVE') return { eligible: false, code: 'ZONE_NOT_ACTIVE', reason: `zone ${z.status.toLowerCase()}` };
   if (r.invalidatedTs != null) return { eligible: false, code: 'ZONE_NOT_ACTIVE', reason: 'a close beyond the distal edge invalidated the zone' };
   if (r.touchCount === 0) return { eligible: false, code: 'TOUCH_FRESH', reason: 'fresh zone: no touch yet' };
-  if (r.touchCount === 1) return { eligible: false, code: 'TOUCH_FIRST', reason: 'first touch: recorded, no entry' };
-  if (r.touchCount >= 3) return { eligible: false, code: 'TOUCH_THIRD_PLUS', reason: `touch ${r.touchCount}: entries only on the second touch` };
-  if (!r.inEpisodeOnLast) return { eligible: false, code: 'TOUCH_NOT_IN_PROGRESS', reason: 'second touch is not in progress on the last closed candle' };
-  return { eligible: true, code: 'OK', reason: 'second valid touch in progress' };
+  if (r.touchCount < minTouch) return { eligible: false, code: 'TOUCH_FIRST', reason: `touch ${r.touchCount}: recorded, entries start at touch ${minTouch}` };
+  if (r.touchCount > maxTouch) return { eligible: false, code: 'TOUCH_THIRD_PLUS', reason: `touch ${r.touchCount}: entries only on touches ${minTouch}-${maxTouch}` };
+  if (!r.inEpisodeOnLast) return { eligible: false, code: 'TOUCH_NOT_IN_PROGRESS', reason: `touch ${r.touchCount} is not in progress on the last closed candle` };
+  return { eligible: true, code: 'OK', reason: `valid touch ${r.touchCount} in progress` };
 }

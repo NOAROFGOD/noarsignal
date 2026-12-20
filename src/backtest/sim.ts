@@ -55,7 +55,7 @@ export function analyseBars(m5: Candle[], m15: Candle[], h1: Candle[], fromTs: n
     const future = m5.slice(i + 1, i + 1 + horizon).map((c) => ({ ts: c.ts, o: c.o, h: c.h, l: c.l, c: c.c }));
     const lastBar = future.length ? future[future.length - 1].ts + TF_SECONDS.M5 : asOf;
     const out = trackSignal({ direction: res.direction, entryType: res.entryType, entry: res.entryHigh, sl: res.sl, tps: [res.tp1, res.tp2, res.tp3], state: 'CONFIRMED', currentSl: null, entryTs: null, maxTp: 0,
-      candleTs: t, expiresAt: res.expiresAt, trackedUntil: null, zoneInvalidated: false, maxHoldBars: p.maxHoldBars, zoneDistal: zone ? (res.direction === 'BUY' ? zone.bottom : zone.top) : null }, future, lastBar);
+      candleTs: t, expiresAt: res.expiresAt, trackedUntil: null, zoneInvalidated: false, maxHoldBars: res.maxHoldBars != null ? Math.min(res.maxHoldBars, p.maxHoldBars) : p.maxHoldBars, zoneDistal: zone ? (res.direction === 'BUY' ? zone.bottom : zone.top) : null }, future, lastBar);
     const base = { direction: res.direction, entryType: res.entryType, entryHigh: res.entryHigh, sl: res.sl, tp1: res.tp1 };
     const oc = outcomeOf({ state: out.state, max_tp: out.maxTp, entry_ts: out.entryTs });
     trades.push({ id: res.id, candleTs: t, createdAt: res.createdAt, direction: res.direction, tf: res.tf, entryType: res.entryType, entryHigh: res.entryHigh, sl: res.sl, tp1: res.tp1, tp2: res.tp2, tp3: res.tp3, rr: res.rr,

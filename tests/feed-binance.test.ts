@@ -9,7 +9,7 @@ import { normalizeSymbol, isWeekendClosure } from '../src/lib/candles.ts';
 import { parseSignalConfig, parseRiskSpec } from '../src/engine/signal.ts';
 import { HubCore } from '../src/realtime/hub-core.ts';
 import { runAnalysis } from '../src/pipeline.ts';
-import { realScenario, htfUptrend } from './signal-fixtures.ts';
+import { realScenario, realScenarioM15, htfUptrend } from './signal-fixtures.ts';
 import { FakeStorage, FakeHubSocket } from './rt-helpers.ts';
 import { D1Shim } from './d1-shim.ts';
 import type { Candle, Env } from '../src/types.ts';
@@ -130,7 +130,7 @@ test('hub: BTC and EUR ticks have independent ordering, and a new client gets th
 test('pipeline: BTCUSD analysis reads source=binance only (a yahoo row for the same symbol is ignored) and its zones carry the BTCUSD prefix', async () => {
   const db = new D1Shim(); const m5 = realScenario('signal'); const asOf = m5[m5.length - 1].ts + 300;
   const seed = (cs: Candle[], source: string, symbol: string) => { for (const c of cs) db.raw.prepare('INSERT INTO candles(symbol,tf,ts,o,h,l,c,v,source,closed,received_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(symbol, c.tf, c.ts, c.o, c.h, c.l, c.c, null, source, 1, 0); };
-  seed(m5, 'binance', 'BTCUSD'); seed(htfUptrend('M15', asOf), 'binance', 'BTCUSD'); seed(htfUptrend('H1', asOf), 'binance', 'BTCUSD');
+  seed(m5, 'binance', 'BTCUSD'); seed(realScenarioM15('signal'), 'binance', 'BTCUSD'); seed(htfUptrend('H1', asOf), 'binance', 'BTCUSD');
   db.raw.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(?,?,0)').run(tickKey('BTCUSD'), JSON.stringify({ spread: 0.2, sentAt: asOf }));
   const env = { DB: db, STALE_CANDLE_SECONDS: '90', MODEL_VISION: '', LIVE_HUB: { idFromName: () => 'x', get: () => ({ fetch: async () => new Response('{}') }) } } as unknown as Env;
   const run = await runAnalysis(env, { symbol: 'BTCUSD', tf: 'M5', candleTs: m5[m5.length - 1].ts }, { skipWallClock: true, origin: 'PAPER' });

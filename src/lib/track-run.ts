@@ -7,6 +7,11 @@ type E = Pick<Env, 'DB' | 'LIVE_HUB'> & { MAX_TRACK_BARS?: string };
 const OPEN = ['CONFIRMED', 'ACTIVE', 'TP1_HIT', 'TP2_HIT'];
 
 /** Evaluate every open LIVE/PAPER signal against the closed M5 candles stored since it was last evaluated. BACKTEST signals are never tracked here. */
+/** Counter-trend signals carry their own (shorter) hold limit in details_json; everything else uses the global MAX_TRACK_BARS. */
+function holdFor(detailsJson: string | null | undefined, global: number): number {
+  try { const h = Number(JSON.parse(detailsJson ?? '{}').maxHoldBars); return h > 0 ? Math.min(h, global) : global; } catch { return global; }
+}
+
 export async function runTracker(env: E, now = Math.floor(Date.now() / 1000)): Promise<{ checked: number; changed: number }> {
   const maxHold = Number(env.MAX_TRACK_BARS) > 0 ? Number(env.MAX_TRACK_BARS) : 288;
   const rows = (await env.DB.prepare(
@@ -17,7 +22,7 @@ export async function runTracker(env: E, now = Math.floor(Date.now() / 1000)): P
     const from = r.tracked_until ?? r.candle_ts;
     const bars = (await env.DB.prepare('SELECT ts,o,h,l,c FROM candles WHERE symbol=? AND tf=\'M5\' AND source=? AND closed=1 AND ts>? ORDER BY ts LIMIT 600').bind(r.symbol, primarySource(r.symbol), from).all<{ ts: number; o: number; h: number; l: number; c: number }>()).results;
     const input: TrackInput = { direction: r.direction, entryType: r.entry_type, entry: r.entry_high, sl: r.sl, tps: [r.tp1, r.tp2, r.tp3], state: r.state as SignalState,
-      currentSl: r.current_sl, entryTs: r.entry_ts, maxTp: r.max_tp, candleTs: r.candle_ts, expiresAt: r.expires_at, trackedUntil: r.tracked_until, zoneInvalidated: r.zone_status === 'INVALIDATED', maxHoldBars: maxHold };
+      currentSl: r.current_sl, entryTs: r.entry_ts, maxTp: r.max_tp, candleTs: r.candle_ts, expiresAt: r.expires_at, trackedUntil: r.tracked_until, zoneInvalidated: r.zone_status === 'INVALIDATED', maxHoldBars: holdFor(r.details_json, maxHold) };
     const out = trackSignal(input, bars, now);
     if (!out.steps.length && out.trackedUntil === from) continue;
     const stmts = [env.DB.prepare('UPDATE signals SET state=?, current_sl=?, entry_ts=?, max_tp=?, tracked_until=?, closed_at=? WHERE id=? AND state=? AND COALESCE(tracked_until,candle_ts)=?')

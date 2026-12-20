@@ -133,3 +133,11 @@ test('distance and DB row mapping', () => {
   const z = Z({}); assert.equal(distanceFromPrice(z, 105), 4); assert.equal(distanceFromPrice(z, 100.5), 0); assert.equal(distanceFromPrice(z, 98), 2);
   const row = zoneRow(z, 'XAUUSD', 'v1'); assert.equal(row.side, 'DEMAND'); assert.equal(row.strategy_version, 'v1'); assert.equal(row.invalidated_ts, null);
 });
+
+test('rankZones: H4 alignment outweighs H1 alignment; a minor S/R level ranks below a real zone', () => {
+  const z = (id: string, side: 'DEMAND' | 'SUPPLY', pattern: any = 'DBR') => ({ id, tf: 'M15', pattern, side, top: 2, bottom: 1, baseCount: 1, departureStrength: 2, formedIdx: 1, formedTs: 1, touchCount: 0, touches: [], reactions: 0, status: 'ACTIVE' }) as any;
+  const buy = z('buy', 'DEMAND'), sell = z('sell', 'SUPPLY', 'RBD');
+  assert.equal(rankZones([buy, sell], 'bullish', 'bearish')[0].id, 'sell');       // H4 bearish (x2) beats H1 bullish (x1)
+  assert.equal(rankZones([buy, sell], 'bullish')[0].id, 'buy');                    // without H4 the old order holds
+  assert.equal(rankZones([z('sr', 'DEMAND', 'SR'), buy], 'bullish')[0].id, 'buy');
+});

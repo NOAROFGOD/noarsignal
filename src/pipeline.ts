@@ -83,7 +83,7 @@ async function ensureStrategyVersion(env: Env, cfg: SignalConfig, now: number): 
 }
 
 async function saveSignal(env: Env, s: GeneratedSignal, symbolZoneId: string): Promise<boolean> {
-  const details = JSON.stringify({ rrTargets: s.rrTargets, slDistance: s.slDistance, structureRoom: s.structureRoom, alternatives: s.alternatives, entryPrice: s.entryPrice });
+  const details = JSON.stringify({ rrTargets: s.rrTargets, slDistance: s.slDistance, structureRoom: s.structureRoom, alternatives: s.alternatives, entryPrice: s.entryPrice, counterTrend: s.counterTrend, maxHoldBars: s.maxHoldBars });
   const res = await env.DB.batch([
     env.DB.prepare(
       `INSERT OR IGNORE INTO signals(id,symbol,direction,tf,entry_type,entry_low,entry_high,sl,tp1,tp2,tp3,rr,pa_explanation,sd_explanation,mtf_explanation,zone_id,strategy_version,ai_model,state,origin,

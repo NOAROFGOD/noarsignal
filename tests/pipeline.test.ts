@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { D1Shim } from './d1-shim.ts';
 import { runAnalysis, staleViews, m5Gaps } from '../src/pipeline.ts';
-import { realScenario, htfUptrend } from './signal-fixtures.ts';
+import { realScenario, realScenarioM15, htfUptrend } from './signal-fixtures.ts';
 import type { Candle, Env } from '../src/types.ts';
 import type { VisionAssessment } from '../src/ai/vision-check.ts';
 import { buildViews } from '../src/engine/mtf.ts';
@@ -12,7 +12,7 @@ function setup(vars: Record<string, string> = {}, stopAfter: Parameters<typeof r
   const db = new D1Shim(); const sent: Sent[] = [];
   const m5 = realScenario(stopAfter); const asOf = m5[m5.length - 1].ts + 300;
   const seed = (cs: Candle[]) => { for (const c of cs) db.raw.prepare('INSERT INTO candles(symbol,tf,ts,o,h,l,c,v,source,closed,received_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(c.symbol, c.tf, c.ts, c.o, c.h, c.l, c.c, null, 'yahoo', 1, 0); };
-  seed(m5); seed(htfUptrend('M15', asOf)); seed(htfUptrend('H1', asOf));
+  seed(m5); seed(realScenarioM15(stopAfter)); seed(htfUptrend('H1', asOf));
   db.raw.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(\'feed.last_tick\',?,0)').run(JSON.stringify({ spread: 0.2, sentAt: asOf }));
   const env = { DB: db, STALE_CANDLE_SECONDS: '90', MODEL_VISION: '', ...vars,
     LIVE_HUB: { idFromName: () => 'x', get: () => ({ fetch: async (_u: string, init: { body: string }) => { sent.push(JSON.parse(init.body)); return new Response('{}'); } }) } } as unknown as Env;
@@ -27,10 +27,10 @@ test('signal is persisted (signal + CONFIRMED event + zone + structure), broadca
   assert.equal(db.count('signals'), 1); assert.equal(db.count('signal_events', "to_state='CONFIRMED'"), 1);
   const row = db.raw.prepare('SELECT * FROM signals').get() as Record<string, unknown>;
   assert.equal(row.state, 'CONFIRMED'); assert.equal(row.origin, 'PAPER'); assert.equal(row.tf, 'M5'); assert.equal(row.direction, 'BUY');
-  assert.ok((row.zone_id as string).startsWith('XAUUSD:M5:DEMAND:DBR:'));
+  assert.ok((row.zone_id as string).startsWith('XAUUSD:M15:DEMAND:DBR:'));
   assert.ok(JSON.parse(row.invalidation_conditions as string).length >= 3); assert.equal(row.risk_json, null, 'no broker specs configured -> no position size');
   assert.ok(db.count('zones', "status='ACTIVE'") >= 1); assert.ok(db.count('structure_points') > 0);
-  assert.equal(db.count('zone_touches', "episode=2"), 1, 'the second touch episode is stored');
+  assert.equal(db.count('zone_touches', "episode=2 AND zone_id LIKE 'XAUUSD:M15:%'"), 1, 'the second touch episode of the M15 entry zone is stored');
   assert.equal(db.count('strategy_versions', "status='ACTIVE'"), 1);
   assert.equal(sent.filter((e) => e.channel === 'signal').length, 1);
   assert.equal(sent.filter((e) => e.channel === 'candle_close').length, 1);
@@ -79,16 +79,16 @@ test('vision is only consulted for a deterministic candidate, and a DISAGREES re
   await runAnalysis(none.env, none.job, { ...opts, vision: mk('AGREES') }); assert.equal(calls.length, 0, 'no candidate -> no paid call');
   const veto = setup({ MODEL_VISION: 'm' });
   const r = await runAnalysis(veto.env, veto.job, { ...opts, vision: mk('DISAGREES') });
-  assert.equal((r.result as { code: string }).code, 'VISION_DISAGREES'); assert.equal(veto.db.count('signals'), 0); assert.equal(calls.length, 1);
+  assert.equal((r.result as { code: string }).code, 'VISION_DISAGREES'); assert.equal(veto.db.count('signals'), 0); assert.equal(calls.length, 2, 'one reading for the entry timeframe (M5) and one for the M15 zone timeframe');
   const ok = setup({ MODEL_VISION: 'cf-model' });
   const r2 = await runAnalysis(ok.env, ok.job, { ...opts, vision: mk('AGREES') });
   assert.equal(r2.result.kind, 'SIGNAL'); assert.equal((ok.db.raw.prepare('SELECT ai_model FROM signals').get() as { ai_model: string }).ai_model, 'cf-model');
 });
 
 test('configured SL bounds and broker specs flow through to the stored signal', async () => {
-  const s = setup({ SL_MAX_DISTANCE: '0.5' });
+  const s = setup({ SL_MAX_DISTANCE: '0.3' });
   const r = await runAnalysis(s.env, s.job, opts); assert.equal((r.result as { code: string }).code, 'SL_TOO_WIDE'); assert.equal(s.db.count('signals'), 0);
-  const ok = setup({ SL_MAX_DISTANCE: '10', SL_MIN_DISTANCE: '0.5', ACCOUNT_BALANCE: '10000', RISK_PCT: '1', ACCOUNT_CURRENCY: 'usd', TICK_SIZE: '0.01', TICK_VALUE: '1', VOLUME_MIN: '0.01', VOLUME_STEP: '0.01', VOLUME_MAX: '50' });
+  const ok = setup({ SL_MAX_DISTANCE: '10', SL_MIN_DISTANCE: '0.3', ACCOUNT_BALANCE: '10000', RISK_PCT: '1', ACCOUNT_CURRENCY: 'usd', TICK_SIZE: '0.01', TICK_VALUE: '1', VOLUME_MIN: '0.01', VOLUME_STEP: '0.01', VOLUME_MAX: '50' });
   await runAnalysis(ok.env, ok.job, opts);
   const row = ok.db.raw.prepare('SELECT risk_json, cautions_json FROM signals').get() as { risk_json: string; cautions_json: string };
   const risk = JSON.parse(row.risk_json); assert.equal(risk.currency, 'USD'); assert.ok(risk.lots > 0 && risk.actualRisk <= 100);
@@ -103,7 +103,7 @@ test('foreign key and uniqueness constraints hold in the real schema', async () 
 
 test('helpers: per-timeframe staleness and weekend-aware gap detection', () => {
   const m5 = realScenario(); const asOf = m5[m5.length - 1].ts + 300;
-  const views = buildViews({ M5: m5, M15: htfUptrend('M15', asOf), H1: htfUptrend('H1', asOf) }, asOf);
+  const views = buildViews({ M5: m5, M15: realScenarioM15(), H1: htfUptrend('H1', asOf) }, asOf);
   assert.deepEqual(staleViews(views, asOf, 90), []);
   assert.deepEqual(staleViews(views, asOf + 3 * 3600, 90).sort(), ['H1', 'M15', 'M5']);
   const holed = m5.filter((_, i) => i !== 10); assert.equal(m5Gaps(holed).length, 1); assert.equal(m5Gaps(m5).length, 0);

@@ -1,13 +1,13 @@
 # Phase 10 — Entry, Stop Loss, Take Profit and the Signal Generator
 
 Files: `src/engine/signal.ts` (pure engine), `src/engine/sd.ts` (+`fineTouches`, `fineEntryEligibility`), `src/pipeline.ts` (load → gates → persist → broadcast),
-`migrations/0003_signals.sql`, routes in `src/index.ts`, tests `tests/signal.test.ts` (24), `tests/pipeline.test.ts` (8, real SQLite with the real migrations via `tests/d1-shim.ts`). 115 tests total, all pass.
+`migrations/0003_signals.sql`, routes in `src/index.ts`, tests `tests/signal.test.ts`, `tests/pipeline.test.ts` (real SQLite with the real migrations via `tests/d1-shim.ts`). Run `npm test`.
 This is a signal generator only. Nothing opens, modifies or closes an order.
 
 ## Gate order (first failing gate stops a candidate; the furthest-reaching failure becomes the NO TRADE reason)
 1. **DATA** (caller): missing candle, stale (per timeframe), unresolved MT5/external discrepancy, wall-clock staleness → `NO TRADE`, and no zone/structure state is written from unreliable data.
-2. **ZONE**: the last closed M5 candle must be inside an ACTIVE zone (any of H1/M15/M5).
-3. **TOUCH**: second touch episode only, counted at **M5 resolution** while in progress on the last candle (`fineTouches`). Separation is scaled by the zone's timeframe (an H1 zone needs 3 H1 bars = 36 M5 bars away). One signal per zone per episode. Zones whose life is not fully covered by loaded M5 history, or that span a missing-candle gap, are refused (`TOUCH_HISTORY_INCOMPLETE/GAP`) because the touch count cannot be trusted.
+2. **ZONE** (strategy v2): the last closed M5 candle must be inside an ACTIVE **M15** zone. H1 and M5 zones are no longer entry zones; they still count as opposing structure (RR room / opposing-zone conflict).
+3. **TOUCH**: second touch episode only, counted at **M5 resolution** while in progress on the last candle (`fineTouches`). Separation is scaled by the zone's timeframe (an M15 zone needs 3 M15 bars = 9 M5 bars away). One signal per zone per episode. Zones whose life is not fully covered by loaded M5 history, or that span a missing-candle gap, are refused (`TOUCH_HISTORY_INCOMPLETE/GAP`) because the touch count cannot be trusted.
 4. **PA**: `paConfirmation` on the closed M5 candle, with context.
 5. **MTF**: `evaluateMtf` (Phase 8). Anything ambiguous is NO TRADE.
 6. **ENTRY / SL**: structural stop, then the configured distance bounds.

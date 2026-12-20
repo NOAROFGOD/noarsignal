@@ -17,7 +17,7 @@ import type { VisionAssessment } from '../ai/vision-check.ts';
  *   -> 6 RR / structure room -> 7 VISION veto.
  * This is a signal generator only: nothing here opens, modifies or closes an order.
  */
-export const STRATEGY_VERSION = 'v1.0.0-p10';
+export const STRATEGY_VERSION = 'noar-xau-m5-scalp-v2.0.0';
 
 export interface SignalConfig {
   minRr: number;                 // hard floor: TP1 must offer at least this RR after rounding
@@ -28,6 +28,9 @@ export interface SignalConfig {
   slAtrMult: number | null;       // volatility stop: SL = mult x M5 ATR(14) (= the M5 context range), clamped to [slAtrMinPct, slAtrMaxPct] % of the entry price. Used when slFixedDistance is not set
   slAtrMinPct: number | null; slAtrMaxPct: number | null;
   slFixedPct: number | null;      // fixed stop distance as % of the entry price (used for BTCUSD / EURUSD). Ignored when slFixedDistance is set
+  counterTrendMaxHoldBars: number; // counter-trend trades are short: they expire after this many M5 bars once active
+  minEntryTouch: number; maxEntryTouch: number; // entries allowed on touches min..max of a zone (strategy: frequent entries, so 1..3)
+  minEntryTouch: number; maxEntryTouch: number;  // entries allowed on touches min..max of a zone (strategy: frequent entries, so 1..3)
   slBufferCtx: number;           // buffer beyond the structural invalidation, in context ranges
   marketMaxCtx: number;          // close within this many context ranges beyond the proximal edge -> MARKET, further -> LIMIT at the edge
   expiryBars: number;            // signal lifetime in M5 bars
@@ -37,7 +40,7 @@ export interface SignalConfig {
   strategyVersion: string;
 }
 export const DEFAULT_SIGNAL: SignalConfig = {
-  minRr: 1.5, tpRr: [1.5, 2.5, 4], slMinDistance: null, slMaxDistance: null, slFixedDistance: null, slAtrMult: null, slAtrMinPct: null, slAtrMaxPct: null, slFixedPct: null, slBufferCtx: 0.15, marketMaxCtx: 0.5,
+  minRr: 0.5, tpRr: [0.5, 1, 1], minEntryTouch: 1, maxEntryTouch: 3, counterTrendMaxHoldBars: 36, slMinDistance: null, slMaxDistance: null, slFixedDistance: 10, slAtrMult: null, slAtrMinPct: null, slAtrMaxPct: null, slFixedPct: null, slBufferCtx: 0.15, marketMaxCtx: 0.5,
   expiryBars: 12, digits: 2, requireVision: false, visionVeto: true, strategyVersion: STRATEGY_VERSION,
 };
 
@@ -51,7 +54,9 @@ export function parseSignalConfig(v: Record<string, string | undefined>): Signal
   let tpRr = DEFAULT_SIGNAL.tpRr;
   if (v.TP_RR && v.TP_RR.trim()) {
     const p = v.TP_RR.split(',').map((x) => Number(x.trim()));
-    if (p.length !== 3 || p.some((x) => !Number.isFinite(x) || x <= 0) || !(p[0] < p[1] && p[1] < p[2])) throw new Error(`config TP_RR must be three increasing positive numbers: ${v.TP_RR}`);
+    // Strategy has TP1 and TP2 only: two values give TP3 = TP2 (TP2 is the final target). Three values (legacy) must be increasing.
+    if (p.length === 2) p.push(p[1]);
+    if (p.length !== 3 || p.some((x) => !Number.isFinite(x) || x <= 0) || !(p[0] < p[1] && p[1] <= p[2])) throw new Error(`config TP_RR must be two increasing positive numbers (TP1,TP2): ${v.TP_RR}`);
     tpRr = [p[0], p[1], p[2]];
   }
   const slMin = num('SL_MIN_DISTANCE', null, 0), slMax = num('SL_MAX_DISTANCE', null, 0);
@@ -62,6 +67,7 @@ export function parseSignalConfig(v: Record<string, string | undefined>): Signal
   if ((atrM != null && atrM <= 0) || (atrLo != null && atrHi != null && atrLo > atrHi) || (atrHi != null && atrHi >= 50)) throw new Error('config SL_ATR_MULT must be > 0, SL_ATR_MIN_PCT <= SL_ATR_MAX_PCT < 50');
   const bool = (k: string, d: boolean) => (v[k] == null || v[k]!.trim() === '' ? d : v[k]!.trim().toLowerCase() === 'true');
   return { minRr, tpRr: [Math.max(tpRr[0], minRr), tpRr[1], tpRr[2]], slMinDistance: slMin, slMaxDistance: slMax, slFixedDistance: fixD, slFixedPct: fixP, slAtrMult: atrM, slAtrMinPct: atrLo, slAtrMaxPct: atrHi,
+    counterTrendMaxHoldBars: Math.floor(num('COUNTER_TREND_MAX_HOLD_BARS', DEFAULT_SIGNAL.counterTrendMaxHoldBars, 1)!), minEntryTouch: Math.floor(num('ENTRY_MIN_TOUCH', DEFAULT_SIGNAL.minEntryTouch, 1)!), maxEntryTouch: Math.floor(num('ENTRY_MAX_TOUCH', DEFAULT_SIGNAL.maxEntryTouch, 1)!),
     slBufferCtx: num('SL_BUFFER_CTX', DEFAULT_SIGNAL.slBufferCtx, 0)!, marketMaxCtx: num('MARKET_MAX_CTX', DEFAULT_SIGNAL.marketMaxCtx, 0)!,
     expiryBars: Math.floor(num('SIGNAL_EXPIRY_BARS', DEFAULT_SIGNAL.expiryBars, 1)!), digits: Math.floor(num('PRICE_DIGITS', DEFAULT_SIGNAL.digits, 0)!),
     requireVision: bool('REQUIRE_VISION', false), visionVeto: bool('VISION_VETO', true), strategyVersion: STRATEGY_VERSION };
@@ -111,6 +117,8 @@ export interface GeneratedSignal {
   sl: number; tp1: number; tp2: number; tp3: number;
   rr: number;                                            // RR to TP1 (the guaranteed minimum); all three in rrTargets
   rrTargets: [number, number, number];
+  counterTrend: boolean;                                 // against the H4/H1 trend: short hold only
+  maxHoldBars: number | null;                            // M5 bars after entry before the signal is closed as MAX_HOLD (null = global MAX_TRACK_BARS)
   slDistance: number;
   paExplanation: string; sdExplanation: string; mtfExplanation: string;
   zoneId: string; zoneTf: Timeframe; strategyVersion: string; aiModel: string | null;
@@ -168,6 +176,10 @@ export function nearestObstacle(views: MtfViews, dir: 'BUY' | 'SELL', entry: num
     if (sw.broken || sw.type !== (dir === 'BUY' ? 'high' : 'low')) continue;
     consider(sw.price, `${tf} swing ${sw.type}`);
   }
+  for (const sw of views.H4?.pa.swings ?? []) {
+    if (sw.broken || sw.type !== (dir === 'BUY' ? 'high' : 'low')) continue;
+    consider(sw.price, `H4 swing ${sw.type}`);
+  }
   return best;
 }
 
@@ -204,9 +216,9 @@ function evaluate(i: GenInput, cfg: SignalConfig, z: SDZone, sdCfg: SDConfig): E
   if (m5[0].ts > zoneStart) return fail('TOUCH', 'TOUCH_HISTORY_INCOMPLETE', 'M5 history does not reach back to when the zone formed, so earlier touches cannot be counted');
   if ((i.m5Gaps ?? []).some((g) => g >= zoneStart)) return fail('TOUCH', 'TOUCH_HISTORY_GAP', 'missing M5 candles since the zone formed: the touch count cannot be trusted');
   const ft = fineTouches(z, m5, 'M5', views[z.tf].pa.ctxRange || views.M5.pa.ctxRange, sdCfg);
-  const el = fineEntryEligibility(z, ft);
+  const el = fineEntryEligibility(z, ft, cfg.minEntryTouch, cfg.maxEntryTouch);
   if (!el.eligible) return fail('TOUCH', el.code, el.reason);
-  const t2 = ft.touches[1];
+  const t2 = ft.touches[ft.touchCount - 1];   // the touch episode now in progress
   if ((i.recentSignals ?? []).some((r) => r.zoneId === z.id && r.candleTs >= t2.firstTs))
     return fail('DUPLICATE', 'DUPLICATE_IN_EPISODE', 'a signal was already produced for this zone during the current second-touch episode');
 
@@ -250,7 +262,7 @@ function evaluate(i: GenInput, cfg: SignalConfig, z: SDZone, sdCfg: SDConfig): E
   const tps = tpRaw.map((x) => (dir === 'BUY' ? up(x, d) : down(x, d))) as [number, number, number];
   const rrs = tps.map((t) => Number((s * (t - entry) / risk).toFixed(3))) as [number, number, number];
   if (rrs[0] + EPS < cfg.minRr) return fail('RR', 'RR_BELOW_MIN', `TP1 RR ${rrs[0]} is below the minimum ${cfg.minRr}`);
-  if (!(s * (tps[0] - entry) > 0 && s * (tps[1] - tps[0]) > 0 && s * (tps[2] - tps[1]) > 0)) return fail('RR', 'TP_INVALID', 'take-profit levels are not strictly ordered');
+  if (!(s * (tps[0] - entry) > 0 && s * (tps[1] - tps[0]) > 0 && s * (tps[2] - tps[1]) >= 0)) return fail('RR', 'TP_INVALID', 'take-profit levels are not strictly ordered');
   const ob = nearestObstacle(views, dir, entry, z.id);
   if (ob && s * (ob.price - entry) < cfg.minRr * risk - EPS) return fail('RR', 'RR_BLOCKED_BY_STRUCTURE', `nearest opposing structure (${ob.kind} at ${fmt(ob.price, d)}) leaves less than ${cfg.minRr}R of room`);
   const beyond = tps.map((t) => !!ob && s * (t - ob.price) > 0) as [boolean, boolean, boolean];
@@ -284,10 +296,13 @@ function evaluate(i: GenInput, cfg: SignalConfig, z: SDZone, sdCfg: SDConfig): E
     ...(entryType === 'LIMIT' ? [`Price reaches TP1 ${fmt(tps[0], d)} before the limit entry ${fmt(entry, d)} is filled`] : []),
     `The signal expires at ${new Date(expires * 1000).toISOString()} if not resolved`,
   ];
+  const h4Sign = views.H4 ? (views.H4.pa.trend === 'bullish' ? 1 : views.H4.pa.trend === 'bearish' ? -1 : 0) : 0;
+  const counterTrend = mtf.classification === 'COUNTERTREND_HTF_ZONE' || h4Sign === -s;
+  if (counterTrend) cautions.push(`counter-trend trade: take profit quickly, auto-closed after ${cfg.counterTrendMaxHoldBars} M5 bars (${Math.round(cfg.counterTrendMaxHoldBars * 5 / 60 * 10) / 10} h)`);
   const signal: GeneratedSignal = {
     kind: 'SIGNAL', id: signalId(i.symbol, candleTs, dir, z.id, origin), symbol: i.symbol, direction: dir, tf: 'M5', origin,
     entryType, entryPrice: entry, entryLow: Math.min(entryLow, entryHigh), entryHigh: Math.max(entryLow, entryHigh),
-    sl, tp1: tps[0], tp2: tps[1], tp3: tps[2], rr: rrs[0], rrTargets: rrs, slDistance: slDist,
+    sl, tp1: tps[0], tp2: tps[1], tp3: tps[2], rr: rrs[0], rrTargets: rrs, counterTrend, maxHoldBars: counterTrend ? cfg.counterTrendMaxHoldBars : null, slDistance: slDist,
     paExplanation: paText(views, conf), sdExplanation: sdText(z, t2.firstTs, d), mtfExplanation: mtfText(mtf),
     zoneId: z.id, zoneTf: z.tf, strategyVersion: cfg.strategyVersion, aiModel: usable > 0 ? i.aiModel ?? null : null,
     state: 'CONFIRMED', invalidationConditions: inval, createdAt: created, expiresAt: expires, candleTs,
@@ -308,7 +323,7 @@ export function generateSignal(i: GenInput): GenerationResult {
   if (last.ts + TF_SECONDS.M5 !== i.asOfTs) return noTrade(i, cfg, 'CANDLE_MISMATCH', 'DATA', 'the last closed M5 candle is not the candle being analysed');
 
   const zones: SDZone[] = [];
-  for (const tf of ['H1', 'M15', 'M5'] as Timeframe[]) zones.push(...i.views[tf].zones.filter((z) => z.status === 'ACTIVE'));
+  for (const tf of ['M15'] as Timeframe[]) zones.push(...i.views[tf].zones.filter((z) => z.status === 'ACTIVE'));
   const evals = zones.map((z) => evaluate(i, cfg, z, sdCfg));
   const reports = evals.map((e) => e.report).filter((r) => r.stage !== 'ZONE' || r.code !== 'NO_ZONE_INTERACTION');
   const valid = evals.filter((e): e is Extract<Eval, { ok: true }> => e.ok);
@@ -316,7 +331,7 @@ export function generateSignal(i: GenInput): GenerationResult {
   if (valid.length) {
     const dirs = new Set(valid.map((v) => v.signal.direction));
     if (dirs.size > 1) return noTrade(i, cfg, 'STRATEGY_CONFLICT', 'CONFLICT', 'valid BUY and SELL setups exist on the same candle: conflicting context, no trade', reports);
-    const order = rankZones(valid.map((v) => v.zone), i.views.H1.pa.trend);
+    const order = rankZones(valid.map((v) => v.zone), i.views.H1.pa.trend, i.views.H4?.pa.trend);
     const best = valid.find((v) => v.zone.id === order[0].id)!;
     best.signal.alternatives = valid.filter((v) => v !== best).map((v) => v.zone.id);
     return best.signal;

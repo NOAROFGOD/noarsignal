@@ -61,16 +61,18 @@ TWELVEDATA_DAILY_BUDGET = "600"
 FEED_POLL_MINUTES = "2"
 # Model IDs are configuration only. Verify each against the live Workers AI
 # catalog (vision needs real image-input support) before setting them.
-# The AI reading model. Despite the name it now receives the recent candles as a TEXT table (no screenshots): any Workers AI text-instruct model works.
-# DeepSeek V4.1 Flash 1214: needs the Workers Paid plan (or prepaid AI Gateway credits), 20 requests/min by default. The code sends reasoning_effort="none" (strict JSON, fast).
-# Use POST /api/analysis/vision (admin) to test. To go back to Llama: "@cf/meta/llama-3.2-11b-vision-instruct" (license acceptance needed, docs/MODEL_DISCOVERY.md).
-MODEL_VISION = "@cf/deepseek-ai/deepseek-v4.1-flash-1214"
+# Vision AI is disabled: no model is configured, and Vision is not required or allowed to veto signals.
+# Admin test: POST /api/analysis/vision. See docs/MODEL_DISCOVERY.md.
+MODEL_VISION = ""
 VISION_MIN_CONFIDENCE = "0.5"
 VISION_TIMEOUT_MS = "30000"
 # --- Phase 10 signal rules (strings; empty = not configured) ---
 # FIXED-STOP RULE: SL = 1000 points on gold (1 point = 0.01 -> 10.00 USD); TP1 = 500 points, TP2 = 1000 points = 0.5R / 1R. TP3 = 1.5R.
 MIN_RR = "0.5"
-TP_RR = "0.5,1,1.5"            # TP1,TP2,TP3 as multiples of the risk
+TP_RR = "0.5,1"                # TP1,TP2 as multiples of the risk (TP2 = final target)
+ENTRY_MIN_TOUCH = "1"          # entries allowed from the first touch of an M15 zone...
+ENTRY_MAX_TOUCH = "3"          # ...up to the third (one signal per touch episode)
+COUNTER_TREND_MAX_HOLD_BARS = "36"   # counter-trend trades are short: auto-close after 36 M5 bars (3 h)
 SL_FIXED_DISTANCE = "10.00"    # gold only (price units). Remove to go back to the structural stop.
 # BTCUSD / EURUSD: stop = SL_ATR_MULT x M5 ATR(14) (current volatility), kept between MIN and MAX % of the CURRENT entry price. TP1 / TP2 / TP3 stay 0.5R / 1R / 1.5R of that stop.
 # PLACEHOLDERS (my assumption, not calibrated): 5 x ATR like gold's $10 is about 5 x its M5 ATR. Check them against real BTC / EUR bars before trading on them.
@@ -90,7 +92,7 @@ SIGNAL_EXPIRY_BARS = "12"      # M5 bars
 PRICE_DIGITS = "2"             # set to your broker's XAUUSD digits (BTCUSD = 2 and EURUSD = 5 are fixed in src/symbols.ts)
 # BTCUSD / EURUSD: optional own SL bounds in price units and contract figures (never inherited from gold): BTCUSD_SL_MIN_DISTANCE, EURUSD_SL_MAX_DISTANCE, BTCUSD_TICK_SIZE ...
 REQUIRE_VISION = "false"
-VISION_VETO = "true"
+VISION_VETO = "false"
 # Position sizing is computed ONLY when every figure below is set (take them from your broker's symbol specification):
 ACCOUNT_BALANCE = ""
 RISK_PCT = ""
