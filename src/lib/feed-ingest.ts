@@ -39,7 +39,7 @@ const build = (f: FetchLike, sl: (ms: number) => Promise<void>, env: FeedEnv) =>
   const key = env.TWELVEDATA_API_KEY ?? '';
   const cap = Number(env.TWELVEDATA_DAILY_BUDGET) > 0 ? Number(env.TWELVEDATA_DAILY_BUDGET) : 600;
   const primary = key ? new ProviderManager([twelveData(key), yahoo()], f, sl, { twelvedata: cap }) : new ProviderManager([yahoo()], f, sl);
-  return { primary, secondary: new ProviderManager([binance()], f, sl), binance: new ProviderManager([binanceSpot('binance-spot'), binanceSpot('binance-vision')], f, sl) };
+  return { primary, secondary: new ProviderManager([binance()], f, sl), binance: new ProviderManager([binanceSpot('binance-spot'), binanceSpot('binance-vision'), yahoo('yahoo-spot')], f, sl) };   // Yahoo = last-resort REST fallback when both Binance hosts are region-blocked
 };
 function managers(deps: FeedDeps, env: FeedEnv) {
   if (deps.fetch) return build(deps.fetch, deps.sleep ?? realSleep, env);   // tests: fresh state, no network

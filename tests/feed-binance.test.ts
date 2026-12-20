@@ -139,3 +139,18 @@ test('pipeline: BTCUSD analysis reads source=binance only (a yahoo row for the s
   const gold = await runAnalysis(env, { symbol: 'XAUUSD', tf: 'M5', candleTs: m5[m5.length - 1].ts }, { skipWallClock: true, origin: 'PAPER' });
   assert.equal(gold.result.kind, 'NO_TRADE'); assert.equal((gold.result as { code: string }).code, 'MISSING_CANDLE', 'gold has no yahoo bars here, and binance rows are not substituted');
 });
+
+test('Binance REST blocked on both hosts (451): BTCUSD history is backfilled from the Yahoo fallback instead of staying empty', async () => {
+  const { db, env } = mkEnv();
+  const step = 300, last = Math.floor(NOW / step) * step - step;
+  const ts = Array.from({ length: 30 }, (_, i) => last - (29 - i) * step);
+  const yahooBody = { chart: { error: null, result: [{ timestamp: ts, indicators: { quote: [{ open: ts.map((_, i) => 60000 + i), high: ts.map((_, i) => 60005 + i), low: ts.map((_, i) => 59995 + i), close: ts.map((_, i) => 60002 + i), volume: ts.map(() => 5) }] } }] } };
+  const urls: string[] = [];
+  const fetch = async (u: string) => { urls.push(u); return u.includes('finance.yahoo.com') ? { status: 200, json: async () => yahooBody } : { status: 451, json: async () => ({}) }; };
+  const out = await runFeedIngest(env, { fetch, now: NOW, sleep: async () => {} }, { symbols: ['BTCUSD'] });
+  assert.ok(urls.some((u) => u.includes('api.binance.com')) && urls.some((u) => u.includes('data-api.binance.vision')), 'both Binance hosts were tried first');
+  assert.ok(urls.some((u) => u.includes('chart/BTC-USD')), 'then Yahoo BTC-USD');
+  assert.ok((out.symbols.BTCUSD?.stored.M5 ?? 0) > 0, JSON.stringify(out.symbols.BTCUSD));
+  const n = await db.prepare("SELECT COUNT(*) AS n FROM candles WHERE symbol='BTCUSD' AND tf='M5' AND source='binance'").first<{ n: number }>();
+  assert.ok((n?.n ?? 0) > 0, 'stored under the symbol\'s own series so the chart and engine read it');
+});

@@ -24,3 +24,6 @@
 
 ## Deploy
 `wrangler deploy` (applies Durable Object migration `v2` for `PriceStream`), then `npm run db:migrate:remote` (index `0007`). No new secrets. First cron run backfills ~5 days of M5, M15 and H1 for each symbol. Backtests for BTC/EUR can only cover the history stored since then.
+
+## REST fallback when Binance is region-blocked
+If both `api.binance.com` and `data-api.binance.vision` answer 451/403 from the Worker's data centre, the backfill falls back to Yahoo (`BTC-USD`, `EURUSD=X`, provider id `yahoo-spot`) so the chart and engine are not empty. Bars are stored under the symbol's own series (`source='binance'`). Caveat: Binance quotes in USDT, Yahoo in USD, so bars from the two feeds can differ slightly (EURUSD more than BTC). Yahoo FX has no weekend bars, so EURUSD can show gaps on weekends. Prefer fixing the block (different region / proxy) if you want a single-source series.
