@@ -13,6 +13,7 @@ import { computeAnalytics, type SigRow } from './lib/analytics.ts';
 import { broadcast } from './lib/broadcast.ts';
 import { runFeedWatch } from './lib/feed-watch.ts';
 import { runFeedIngest } from './lib/feed-ingest.ts';
+import { createKeys, deleteKey, KeyError, listKeys, updateKey } from './lib/keys.ts';
 import { extractLiveToken, originAllowed } from './realtime/protocol.ts';
 import type { AnalysisJob, Env, Role, Timeframe } from './types.ts';
 
@@ -290,6 +291,38 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const out = await runAnalysis(env, { symbol, tf: 'M5', candleTs: candleTs as number }, { origin: 'PAPER', skipWallClock: true });
     await audit(env, 'admin', 'analysis.run', `${symbol}:${candleTs}`, out.result.kind === 'SIGNAL' ? 'SIGNAL' : out.result.code);
     return json({ inserted: out.inserted, strategyVersion: out.strategyVersion, result: out.result }, 200, cors);
+  }
+
+  // ---- Admin: license keys + activity (admin only; same-origin is already enforced above for cookie sessions) ----
+  if (url.pathname.startsWith('/api/admin/')) {
+    if (!allowed(role, 'admin')) return json({ error: 'unauthorized' }, 401, cors);
+    const act = url.pathname.slice('/api/admin/'.length); const mask = (k: string) => (k.length > 8 ? k.slice(0, 4) + '••••' + k.slice(-4) : '••••');
+    try {
+      if (act === 'keys' && req.method === 'GET') return json({ keys: await listKeys(env) }, 200, cors);
+      if (act === 'audit' && req.method === 'GET') {
+        const r = await env.DB.prepare('SELECT actor,action,target,detail,ts FROM audit_log ORDER BY ts DESC LIMIT 50').all();
+        return json({ rows: r.results }, 200, cors);
+      }
+      if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405, cors);
+      const body = await readJson(req, 2048); if (!body.ok) return body.res;
+      const b = (body.value ?? {}) as Record<string, unknown>;
+      if (act === 'keys') {
+        const created = await createKeys(env, b);
+        await audit(env, 'admin', 'key.create', created.map((k) => mask(k.key)).join(','), `count=${created.length} name=${String(b.name ?? '').slice(0, 40)}`);
+        return json({ created }, 201, cors);
+      }
+      if (act === 'keys/update') {
+        const k = await updateKey(env, b.key, { name: b.name, note: b.note, expires: b.expires });
+        await audit(env, 'admin', 'key.update', mask(k.key), `expires=${k.expires ?? 'never'}`);
+        return json({ key: k }, 200, cors);
+      }
+      if (act === 'keys/delete') {
+        const key = await deleteKey(env, b.key);
+        await audit(env, 'admin', 'key.delete', mask(key));
+        return json({ ok: true }, 200, cors);
+      }
+    } catch (e) { if (e instanceof KeyError) return json({ error: e.message }, e.status, cors); throw e; }
+    return json({ error: 'not found' }, 404, cors);
   }
 
   const phase = NOT_YET[url.pathname];

@@ -32,10 +32,10 @@ nav button[aria-current=page]{background:var(--accs);color:var(--tx);box-shadow:
 .px{font:700 22px var(--m);letter-spacing:-.01em}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--line);border-radius:99px;font-size:12px;color:var(--mut);background:var(--panel)}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--mut);display:inline-block}.dot.ok{background:var(--buy);box-shadow:0 0 0 3px var(--dem)}.dot.bad{background:var(--sell);box-shadow:0 0 0 3px var(--sup)}.dot.wait{background:var(--warn)}
-main{overflow:auto;padding:22px 24px 32px;min-width:0}main>section{max-width:1480px;margin:0 auto}
+main{overflow:auto;padding:22px 24px 32px;min-width:0}main>section{max-width:1480px;margin:0 auto;min-width:0}
 .pagehead{max-width:1480px;margin:0 auto 16px}.pagehead h1{margin:0;font-size:21px;letter-spacing:-.01em}.pagehead p{margin:2px 0 0;color:var(--mut);font-size:13px}
 .view{display:none}.view.on{display:block}
-.grid{display:grid;gap:16px}.g2{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}.g3{grid-template-columns:repeat(auto-fit,minmax(230px,1fr))}
+.grid{display:grid;gap:16px}.g2{grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr))}.g3{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}
 .ov{display:grid;grid-template-columns:minmax(0,1fr) 350px;gap:16px;align-items:start}.ov-main,.ov-side{display:grid;gap:16px;min-width:0}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px;min-width:0}
 .card h3{margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid var(--line);font-size:11.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut);font-weight:600}
@@ -64,11 +64,13 @@ dialog{background:var(--panel);color:var(--tx);border:1px solid var(--line2);bor
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
 pre.js{white-space:pre-wrap;word-break:break-word;margin:0;font:12px var(--m)}
 #boot{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:60;padding:16px}#boot .card{width:min(380px,100%);text-align:center;padding:28px}
+.fld{display:grid;gap:4px}.fld>span{font-size:12px;color:var(--mut)}.fld input,.fld select{width:100%}.keycode{font:600 13px var(--m);letter-spacing:.05em;word-break:break-all}
+.krow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:start;padding:12px 0;border-bottom:1px solid var(--line)}.krow:last-child{border:0}.kact{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}.kact .btn{padding:5px 12px}
 #menuBtn,.scrim,#sideOut{display:none}.banner.info{border-color:var(--info);color:var(--info);background:rgba(91,157,255,.08)}
-@media(max-width:1100px){.ov{grid-template-columns:1fr}}
+@media(max-width:1100px){.ov{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:900px){
 body{font-size:13px}
-#app{grid-template-columns:1fr}
+#app{grid-template-columns:minmax(0,1fr)}
 #side{position:fixed;top:0;bottom:0;left:0;width:min(280px,84vw);z-index:40;transform:translateX(-102%);transition:transform .22s ease;border-right:1px solid var(--line2);padding-top:env(safe-area-inset-top)}
 #app.menu-open #side{transform:none;box-shadow:12px 0 40px rgba(0,0,0,.5)}
 .scrim{display:block;position:fixed;inset:0;z-index:35;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .22s}
@@ -80,7 +82,7 @@ nav button{padding:12px 10px}
 #top{padding:8px 12px;gap:6px 8px}.tp-l{gap:8px}.px{font-size:17px}#tChg{font-size:12px}#symSel{padding:4px 8px;font-size:13px}
 .tp-s{order:3;width:100%;overflow-x:auto;flex-wrap:nowrap;white-space:nowrap;gap:6px}.chip{padding:2px 8px;font-size:11px}
 main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:17px}.pagehead p{font-size:12px}
-.big{font-size:24px}.card{padding:12px 14px}#chartwrap{height:min(46vh,380px);min-height:240px}
+.big{font-size:24px}.card{padding:12px 14px}#chartwrap{height:min(34vh,270px);min-height:200px}.tp-r{display:none}.tp-l{flex-wrap:nowrap;min-width:0;width:100%}#tChg{font-size:11px;white-space:nowrap}.legend{font-size:11px;gap:6px 12px}.filters>*{flex:1 1 130px}.seg button{padding:4px 11px}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -182,6 +184,24 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
     <div class="card"><h3>Server configuration (read-only)</h3><p class="mut" style="margin-top:0">These values are set in <span class="mono">wrangler.toml</span> / secrets and deployed. They cannot be edited from the browser: a member session must not be able to change strategy or credentials.</p><div id="sCfg"></div></div>
     <div class="card"><h3>Session</h3><div id="sSess"></div><button class="btn" id="sOut" style="margin-top:10px">Sign out</button></div>
    </div></section>
+
+   <section class="view" id="v-admin">
+    <div class="grid g3" id="kStats"></div>
+    <div class="grid g2" style="margin-top:16px">
+     <div class="card"><h3>Create license key</h3>
+      <form id="kForm" class="grid" style="gap:10px">
+       <label class="fld"><span>Name / customer</span><input type="text" id="kName" maxlength="40" placeholder="e.g. Somchai" autocomplete="off"></label>
+       <label class="fld"><span>Duration</span><select id="kDays"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="365">1 year</option><option value="">No expiry</option></select></label>
+       <label class="fld"><span>Quantity (1–20)</span><input type="text" id="kCount" value="1" inputmode="numeric"></label>
+       <label class="fld"><span>Note (optional)</span><input type="text" id="kNote" maxlength="120" autocomplete="off"></label>
+       <button class="btn pri">Create key</button>
+      </form><div id="kNew"></div></div>
+     <div class="card"><h3>Recent admin activity</h3><div id="kAudit"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h3>License keys</h3>
+     <div class="filters"><input type="search" id="kQ" placeholder="Search key / name" aria-label="Search keys"><select id="kSt" aria-label="Status"><option value="">All status</option><option>ACTIVE</option><option>UNUSED</option><option>EXPIRED</option></select><button class="btn" id="kReload">Reload</button></div>
+     <div id="kTable"></div></div>
+   </section>
   </main>
  </div>
 </div>
@@ -201,7 +221,7 @@ const S={me:null,ready:false,sym:(()=>{const v=lsGet('noar.sym','XAUUSD');return
  prefs:prefsInit(),candles:{},signals:[],zones:[],points:[],status:null,tick:null,lastAna:null,ws:'connecting',seq:null,instance:null,view:'overview',sel:null,hOldest:null,loadErr:[]};
 const TF_S={M5:300,M15:900,H1:3600};
 const NOTIFY=[['new_signal','New confirmed signal'],['entry_reached','Entry reached'],['tp1','TP1 reached'],['tp2','TP2 reached'],['tp3','TP3 reached'],['sl_hit','SL hit'],['invalidated','Signal invalidated'],['feed_disconnected','Data feed disconnected'],['ai_failure','AI analysis failure']];
-const VIEWS=[['overview','Overview'],['live','Live Signals'],['market','Market Analysis'],['sd','Supply & Demand'],['history','Signal History'],['analytics','Analytics'],['backtest','Backtest'],['ai','AI Learning'],['system','System Monitor'],['settings','Settings']];
+const VIEWS=[['overview','Overview'],['live','Live Signals'],['market','Market Analysis'],['sd','Supply & Demand'],['history','Signal History'],['analytics','Analytics'],['backtest','Backtest'],['ai','AI Learning'],['system','System Monitor'],['settings','Settings'],['admin','Admin Keys']];
 const digits=()=>S.status?.symbols?.[S.sym]?.digits??S.status?.config?.priceDigits??2; const fx=n=>n==null||!isFinite(n)?'—':Number(n).toFixed(digits());
 const ago=ts=>{if(!ts)return '—';const d=Math.max(0,Math.floor(Date.now()/1000-ts));return d<90?d+'s':d<5400?Math.floor(d/60)+'m':d<172800?Math.floor(d/3600)+'h':Math.floor(d/86400)+'d'};
 const tstr=ts=>ts?new Date(ts*1000).toISOString().replace('T',' ').slice(0,16)+'Z':'—';
@@ -217,12 +237,12 @@ const errBox=(el,e,retry)=>{el.innerHTML=`<div class="state err">Could not load:
 
 function setTheme(t){S.theme=t;lsSet('noar.theme',t);document.documentElement.dataset.theme=t;if(S.chart)S.chart.draw()}
 setTheme(S.theme);
-const GROUPS=[['Trading',['overview','live','market','sd']],['Records',['history','analytics','backtest']],['System',['ai','system','settings']]];
-const ICON={overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',live:'M3 12h4l3-8 4 16 3-8h4',market:'M3 17l6-6 4 4 8-8M15 7h6v6',sd:'M4 6h16v4H4zM4 14h16v4H4z',history:'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z',analytics:'M5 20V10M12 20V4M19 20v-7',backtest:'M11 7l-6 5 6 5zM19 7l-6 5 6 5z',ai:'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z',system:'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',settings:'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4'};
-const DESC={overview:'ภาพรวมตลาด กราฟ และสัญญาณยืนยันล่าสุด · Market, chart and latest signal',live:'สัญญาณสดและผลวิเคราะห์แท่งเทียน M5 ล่าสุด · Live signals and latest analysis',market:'โครงสร้างราคา H1 / M15 / M5 และจุดที่ขัดแย้งกัน · Price structure by timeframe',sd:'โซน Supply & Demand ที่ระบบตรวจพบ · Supply & demand zones',history:'ค้นหาและกรองสัญญาณย้อนหลังทั้งหมด · Search and filter past signals',analytics:'สถิติผลลัพธ์จากสัญญาณที่ติดตามแล้ว · Outcome statistics',backtest:'ทดสอบกลยุทธ์กับข้อมูลย้อนหลัง · Replay strategy on stored history',ai:'สถานะ AI และเหตุผลของการวิเคราะห์ · AI engine and reasoning',system:'สุขภาพระบบ ฟีดข้อมูล และการเชื่อมต่อ · System health',settings:'ธีม การแจ้งเตือน และข้อมูลบัญชี · Preferences and session'};
-$('#nav').innerHTML=GROUPS.map(([g,ks])=>`<div class="ng">${g}</div>`+ks.map(k=>`<button data-v="${k}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg><span>${VIEWS.find(x=>x[0]===k)[1]}</span></button>`).join('')).join('');
+const GROUPS=[['Trading',['overview','live','market','sd']],['Records',['history','analytics','backtest']],['System',['ai','system','settings']],['Admin',['admin']]];
+const ICON={overview:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',live:'M3 12h4l3-8 4 16 3-8h4',market:'M3 17l6-6 4 4 8-8M15 7h6v6',sd:'M4 6h16v4H4zM4 14h16v4H4z',history:'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z',analytics:'M5 20V10M12 20V4M19 20v-7',backtest:'M11 7l-6 5 6 5zM19 7l-6 5 6 5z',ai:'M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2z',system:'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',settings:'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4',admin:'M14 10a4 4 0 100-8 4 4 0 000 8zM11.5 8.5L4 16v4h4v-2h2v-2h2l1.5-1.5'};
+const DESC={overview:'ภาพรวมตลาด กราฟ และสัญญาณยืนยันล่าสุด · Market, chart and latest signal',live:'สัญญาณสดและผลวิเคราะห์แท่งเทียน M5 ล่าสุด · Live signals and latest analysis',market:'โครงสร้างราคา H1 / M15 / M5 และจุดที่ขัดแย้งกัน · Price structure by timeframe',sd:'โซน Supply & Demand ที่ระบบตรวจพบ · Supply & demand zones',history:'ค้นหาและกรองสัญญาณย้อนหลังทั้งหมด · Search and filter past signals',analytics:'สถิติผลลัพธ์จากสัญญาณที่ติดตามแล้ว · Outcome statistics',backtest:'ทดสอบกลยุทธ์กับข้อมูลย้อนหลัง · Replay strategy on stored history',ai:'สถานะ AI และเหตุผลของการวิเคราะห์ · AI engine and reasoning',system:'สุขภาพระบบ ฟีดข้อมูล และการเชื่อมต่อ · System health',settings:'ธีม การแจ้งเตือน และข้อมูลบัญชี · Preferences and session',admin:'สร้าง แก้ไข และลบ License Key ของสมาชิก · Create, edit and delete member keys (admin only)'};
+$('#nav').innerHTML=GROUPS.map(([g,ks])=>`<div class="ng"${g==='Admin'?' data-admin hidden':''}>${g}</div>`+ks.map(k=>`<button data-v="${k}"${g==='Admin'?' data-admin hidden':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg><span>${VIEWS.find(x=>x[0]===k)[1]}</span></button>`).join('')).join('');
 $('#thBtn').onclick=()=>setTheme(S.theme==='dark'?'light':'dark');
-function go(v){if(!VIEWS.some(x=>x[0]===v))v='overview';S.view=v;$('#pgT').textContent=VIEWS.find(x=>x[0]===v)[1];$('#pgD').textContent=DESC[v]||'';$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
+function go(v){if(!VIEWS.some(x=>x[0]===v)||(v==='admin'&&S.me?.role!=='admin'))v='overview';S.view=v;$('#pgT').textContent=VIEWS.find(x=>x[0]===v)[1];$('#pgD').textContent=DESC[v]||'';$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
  $$('#nav button').forEach(b=>{if(b.dataset.v===v){b.setAttribute('aria-current','page');b.scrollIntoView?.({inline:'center',block:'nearest'})}else b.removeAttribute('aria-current')});
  if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);render(v);$('#main').scrollTop=0}
 const menu=o=>{$('#app').classList.toggle('menu-open',o)};$('#menuBtn').onclick=()=>menu(true);$('#scrim').onclick=()=>menu(false);
@@ -241,7 +261,7 @@ async function loadAll(){const res=await Promise.allSettled([loadStatus(),loadCa
 function lastCandleTs(){const sm=S.status?.symbols?.[S.sym]?.lastM5;if(sm)return sm;if(S.sym!=='XAUUSD')return 0;const l=S.status?.lastCandle;return Math.max(0,...[l?.M5,l?.M15,l?.H1].map(x=>x||0))}
 function paintTop(){const st=S.status,t=S.tick,lt=st?.symbols?.[S.sym]?.lastTick??(S.sym==='XAUUSD'?st?.lastTick:null);const bid=t?.bid??(S.candles.M5?.at(-1)?.c);
  $('#tPx').textContent=fx(bid);
- const h1=S.candles.H1;if(h1?.length&&bid!=null){const target=h1.at(-1).ts-86400;const ref=[...h1].reverse().find(c=>c.ts<=target);if(ref){const d=bid-ref.c;$('#tChg').textContent=(d>=0?'+':'')+fx(d)+' ('+(d/ref.c*100).toFixed(2)+'%)';$('#tChg').className='mono '+(d>=0?'buy':'sell')}else{$('#tChg').textContent='n/a';$('#tChg').className='mono mut'}}
+ const h1=S.candles.H1;if(h1?.length&&bid!=null){const target=h1.at(-1).ts-86400;const ref=[...h1].reverse().find(c=>c.ts<=target);if(ref){const d=bid-ref.c;$('#tChg').textContent=(d>=0?'+':'')+fx(d)+' ('+(d/ref.c*100).toFixed(2)+'%)';$('#tChg').className='mono '+(d>=0?'buy':'sell')}else{$('#tChg').textContent='n/a';$('#tChg').className='mono mut'}}else{$('#tChg').textContent='—';$('#tChg').className='mono mut'}
  $('#tSpr').textContent=t&&t.spread!=null?fx(t.spread):(lt?.spread!=null?fx(lt.spread):'—');
  const fresh=Math.max(t?.sentAt||0,lt?.sentAt||0,lastCandleTs());const age=fresh?Date.now()/1000-fresh:Infinity;
  const open=age<Number(st?.config?.staleCandleSeconds||90)+300;$('#tMkt').textContent='Market '+(fresh?(open?'OPEN':'CLOSED / no data'):'—');
@@ -253,6 +273,7 @@ function paintTop(){const st=S.status,t=S.tick,lt=st?.symbols?.[S.sym]?.lastTick
  $('#tUpd').textContent=fresh?ago(fresh)+' ago':'—'}
 setInterval(()=>{const d=new Date();$('#tClock').textContent=d.toTimeString().slice(0,8)+' | UTC '+d.toISOString().slice(11,19);if(S.ready)paintTop()},1000);
 
+function feedHint(sym){const st=S.status,e=st?.stream?.lastError||st?.feed?.symbols?.[sym];return e&&e!=='ok'&&!/already stored/.test(e)?String(e).slice(0,64):'Waiting for Binance feed · see System Monitor'}
 class Chart{
  constructor(host){this.host=host;host.innerHTML='<div id="chartwrap"><canvas role="img" aria-label="'+S.sym+' candlestick chart"></canvas><div id="tip"></div></div><div class="legend" id="legend"></div>';
   this.cv=$('canvas',host);this.tip=$('#tip',host);this.n=90;this.off=0;this.mouse=null;this.layers={zones:true,struct:true,sig:true};this.bind();new ResizeObserver(()=>this.draw()).observe(this.cv)}
@@ -271,7 +292,7 @@ class Chart{
  draw(){const cv=this.cv,dpr=devicePixelRatio||1,w=cv.clientWidth,h=cv.clientHeight;if(!w||!h)return;cv.width=w*dpr;cv.height=h*dpr;const g=cv.getContext('2d');g.scale(dpr,dpr);
   const css=getComputedStyle(document.documentElement),col=k=>css.getPropertyValue(k).trim();
   const data=this.data;g.clearRect(0,0,w,h);const PR=62,PB=22,PT=8;this.W=w-PR;const H=h-PB-PT;
-  if(!data.length){g.fillStyle=col('--mut');g.font='14px '+col('--f');g.textAlign='center';g.fillText('No candles stored yet for '+S.tf+'. The market-data job fills this within a minute of starting; nothing is drawn until real data arrives.',w/2,h/2);this.legend();return}
+  if(!data.length){g.fillStyle=col('--mut');g.font='14px '+col('--f');g.textAlign='center';['No '+S.tf+' candles stored for '+S.sym+' yet',S.sym==='XAUUSD'?'Waiting for the market-data job':feedHint(S.sym)].forEach((t,i)=>g.fillText(t,w/2,h/2-8+i*20));this.legend();return}
   const end=data.length-this.off,start=Math.max(0,end-this.n),vis=data.slice(start,end),cw=this.W/this.n;
   let hi=-Infinity,lo=Infinity;for(const c of vis){hi=Math.max(hi,c.h);lo=Math.min(lo,c.l)}
   const act=this.activeSig();if(act&&this.layers.sig){const r=hi-lo;for(const v of [act.sl,act.tp3,act.entry_low,act.entry_high]){if(v>lo-r*.6&&v<hi+r*.6){hi=Math.max(hi,v);lo=Math.min(lo,v)}}}
@@ -394,7 +415,8 @@ function renderSystem(){const el=$('#sysGrid');if(!S.status){loading(el);return}
  ['AI inference',kv('Calls 24h',st.ai.last24h.calls)+kv('Valid',st.ai.last24h.valid)+kv('Avg latency',st.ai.last24h.avgLatencyMs==null?'—':st.ai.last24h.avgLatencyMs+' ms')+kv('Estimated cost','Not metered here (see Cloudflare dashboard)')],
  ['Storage',kv('D1',ok(st.d1.ok,st.d1.ok?'OK · '+st.d1.latencyMs+' ms':esc(st.d1.error||'error')))],
  ['Live hub',h?kv('WebSocket clients',h.clients??'—')+kv('Market subscribers',h.marketSubscribers??'—')+kv('Head seq',h.seq??'—'):'<div class="state err">Hub unreachable</div>'],
- ['This browser',kv('WebSocket',S.ws)+kv('Event cursor',S.seq??'—')+kv('API errors','Not aggregated; failures show as toasts/banners')]].map(([t,b])=>`<div class="card"><h3>${t}</h3>${b}</div>`).join('')}
+ ['Binance feeds (BTCUSD / EURUSD)',(()=>{const sm=st.stream;if(!sm||sm.error)return '<div class="state err">Price stream unreachable'+(sm?.error?': '+esc(sm.error):'')+'</div>';return kv('Connection',ok(sm.connected,sm.connected?'connected · '+esc(sm.host||''):'disconnected'))+kv('Bars / ticks received',sm.closedBars+' / '+sm.ticks)+(sm.lastError?kv('Last error','<span class="sell">'+esc(sm.lastError)+'</span>'):'')+['BTCUSD','EURUSD'].map(s=>kv(s+' last M5',(st.symbols?.[s]?.lastM5?ago(st.symbols[s].lastM5)+' ago':'no candles')+(fd?.symbols?.[s]&&fd.symbols[s]!=='ok'?' · <span class="mut">'+esc(fd.symbols[s])+'</span>':''))).join('')+(S.me?.role==='admin'?'<div style="margin-top:10px"><button class="btn" id="feedRefresh">Refresh feed now</button></div>':'')})()],
+ ['This browser',kv('WebSocket',S.ws)+kv('Event cursor',S.seq??'—')+kv('API errors','Not aggregated; failures show as toasts/banners')]].map(([t,b])=>`<div class="card"><h3>${t}</h3>${b}</div>`).join('');const fr=$('#feedRefresh');if(fr)fr.onclick=async()=>{fr.disabled=true;try{const x=await fetch('/api/feed/refresh',{method:'POST'});const j=await x.json().catch(()=>({}));const errs=[...(j.errors||[]),...Object.entries(j.symbols||{}).flatMap(([k,v])=>(v.errors||[]).map(e=>e))];toast(x.ok?'success':'error','Feed refresh',x.ok?'Done. Reloading data…':(errs[0]||('HTTP '+x.status)));await loadStatus();loadAll()}catch(e){toast('error','Feed refresh',e.message)}finally{fr.disabled=false}}}
 function renderSettings(){seg($('#sTheme'),['dark','light'],()=>S.theme,setTheme);seg($('#sTf'),['M5','M15','H1'],()=>S.tf,v=>setTf(v));
  {const m=S.me;$('#sSess').innerHTML=m?kv('Role',m.role==='admin'?'<b class="warn">Admin</b>':'Member')+(m.name&&m.role!=='admin'?kv('Name',esc(m.name)):'')+(m.role==='admin'?kv('Signed in with','Admin Key'):kv('License key','<span class="mono">'+esc(m.key)+'</span>'))+(m.activated?kv('First used',esc(String(m.activated).slice(0,10))):'')+kv('Expires',m.expires?esc(String(m.expires).slice(0,10)):'Never'):''}
  $('#sNotif').innerHTML=NOTIFY.map(([k,l])=>`<label class="kv"><span>${l}</span><input type="checkbox" data-k="${k}" ${S.prefs[k]!==false?'checked':''}></label>`).join('')+`<div style="margin-top:8px"><button class="btn" id="nTest">Send test toast</button></div>`;
@@ -429,7 +451,28 @@ $('#btForm').onsubmit=async e=>{e.preventDefault();if(S.me?.role!=='admin')retur
  const num=s=>s===''?undefined:Number(s),day=s=>s?Date.parse(s)/1000:undefined,b={symbol:S.sym,from:day($('#btFrom').value),to:$('#btTo').value?Date.parse($('#btTo').value)/1000+86399:undefined,spread:num($('#btSpr').value),slippage:num($('#btSlip').value),isDays:num($('#btIs').value),oosDays:num($('#btOos').value)};
  try{const x=await fetch('/api/backtest/runs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});const j=await x.json().catch(()=>({}));
   if(!x.ok){toast('error','Backtest',j.error||('HTTP '+x.status));return}toast('success','Backtest','Started. It advances once per minute in the background.');S.btSel=j.id;renderBacktest()}catch(err){toast('error','Backtest',err.message)}};
-function render(v){({overview:renderOverview,backtest:renderBacktest,live:renderLive,market:renderMarket,sd:renderZones,history:renderHistory,analytics:renderAnalytics,ai:renderAI,system:renderSystem,settings:renderSettings}[v]||(()=>{}))();paintTop()}
+const KST={ACTIVE:'b-win',UNUSED:'b-st',EXPIRED:'b-loss'},dshort=s=>s?String(s).slice(0,10):'—';
+async function post(path,body){const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});let j=null;try{j=await r.json()}catch{}if(r.status===401){toLogin(true);throw new Error('unauthorized')}if(!r.ok)throw new Error(j?.error||('HTTP '+r.status));return j}
+const copy=async t=>{try{await navigator.clipboard.writeText(t);toast('success','Copied',t.length>40?'Keys copied':t)}catch{toast('warning','Copy failed','Select the text and copy it manually.')}};
+async function renderAdmin(){if(S.me?.role!=='admin')return;const el=$('#kTable');if(!S.keys)loading(el);try{S.keys=(await api('/api/admin/keys')).keys}catch(e){errBox(el,e,renderAdmin);return}paintKeys();loadAudit()}
+function paintKeys(){const ks=S.keys||[],q=($('#kQ').value||'').toLowerCase(),st=$('#kSt').value,c=s=>ks.filter(k=>k.status===s).length;
+ $('#kStats').innerHTML=[['Total keys',ks.length],['Active',c('ACTIVE')],['Not used yet',c('UNUSED')],['Expired',c('EXPIRED')]].map(([l,v])=>`<div class="card"><h3>${l}</h3><div class="big" style="font-size:24px">${v}</div></div>`).join('');
+ const rows=ks.filter(k=>(!st||k.status===st)&&(!q||(k.key+' '+k.name+' '+k.note).toLowerCase().includes(q)));
+ $('#kTable').innerHTML=rows.length?rows.map(k=>`<div class="krow"><div><span class="keycode">${esc(k.key)}</span><div>${esc(k.name||'—')}${k.note?` <span class="mut">· ${esc(k.note)}</span>`:''}</div><div class="mut" style="font-size:12px">Created ${dshort(k.created)} · First used ${dshort(k.activated)} · Expires ${k.expires?dshort(k.expires):'never'}</div></div><span class="badge ${KST[k.status]}">${k.status==='UNUSED'?'NOT USED':k.status}</span><div class="kact"><button class="btn" data-a="copy" data-k="${esc(k.key)}">Copy</button><button class="btn" data-a="edit" data-k="${esc(k.key)}">Edit</button><button class="btn" data-a="del" data-k="${esc(k.key)}">Delete</button></div></div>`).join(''):`<div class="state">${ks.length?'No keys match these filters.':'No license keys yet. Create the first one above.'}</div>`}
+async function loadAudit(){const el=$('#kAudit');try{const r=(await api('/api/admin/audit')).rows;el.innerHTML=r.length?r.slice(0,12).map(x=>`<div class="kv"><span><b>${esc(x.action)}</b> <span class="mut">${esc(x.target||'')}</span></span><span class="mono mut">${tstr(x.ts)}</span></div>`).join(''):'<div class="state">No activity yet.</div>'}catch(e){errBox(el,e,loadAudit)}}
+function editKey(k){const x=(S.keys||[]).find(y=>y.key===k);if(!x)return;
+ modal(`<h3 style="margin-top:0">Edit key</h3><div class="keycode" style="margin-bottom:12px">${esc(x.key)}</div><div class="grid" style="gap:10px"><label class="fld"><span>Name</span><input type="text" id="eName" maxlength="40" value="${esc(x.name)}"></label><label class="fld"><span>Note</span><input type="text" id="eNote" maxlength="120" value="${esc(x.note)}"></label><label class="fld"><span>Expiry date (UTC)</span><input type="date" id="eExp" value="${x.expires?esc(x.expires.slice(0,10)):''}"></label><label class="kv"><span>No expiry</span><input type="checkbox" id="eNone" ${x.expires?'':'checked'}></label><div class="seg" id="eAdd" style="justify-self:start"><button type="button" data-d="7">+7 days</button><button type="button" data-d="30">+30 days</button><button type="button" data-d="365">+1 year</button></div><div class="mut" style="font-size:12px">Set a past date to disable the key. Active sessions end within about 20 seconds.</div><button class="btn pri" id="eSave">Save changes</button></div>`);
+ $('#eAdd').onclick=e=>{const b=e.target.closest('button');if(!b)return;const base=Math.max(Date.now(),x.expires?Date.parse(x.expires):0);$('#eExp').value=new Date(base+Number(b.dataset.d)*864e5).toISOString().slice(0,10);$('#eNone').checked=false};
+ $('#eSave').onclick=async()=>{try{const r=await post('/api/admin/keys/update',{key:k,name:$('#eName').value,note:$('#eNote').value,expires:$('#eNone').checked||!$('#eExp').value?null:$('#eExp').value});$('#dlg').close();S.keys=S.keys.map(y=>y.key===k?r.key:y);paintKeys();loadAudit();toast('success','Key updated',k)}catch(e){toast('error','Update failed',e.message)}}}
+async function delKey(k){if(!await confirmDlg('Delete key '+k+'? Anyone using it is signed out within about 20 seconds. This cannot be undone.'))return;try{await post('/api/admin/keys/delete',{key:k});S.keys=S.keys.filter(y=>y.key!==k);paintKeys();loadAudit();toast('success','Key deleted',k)}catch(e){toast('error','Delete failed',e.message)}}
+$('#kTable').onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;const k=b.dataset.k,a=b.dataset.a;if(a==='copy')copy(k);else if(a==='edit')editKey(k);else if(a==='del')delKey(k)};
+['kQ','kSt'].forEach(i=>$('#'+i).addEventListener('input',paintKeys));$('#kReload').onclick=renderAdmin;
+$('#kForm').onsubmit=async e=>{e.preventDefault();const n=Math.floor(Number($('#kCount').value));if(!(n>=1&&n<=20))return toast('error','Create key','Quantity must be between 1 and 20.');const d=$('#kDays').value;
+ try{const r=await post('/api/admin/keys',{name:$('#kName').value,note:$('#kNote').value,days:d===''?null:Number(d),count:n});
+  $('#kNew').innerHTML=`<div class="banner info" style="margin:12px 0 8px">Created ${r.created.length} key(s). Copy them now.</div>`+r.created.map(k=>`<div class="kv"><span class="keycode">${esc(k.key)}</span><button class="btn" data-a="copy" data-k="${esc(k.key)}">Copy</button></div>`).join('')+(r.created.length>1?'<button class="btn" id="kAll" style="margin-top:8px">Copy all</button>':'');
+  $$('#kNew [data-a=copy]').forEach(b=>b.onclick=()=>copy(b.dataset.k));const all=$('#kAll');if(all)all.onclick=()=>copy(r.created.map(k=>k.key).join('\n'));
+  $('#kName').value='';$('#kNote').value='';S.keys=[...r.created,...(S.keys||[])];paintKeys();loadAudit()}catch(err){toast('error','Create key',err.message)}};
+function render(v){({overview:renderOverview,backtest:renderBacktest,live:renderLive,market:renderMarket,sd:renderZones,history:renderHistory,analytics:renderAnalytics,ai:renderAI,system:renderSystem,settings:renderSettings,admin:renderAdmin}[v]||(()=>{}))();paintTop()}
 
 let ws=null,retry=0,pingT=null,wdT=null,lastRx=0,stopped=true,okAt=0,renderT=null;
 function notifFor(e){const d=e.data;if(e.channel==='signal'&&e.type==='signal_confirmed')return{kind:'new_signal',level:'info',title:`${d.direction} ${d.symbol} ${d.tf}`,body:'Confirmed signal, entry '+d.entryPrice};
@@ -458,7 +501,7 @@ async function onEvent(m){if(m.channel==='market'){if(m.type==='tick'){S.ticks[m
  else if(m.channel==='signal'){if(m.data.symbol&&m.data.symbol!==S.sym)return;try{await Promise.all([loadSignals(),loadZones()])}catch{}render(S.view)}
  else if(m.channel==='system'){if(m.type==='ai_status')S.aiFailedAt=m.ts;try{await loadStatus()}catch{}render(S.view)}}
 
-function paintUser(){const m=S.me;if(!m)return;const adm=m.role==='admin';$('#tUser').innerHTML=`<span class="badge ${adm?'b-admin':'b-member'}">${adm?'ADMIN':'MEMBER'}</span><span class="hide-s">${esc(m.name||'')}</span>`}
+function paintUser(){const m=S.me;if(!m)return;const adm=m.role==='admin';$$('#nav [data-admin]').forEach(e=>e.hidden=!adm);$('#tUser').innerHTML=`<span class="badge ${adm?'b-admin':'b-member'}">${adm?'ADMIN':'MEMBER'}</span><span class="hide-s">${esc(m.name||'')}</span>`}
 async function signOut(){stopped=true;try{ws&&ws.close()}catch{}try{await fetch('/api/logout',{method:'POST'})}catch{}location.replace('/login')}
 async function askSignOut(){if(await confirmDlg('Sign out of NOAR AI?'))signOut()}
 function start(){stopped=false;retry=0;S.hsFail=0;S.seq=null;S.instance=null;go(location.hash.slice(1)||'overview');loadAll();wsConnect()}
