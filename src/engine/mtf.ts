@@ -3,10 +3,8 @@ import { analyzeStructure, type PAConfig, type PAResult, type StructureEvent, ty
 import { analyzeZones, retestZones, type SDConfig, type SDZone, DEFAULT_SD } from './sd.ts';
 
 /**
- * Multi-timeframe engine (strategy v4): H4 + H1 = main trend and key support/resistance, M15 = zones (S/D, order blocks, minor S/R, break-and-retest), M5 = entry timing.
- * Deterministic. It never follows the higher timeframe blindly: a counter-trend setup is classified
- * (temporary pullback / structural reversal / counter-trend from an H4/H1 KEY level / unclear)
- * and anything ambiguous is NOT allowed. Counter-trend is allowed only at a key H4/H1 level (see nearHtfKeyLevel).
+ * Multi-timeframe engine (strategy v5): H4 + H1 = main trend and key support/resistance, M15 = zones (S/D, order blocks, minor S/R, break-and-retest), M5 = entry timing.
+ * Deterministic. Trade with the main trend (H4, else H1); against it only at a key H4/H1 level (see nearHtfKeyLevel), as a short trade.
  */
 export interface TfView { tf: Timeframe; candles: Candle[]; pa: PAResult; zones: SDZone[]; }
 /** H4 is derived from the stored H1 candles (no extra feed or table): structure only, used for the main trend and for key support/resistance. */
@@ -159,60 +157,15 @@ export function evaluateMtf(views: MtfViews, cand: Candidate, cfg: MtfConfig = D
 
   if ((cand.direction === 'BUY') !== (cand.zone.side === 'DEMAND')) return out(false, 'UNCLEAR', 'ZONE_SIDE_MISMATCH', 'BUY needs a demand zone and SELL needs a supply zone');
 
-  // H4 = main trend (strategy). Against H4 only from a key H4 level, with M15 and M5 turned; otherwise no trade.
-  const t4 = views.H4 ? sign(views.H4.pa.trend) : 0;
-  if (t4 === -s) {
-    const key = nearHtfKeyLevel(views, cand.zone);
-    const turned = sign(views.M15.pa.trend) === s && (() => { const e = lastOf(recentEvents(views.M5, cfg.lookbackBars.M5)); return !!e && evSign(e) === s; })();
-    if (!key.near) return out(false, 'UNCLEAR', 'H4_AGAINST', `H4 trend is ${views.H4!.pa.trend}: counter-trend is only allowed at a key H4/H1 level`);
-    if (!turned) return out(false, 'UNCLEAR', 'H4_COUNTER_NO_TURN', `counter-H4 at ${key.kind} ${key.price}, but M15 and M5 have not turned yet`);
-  }
-  const t1 = sign(views.H1.pa.trend), t15 = sign(views.M15.pa.trend), t5 = sign(views.M5.pa.trend);
-  const ev1 = recentEvents(views.H1, cfg.lookbackBars.H1), ev15 = recentEvents(views.M15, cfg.lookbackBars.M15), ev5 = recentEvents(views.M5, cfg.lookbackBars.M5);
-  const choch1 = lastOf(ev1.filter((e) => e.kind === 'CHOCH'));
-  const m5Resumed = (dir: number) => { const e = lastOf(ev5); return !!e && evSign(e) === dir; };
-  const htfZone = cand.zone.tf === 'H1' || cand.zone.tf === 'M15';
-  const m15ChochAgainst = (() => {
-    const c = lastOf(ev15.filter((e) => e.kind === 'CHOCH')); if (!c || evSign(c) === s) return false;
-    const later = [...ev15, ...ev5].some((e) => e.ts > c.ts && evSign(e) === s);   // a later break back in our direction clears the warning
-    return !later;
-  })();
-
-  // A) H1 shows a change of character: trading WITH the old trend is blocked; the new direction needs M15 confirmation
-  if (choch1) {
-    const cs = evSign(choch1);
-    if (s !== cs) return out(false, 'UNCLEAR', 'H1_CHOCH_AGAINST', `H1 CHoCH ${choch1.direction} warns against this direction`);
-    if (t15 === cs || lastOf(ev15) && evSign(lastOf(ev15)!) === cs) return out(true, 'STRUCTURAL_REVERSAL', 'H1_REVERSAL_CONFIRMED_M15', 'H1 CHoCH confirmed by M15 structure in the same direction');
-    return out(false, 'UNCLEAR', 'H1_CHOCH_UNCONFIRMED', 'H1 CHoCH not yet confirmed by M15');
-  }
-
-  // B) trading with H1 bias
-  if (t1 === s) {
-    if (m15ChochAgainst) return out(false, 'UNCLEAR', 'M15_CHOCH_AGAINST', 'recent M15 CHoCH against this direction has not been reclaimed');
-    if (t15 === -s) {
-      if (m5Resumed(s)) return out(true, 'PULLBACK_ENDED_WITH_HTF', 'M5_RESUMPTION', 'M15 pullback against H1 and M5 has broken back in the H1 direction');
-      return out(false, 'UNCLEAR', 'M15_COUNTER_NO_RESUMPTION', 'M15 is still moving against H1 and M5 has not resumed');
-    }
-    if (t5 === -s) return out(true, 'TEMPORARY_PULLBACK', 'M5_PULLBACK_TO_ZONE', 'M5 counter-move is a pullback inside an intact H1/M15 structure');
-    return out(true, 'ALIGNED', 'ALIGNED', 'H1, M15 and M5 do not conflict');
-  }
-
-  // C) trading AGAINST H1 bias (no H1 CHoCH)
-  if (t1 === -s) {
-    if (m15ChochAgainst) return out(false, 'UNCLEAR', 'M15_CHOCH_AGAINST', 'recent M15 CHoCH against this direction');
-    const key = nearHtfKeyLevel(views, cand.zone);
-    if (key.near && t15 === s && m5Resumed(s)) return out(true, 'COUNTERTREND_HTF_ZONE', 'COUNTERTREND_FROM_HTF_ZONE', `counter-trend at ${key.kind} ${key.price} with M15 and M5 turned`);
-    return out(false, 'UNCLEAR', 'COUNTERTREND_UNSUPPORTED', key.near ? 'against H1 at a key level, but M15 and M5 have not both turned' : 'against H1 away from a key H4/H1 level: counter-trend is only allowed at key support/resistance');
-  }
-
-  // D) H1 sideways: only from range edges, using M15/H1 zones
-  const r = views.H1.pa.range;
-  if (!r) return out(false, 'UNCLEAR', 'RANGE_UNDEFINED', 'H1 is not trending and no clear range is defined');
-  const mid = (r.high + r.low) / 2, zmid = (cand.zone.top + cand.zone.bottom) / 2;
-  if (!htfZone) return out(false, 'UNCLEAR', 'RANGE_NEEDS_HTF_ZONE', 'inside an H1 range only M15/H1 zones are tradable');
-  if ((s === 1 && zmid > mid) || (s === -1 && zmid < mid)) return out(false, 'UNCLEAR', 'RANGE_WRONG_HALF', 'zone is not at the matching edge of the H1 range');
-  if (t15 === -s || m15ChochAgainst) return out(false, 'UNCLEAR', 'RANGE_M15_AGAINST', 'M15 structure is against the range-edge trade');
-  return out(true, 'RANGE_EDGE', 'RANGE_EDGE', 'trade from the matching edge of the H1 range');
+  // Main trend = the biggest timeframe that shows one: H4 first, H1 when H4 has no clear trend (or not enough history yet).
+  const t4 = views.H4 ? sign(views.H4.pa.trend) : 0, t1 = sign(views.H1.pa.trend);
+  const main = t4 !== 0 ? t4 : t1, mainTf = t4 !== 0 ? 'H4' : 'H1', word = main > 0 ? 'bullish' : 'bearish';
+  if (main === 0) return out(true, 'RANGE_EDGE', 'NO_CLEAR_TREND', 'H4 and H1 show no clear trend: the M15 zone is traded in either direction');
+  if (main === s) return out(true, 'ALIGNED', 'WITH_TREND', `${mainTf} trend is ${word}: trading with the trend`);
+  // Against the main trend: only at a genuinely important H4/H1 support/resistance (if it breaks, the move is big), and only as a short in-and-out trade.
+  const key = nearHtfKeyLevel(views, cand.zone);
+  if (!key.near) return out(false, 'UNCLEAR', 'COUNTER_TREND_NO_KEY_LEVEL', `${mainTf} trend is ${word}: counter-trend is only allowed at a key H4/H1 support/resistance`);
+  return out(true, 'COUNTERTREND_HTF_ZONE', 'COUNTER_TREND_AT_KEY_LEVEL', `counter-trend at ${key.kind} ${key.price}: short in and out, never held long`);
 }
 
 /** Staleness: every view's last closed candle must be recent enough relative to asOfTs (one candle + tolerance). */

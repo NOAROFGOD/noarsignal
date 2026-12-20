@@ -18,33 +18,34 @@ const Z = (side: 'DEMAND' | 'SUPPLY', tf: Timeframe, top = 101, bottom = 100): S
 const BUY = (tf: Timeframe = 'M5') => ({ direction: 'BUY' as const, zone: Z('DEMAND', tf) });
 const SELL = (tf: Timeframe = 'M5') => ({ direction: 'SELL' as const, zone: Z('SUPPLY', tf) });
 
-test('all aligned: with-trend trade allowed; M5-zone countertrend blocked', () => {
+test('trend rule: with-trend trade allowed; against the main trend only at a key H4/H1 level', () => {
   const v = mk(view('H1', 'bullish'), view('M15', 'bullish'), view('M5', 'bullish'));
-  const b = evaluateMtf(v, BUY()); assert.equal(b.allowed, true); assert.equal(b.classification, 'ALIGNED');
-  const s = evaluateMtf(v, SELL()); assert.equal(s.allowed, false); assert.equal(s.code, 'COUNTERTREND_UNSUPPORTED');
+  const b = evaluateMtf(v, BUY()); assert.equal(b.allowed, true); assert.equal(b.classification, 'ALIGNED'); assert.equal(b.code, 'WITH_TREND');
+  const s = evaluateMtf(v, SELL()); assert.equal(s.allowed, false); assert.equal(s.code, 'COUNTER_TREND_NO_KEY_LEVEL');
 });
-test('H1 bullish, M5 bearish: with-H1 BUY at a zone is a temporary pullback; SELL is blocked', () => {
+test('a pullback on M5 or M15 does not stop a with-trend trade (the main trend decides)', () => {
   const v = mk(view('H1', 'bullish'), view('M15', 'bullish'), view('M5', 'bearish'));
-  const b = evaluateMtf(v, BUY()); assert.equal(b.allowed, true); assert.equal(b.classification, 'TEMPORARY_PULLBACK');
+  const b = evaluateMtf(v, BUY()); assert.equal(b.allowed, true); assert.equal(b.code, 'WITH_TREND');
   assert.deepEqual(b.conflicts, ['H1 bullish vs M5 bearish', 'M15 bullish vs M5 bearish']);
   assert.equal(evaluateMtf(v, SELL()).allowed, false);
+  const deep = mk(view('H1', 'bullish'), view('M15', 'bearish'), view('M5', 'bearish'));
+  assert.equal(evaluateMtf(deep, BUY('M15')).allowed, true);
 });
-test('M15 pullback against H1 needs M5 resumption', () => {
-  const no = mk(view('H1', 'bullish'), view('M15', 'bearish'), view('M5', 'bearish'));
-  assert.equal(evaluateMtf(no, BUY('M15')).allowed, false);
-  const yes = mk(view('H1', 'bullish'), view('M15', 'bearish'), view('M5', 'bearish', [ev('BOS', 'up', N - 3, 'M5')]));
-  const r = evaluateMtf(yes, BUY('M15')); assert.equal(r.allowed, true); assert.equal(r.classification, 'PULLBACK_ENDED_WITH_HTF');
+test('main trend = H4 when it has one, otherwise H1', () => {
+  const noH4 = mk(view('H1', 'bearish'), view('M15', 'bullish'), view('M5', 'bullish'));
+  assert.equal(evaluateMtf(noH4, SELL('M15')).allowed, true); assert.match(evaluateMtf(noH4, SELL('M15')).reasons[0], /H1 trend is bearish/);
+  assert.equal(evaluateMtf({ ...noH4, H4: h4('range') }, SELL('M15')).allowed, true, 'H4 without a trend falls back to H1');
+  const h4Up = { ...noH4, H4: h4('bullish') };
+  assert.equal(evaluateMtf(h4Up, BUY('M15')).allowed, true, 'H4 bullish outranks a bearish H1');
+  assert.equal(evaluateMtf(h4Up, SELL('M15')).code, 'COUNTER_TREND_NO_KEY_LEVEL');
 });
-test('counter-trend only at a KEY H4/H1 level, with M15 turned and M5 resumed (an M15 zone alone is not a key level)', () => {
-  const v = mk(view('H1', 'bullish'), view('M15', 'bearish'), view('M5', 'bearish', [ev('BOS', 'down', N - 2, 'M5')]));
-  assert.equal(evaluateMtf(v, SELL('M5')).allowed, false);          // M5 zone: not enough
-  const m15 = evaluateMtf(v, SELL('M15')); assert.equal(m15.allowed, false); assert.equal(m15.code, 'COUNTERTREND_UNSUPPORTED'); assert.match(m15.reasons[0], /key support\/resistance/);
+test('counter-trend only at a KEY H4/H1 level (an M15 zone alone is not a key level); no extra turn conditions', () => {
+  const v = mk(view('H1', 'bullish'), view('M15', 'bearish'), view('M5', 'bearish'));
+  const m15 = evaluateMtf(v, SELL('M15')); assert.equal(m15.allowed, false); assert.equal(m15.code, 'COUNTER_TREND_NO_KEY_LEVEL'); assert.match(m15.reasons[0], /key H4\/H1 support\/resistance/);
   const r = evaluateMtf(v, SELL('H1')); assert.equal(r.allowed, true); assert.equal(r.classification, 'COUNTERTREND_HTF_ZONE');
   // an M15 supply zone that sits on an ACTIVE H1 supply zone IS at a key level
-  const withH1 = mk({ ...view('H1', 'bullish'), zones: [Z('SUPPLY', 'H1')] }, view('M15', 'bearish'), view('M5', 'bearish', [ev('BOS', 'down', N - 2, 'M5')]));
+  const withH1 = mk({ ...view('H1', 'bullish'), zones: [Z('SUPPLY', 'H1')] }, view('M15', 'bullish'), view('M5', 'bullish'));
   const k = evaluateMtf(withH1, SELL('M15')); assert.equal(k.allowed, true); assert.equal(k.classification, 'COUNTERTREND_HTF_ZONE'); assert.match(k.reasons[0], /H1 supply zone/);
-  const v2 = mk(view('H1', 'bullish'), view('M15', 'bullish'), view('M5', 'bearish', [ev('BOS', 'down', N - 2, 'M5')]));
-  assert.equal(evaluateMtf(v2, SELL('H1')).allowed, false);          // M15 has not turned
 });
 test('nearHtfKeyLevel: unbroken H4 swing, unbroken H1 swing, overlapping H1 zone; a bare M15 zone is not a key level', () => {
   const sw = (type: 'high' | 'low', price: number, broken = false) => ({ type, price, ts: 1, idx: 1, confirmedIdx: 2, label: null, broken }) as unknown as PAResult['swings'][number];
@@ -72,34 +73,25 @@ test('zoneStrength weights the bigger timeframes: H4 x3, H1 x2, M15 x1, key leve
   const sr = zoneStrength(bull, { ...Z('DEMAND', 'M15'), pattern: 'SR', departureStrength: 0 });
   assert.equal(sr.score, 6, 'minor S/R: trend points only, no zone or departure bonus');
 });
-test('H1 CHoCH: new direction needs M15 confirmation, old direction is blocked', () => {
+test('structure events (CHoCH) no longer add extra gates: the H1/H4 trend and the key-level rule decide', () => {
   const choch = [ev('CHOCH', 'down', N - 4, 'H1')];
-  const confirmed = mk(view('H1', 'bullish', choch), view('M15', 'bearish'), view('M5', 'bearish'));
-  const s = evaluateMtf(confirmed, SELL('M15')); assert.equal(s.allowed, true); assert.equal(s.classification, 'STRUCTURAL_REVERSAL');
-  assert.equal(evaluateMtf(confirmed, BUY('M15')).code, 'H1_CHOCH_AGAINST');
-  const unconfirmed = mk(view('H1', 'bullish', choch), view('M15', 'bullish'), view('M5', 'bearish'));
-  assert.equal(evaluateMtf(unconfirmed, SELL('M15')).code, 'H1_CHOCH_UNCONFIRMED');
-  assert.equal(evaluateMtf(unconfirmed, BUY('M15')).allowed, false);
+  const v = mk(view('H1', 'bearish', choch), view('M15', 'bearish'), view('M5', 'bearish'));
+  assert.equal(evaluateMtf(v, SELL('M15')).allowed, true);
+  assert.equal(evaluateMtf(v, BUY('M15')).code, 'COUNTER_TREND_NO_KEY_LEVEL');
 });
 test('an old H1 CHoCH (outside the lookback) no longer blocks', () => {
   const v = mk(view('H1', 'bullish', [ev('CHOCH', 'down', 5, 'H1')]), view('M15', 'bullish'), view('M5', 'bullish'));
   assert.equal(evaluateMtf(v, BUY()).allowed, true);
 });
-test('recent M15 CHoCH against the trade vetoes it unless reclaimed', () => {
+test('a recent M15 CHoCH against the trade does not veto a with-trend entry (M15 only provides the zones)', () => {
   const c = ev('CHOCH', 'down', N - 6, 'M15');
   const v = mk(view('H1', 'bullish'), view('M15', 'bullish', [c]), view('M5', 'bullish'));
-  assert.equal(evaluateMtf(v, BUY()).code, 'M15_CHOCH_AGAINST');
-  const reclaimed = mk(view('H1', 'bullish'), view('M15', 'bullish', [c]), view('M5', 'bullish', [{ ...ev('BOS', 'up', N - 2, 'M5'), ts: c.ts + 600 }]));   // later in real time than the M15 CHoCH
-  assert.equal(evaluateMtf(reclaimed, BUY()).allowed, true);
+  assert.equal(evaluateMtf(v, BUY()).allowed, true);
 });
-test('H1 range: only matching edge, only M15/H1 zones, range must exist', () => {
-  const range = { high: 110, low: 100 };
-  const v = mk(view('H1', 'range', [], range), view('M15', 'range'), view('M5', 'bullish'));
-  assert.equal(evaluateMtf(v, { direction: 'BUY', zone: Z('DEMAND', 'M15', 101, 100) }).classification, 'RANGE_EDGE');
-  assert.equal(evaluateMtf(v, { direction: 'BUY', zone: Z('DEMAND', 'M15', 110, 108) }).code, 'RANGE_WRONG_HALF');
-  assert.equal(evaluateMtf(v, BUY('M5')).code, 'RANGE_NEEDS_HTF_ZONE');
-  const noRange = mk(view('H1', 'range'), view('M15', 'range'), view('M5', 'bullish'));
-  assert.equal(evaluateMtf(noRange, BUY('M15')).code, 'RANGE_UNDEFINED');
+test('no clear H4/H1 trend: the M15 zone is traded either way', () => {
+  const v = mk(view('H1', 'range', [], { high: 110, low: 100 }), view('M15', 'range'), view('M5', 'bullish'));
+  assert.equal(evaluateMtf(v, BUY('M15')).classification, 'RANGE_EDGE'); assert.equal(evaluateMtf(v, SELL('M15')).allowed, true);
+  assert.equal(evaluateMtf(v, BUY('M15')).code, 'NO_CLEAR_TREND');
 });
 test('zone side must match the direction', () => {
   const v = mk(view('H1', 'bullish'), view('M15', 'bullish'), view('M5', 'bullish'));
@@ -154,17 +146,15 @@ test('aggregateH4 builds UTC-aligned 4h candles, only from closed buckets with a
   assert.equal(out.length, 1); assert.equal(out[0].ts, t0); assert.equal(out[0].o, 100); assert.equal(out[0].c, 104); assert.equal(out[0].h, 113); assert.equal(out[0].l, 87);
   assert.equal(aggregateH4(h1c, t0 + 8 * 3600).length, 2);
 });
-test('H4 bearish: a with-trend SELL is unaffected, a BUY needs a key H4 level plus M15/M5 turned', () => {
+test('H4 bearish: a with-trend SELL is allowed, a BUY needs a key H4 level (nothing else)', () => {
   const base = mk(view('H1', 'bullish'), view('M15', 'bullish'), view('M5', 'bullish', [ev('BOS', 'up', N - 2, 'M5')]));
   const noLevel = { ...base, H4: h4('bearish') };
-  const r = evaluateMtf(noLevel, BUY('M15')); assert.equal(r.allowed, false); assert.equal(r.code, 'H4_AGAINST');
+  const r = evaluateMtf(noLevel, BUY('M15')); assert.equal(r.allowed, false); assert.equal(r.code, 'COUNTER_TREND_NO_KEY_LEVEL');
   const atLevel = { ...base, H4: h4('bearish', [sw('low', 100.5)]) };
   assert.equal(nearH4KeyLevel(atLevel, Z('DEMAND', 'M15')).near, true);
-  assert.equal(evaluateMtf(atLevel, BUY('M15')).allowed, true);
+  const ok = evaluateMtf(atLevel, BUY('M15')); assert.equal(ok.allowed, true); assert.equal(ok.classification, 'COUNTERTREND_HTF_ZONE');
   const broken = { ...base, H4: h4('bearish', [sw('low', 100.5, true)]) };
-  assert.equal(evaluateMtf(broken, BUY('M15')).code, 'H4_AGAINST');
-  const notTurned = { ...atLevel, M5: view('M5', 'bearish', [ev('BOS', 'down', N - 2, 'M5')]) };
-  assert.equal(evaluateMtf(notTurned, BUY('M15')).code, 'H4_COUNTER_NO_TURN');
+  assert.equal(evaluateMtf(broken, BUY('M15')).code, 'COUNTER_TREND_NO_KEY_LEVEL');
   const bear = { ...mk(view('H1', 'bearish'), view('M15', 'bearish'), view('M5', 'bearish')), H4: h4('bearish') };
   assert.equal(evaluateMtf(bear, SELL('M15')).allowed, true);
 });

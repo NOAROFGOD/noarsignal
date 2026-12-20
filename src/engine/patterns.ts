@@ -44,7 +44,7 @@ export interface Confirmation { confirmed: boolean; direction: 'BUY' | 'SELL'; p
 
 /**
  * Context-aware PA confirmation for the most recent CLOSED candle.
- * - reversal shapes only count after a counter-move of >= 0.5 context-range over the previous 3 bars
+ * - reversal shapes only count after a counter-move of >= 0.25 context-range over the previous 3 bars
  *   (i.e. price actually arrived at the level moving against the trade);
  * - continuation shapes count only in the trade direction;
  * - a CHoCH/BOS against the trade on the last candle vetoes confirmation (conflict -> not confirmed).
@@ -56,10 +56,16 @@ export function paConfirmation(c: Candle[], pa: PAResult, direction: 'BUY' | 'SE
   const cand = detectPatterns(c, i, period).filter((p) => p.direction === direction);
   const moveBefore = c[i - 1].c - c[i - 4 >= 0 ? i - 4 : 0].c;              // net move of the 3 bars before the signal bar
   const counter = direction === 'BUY' ? -moveBefore : moveBefore;
-  const ok = cand.filter((p) => p.kind === 'continuation' || counter >= 0.5 * ctx);
+  const need = 0.25;                                                                   // price must have arrived at the zone moving against the trade by >= 0.25 context range
+  const ok = cand.filter((p) => p.kind === 'continuation' || counter >= need * ctx);
+  if (ok.length === 0) {
+    // plain confirmation candle (break through / continue): a plain directional close (body >= 35% of its range and >= 0.3 context range, closing beyond the previous close) after any approach against the trade
+    const cur = c[i], prev = c[i - 1], r = cur.h - cur.l, b = Math.abs(cur.c - cur.o), dirOk = direction === 'BUY' ? cur.c > cur.o && cur.c > prev.c : cur.c < cur.o && cur.c < prev.c;
+    if (dirOk && r > 0 && b >= 0.35 * r && b >= 0.3 * ctx && counter >= 0) ok.push({ name: 'DISPLACEMENT', direction, idx: i, kind: 'continuation' });
+  }
   const last = pa.events[pa.events.length - 1];
   const against = last && last.idx === i && last.direction !== (direction === 'BUY' ? 'up' : 'down');
   if (against) return { confirmed: false, direction, patterns: ok, reason: `conflict: ${last.kind} ${last.direction} on the signal candle` };
   if (ok.length === 0) return { confirmed: false, direction, patterns: [], reason: cand.length ? 'pattern present but no preceding counter-move (no context)' : 'no aligned candle pattern' };
-  return { confirmed: true, direction, patterns: ok, reason: ok.map((p) => p.name).join(' + ') + ` after ${counter >= 0.5 * ctx ? 'counter-move' : 'directional close'}` };
+  return { confirmed: true, direction, patterns: ok, reason: ok.map((p) => p.name).join(' + ') + ` after ${counter >= need * ctx ? 'counter-move' : 'directional close'}` };
 }

@@ -98,7 +98,7 @@ test('the fixed stop and broker specs flow through to the stored signal; with no
   await assert.rejects(runAnalysis(setup({ MIN_RR: 'x' }).env, setup().job, opts), /config MIN_RR invalid/, 'a malformed risk rule fails loudly instead of defaulting');
 });
 
-test('discipline: an open signal blocks stacking on its zone, an averaging entry at a worse price is refused, a better price or a closed signal is not', async () => {
+test('discipline: many positions are allowed, an averaging entry at a worse price is refused, a better price or a closed signal is not', async () => {
   const a = setup(); const r1 = await runAnalysis(a.env, a.job, opts); assert.equal(r1.result.kind, 'SIGNAL');
   const sig = a.db.raw.prepare('SELECT id, zone_id FROM signals').get() as { id: string; zone_id: string };
   a.db.raw.prepare(`INSERT INTO zones(id,symbol,tf,pattern,side,top,bottom,base_count,departure_strength,formed_ts,touch_count,status,invalidated_ts,invalidation_reason,strategy_version)
@@ -106,7 +106,7 @@ test('discipline: an open signal blocks stacking on its zone, an averaging entry
   const code = async () => (await runAnalysis(a.env, a.job, opts)).result as { kind: string; code?: string };
   // the earlier signal is a day old (outside this touch episode) but still alive
   a.db.raw.prepare("UPDATE signals SET candle_ts = candle_ts - 86400, state='ACTIVE' WHERE id=?").run(sig.id);
-  assert.equal((await code()).code, 'DUPLICATE_OPEN_ZONE', 'the same zone already has an open signal');
+  assert.equal((await code()).kind, 'SIGNAL', 'many positions: an open signal on the same zone at a better price does not block');
   a.db.raw.prepare("UPDATE signals SET zone_id='XAUUSD:M15:DEMAND:DBR:other', entry_high=500 WHERE id=?").run(sig.id);
   assert.equal((await code()).code, 'NO_AVERAGING', 'another zone, open BUY at a much higher price: adding a BUY here would average');
   a.db.raw.prepare('UPDATE signals SET entry_high=50 WHERE id=?').run(sig.id);
@@ -128,14 +128,14 @@ test('helpers: per-timeframe staleness and weekend-aware gap detection', () => {
   const holed = m5.filter((_, i) => i !== 10); assert.equal(m5Gaps(holed).length, 1); assert.equal(m5Gaps(m5).length, 0);
 });
 
-test('a later candle of the same second-touch episode cannot produce a second signal for the zone', async () => {
+test('the zone cooldown stops the very next candle from firing a second signal on the same zone', async () => {
   const { db, env, m5 } = setup(); const last = m5[m5.length - 1];
   await runAnalysis(env, { symbol: 'XAUUSD', tf: 'M5', candleTs: last.ts }, opts); assert.equal(db.count('signals'), 1);
   // next M5 candle: still inside the zone with another engulfing-type bar
   db.raw.prepare('INSERT INTO candles(symbol,tf,ts,o,h,l,c,source,closed,received_at) VALUES(\'XAUUSD\',\'M5\',?,?,?,?,?,\'yahoo\',1,0)').run(last.ts + 300, last.c - 0.05, last.c + 0.9, 100.0, last.c + 0.8);
   db.raw.prepare('UPDATE settings SET value_json=? WHERE key=\'feed.last_tick\'').run(JSON.stringify({ spread: 0.2, sentAt: last.ts + 600 }));
   const r = await runAnalysis(env, { symbol: 'XAUUSD', tf: 'M5', candleTs: last.ts + 300 }, opts);
-  assert.equal(db.count('signals'), 1); assert.equal((r.result as { code: string }).code, 'DUPLICATE_IN_EPISODE');
+  assert.equal(db.count('signals'), 1); assert.equal((r.result as { code: string }).code, 'ZONE_COOLDOWN');
 });
 
 test('Phase 11: an unavailable or throwing vision model is announced on the system channel, once per candle/timeframe, and never changes the signal', async () => {

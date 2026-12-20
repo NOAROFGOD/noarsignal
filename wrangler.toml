@@ -66,13 +66,13 @@ FEED_POLL_MINUTES = "2"
 MODEL_VISION = ""
 VISION_MIN_CONFIDENCE = "0.5"
 VISION_TIMEOUT_MS = "30000"
-# --- Strategy v4 signal rules (docs/STRATEGY.md). Strings; empty = not configured ---
+# --- Strategy v5 signal rules (docs/STRATEGY.md). Strings; empty = not configured ---
 # FIXED RISK: SL = 1000 points on gold (1 point = 0.01 -> 10.00 USD); TP1 = 500 points (0.5R), TP2 = 1000 points (1R). TP2 is the final target (TP3 = TP2).
 # There is no structural stop: a symbol with no fixed / volatility / percentage stop configured produces NO TRADE (SL_NOT_CONFIGURED).
 MIN_RR = "0.5"
 TP_RR = "0.5,1"                # TP1,TP2 as multiples of the risk
-ENTRY_MIN_TOUCH = "1"          # entries allowed from the first touch of an M15 zone (or of a broken zone being retested)...
-ENTRY_MAX_TOUCH = "3"          # ...up to the third (one signal per touch episode)
+MIN_ZONE_STRENGTH = "1"        # a with-trend zone needs this strength score (bigger timeframes weigh more); counter-trend at a key H4/H1 level is exempt
+COOLDOWN_BARS = "3"            # many positions are fine, but the same zone is not fired again for this many M5 bars
 COUNTER_TREND_MAX_HOLD_BARS = "36"   # counter-trend trades (only at a key H4/H1 level) are short: auto-close after 36 M5 bars (3 h)
 SL_FIXED_DISTANCE = "10.00"    # gold, price units (1000 points)
 # BTCUSD / EURUSD: stop = SL_ATR_MULT x M5 ATR(14) (current volatility), kept between MIN and MAX % of the CURRENT entry price. TP1 / TP2 stay 0.5R / 1R of that stop.
@@ -84,7 +84,7 @@ EURUSD_SL_ATR_MULT = "5"
 EURUSD_SL_ATR_MIN_PCT = "0.15"
 EURUSD_SL_ATR_MAX_PCT = "0.6"
 MARKET_MAX_CTX = "0.5"         # never chase: signal close within this many M5 context ranges beyond the zone edge -> MARKET, otherwise LIMIT at the edge (wait for the retest)
-SIGNAL_EXPIRY_BARS = "12"      # M5 bars
+SIGNAL_EXPIRY_BARS = "18"      # M5 bars (1.5 h)
 PRICE_DIGITS = "2"             # set to your broker's XAUUSD digits (BTCUSD = 2 and EURUSD = 5 are fixed in src/symbols.ts)
 # BTCUSD / EURUSD contract figures are never inherited from gold: BTCUSD_TICK_SIZE, EURUSD_TICK_VALUE ...
 REQUIRE_VISION = "false"

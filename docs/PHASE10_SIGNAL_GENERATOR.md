@@ -1,3 +1,5 @@
+> **Superseded by strategy v5 (`docs/STRATEGY.md`).** The gate list, touch window (1..3), structure-room gate, opposing-zone gate and duplicate-per-zone rules below are no longer used. Entry / stop / TP mechanics (MARKET vs LIMIT, fixed SL, rounding, persistence) still apply.
+
 # Phase 10 — Entry, Stop Loss, Take Profit and the Signal Generator
 
 Files: `src/engine/signal.ts` (pure engine), `src/engine/sd.ts` (+`fineTouches`, `fineEntryEligibility`), `src/pipeline.ts` (load → gates → persist → broadcast),

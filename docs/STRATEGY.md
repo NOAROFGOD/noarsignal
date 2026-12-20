@@ -1,49 +1,49 @@
-# NOAR XAUUSD M5 Scalping Strategy v4 (`noar-xau-m5-scalp-v4.0.0`)
+# NOAR XAUUSD M5 Scalping Strategy v5 (`noar-xau-m5-scalp-v5.0.0`)
 
-This replaces the earlier strategy (second-touch retest only, structural stop, TP1/TP2/TP3 at 1.5R/2.5R/4R, any M15 zone counted as a "higher timeframe zone" for counter-trend).
-The text below is the strategy as specified; the table after it says where each line lives in the code.
+This replaces ALL earlier rules (second-touch retest, touch limits, structural stops, room-to-structure gate, opposing-zone gate, relaxed mode, M15/H1 CHoCH and H1-range gates).
+The text below is the strategy as specified; the table says where each line lives in the code.
 
 ## The strategy (source text)
 
-- Entry: M5 scalping. Analyse the trend from M15, H1, H4 before entering.
-- Higher TF: identify the main trend and the nearest important support/resistance on H4/H1.
-- Direction: trade with the trend first (downtrend -> SELL).
-- M15: find Supply/Demand zones, order blocks and minor support/resistance.
-- Entry: wait for price to enter an important M15 area, wait for a confirmation candle (break through or continue), then enter on M5.
-- Zone quality: judge zone strength, weighting the bigger timeframes.
-- Counter-trend: only at genuinely important H4/H1 support/resistance, short in and out, never held long.
+- Entry: M5 scalping. Read the big picture from M15, then H1, then H4: which trend is it (e.g. a downtrend)?
+- Higher TF: find the nearest important support/resistance on H4/H1.
+- Direction: trade with the trend first (downtrend -> mainly SELL).
+- M15: play the Supply/Demand zones, order blocks and support/resistance of M15.
+- Entry: wait for price to run to an M15 zone, wait for a confirmation candle (break through or continue), then enter on M5.
+- Counter-trend: only at a truly important H4/H1 support/resistance (if it breaks, it is a big move), short in and out, never held long.
+- Zone quality: judge whether the zone is strong enough, weighting the bigger timeframes.
 - Risk: SL 1,000 points; TP1 500 points (RR 1:0.5); TP2 1,000 points (RR 1:1).
 - Discipline: do not chase price, do not average.
-- Frequency: look for entries often and with several positions, but every one must pass the strategy's conditions.
-
-Principle: trade with the big trend, find zones on M15, wait for confirmation, enter on M5.
+- Frequency: enter often and with many positions.
 
 ## Where each rule lives
 
 | Rule | Implementation |
 |---|---|
 | Trend from M15 / H1 / H4 | `buildViews` (`mtf.ts`): H4 is aggregated from closed H1 candles; PA structure per timeframe |
-| Main trend + key S/R on H4/H1 | `nearHtfKeyLevel` (unbroken H4 swing, unbroken H1 swing, or an ACTIVE H1 zone on the same side); `nearestObstacle` (`signal.ts`) requires at least `MIN_RR` of room before the nearest opposing structure |
-| Trade with the trend | `evaluateMtf`: with H1 bias allowed; against H4 or H1 refused unless a key level applies |
-| M15 zones, order blocks, minor S/R | `analyzeZones` (an order block is a one-candle base), `srZones`, M15 only (`generateSignal`) |
-| Break through **or** continue | Two setups, both entered on a closed M5 candle: **ZONE_REACTION** (price rejects the zone) and **BREAK_RETEST** (price closed through a zone with a real candle; the band is flipped by `retestZones` and entered on the retest, in the direction of the break) |
-| Confirmation candle, then M5 entry | `paConfirmation` on the last closed M5 candle (reversal shapes need a preceding counter-move, continuation shapes count in the trade direction) |
-| Zone quality, big timeframe weighs more | `zoneStrength` (`mtf.ts`): H4 x3, H1 x2, M15 x1 trend agreement (negative when against), key level +3 (H4) / +2 (H1), real S/D zone +1, strong departure +1. It ranks competing setups and is printed in `sdExplanation` / stored in `details_json` |
-| Counter-trend only at key H4/H1 S/R | `evaluateMtf`: needs `nearHtfKeyLevel`, plus M15 turned and M5 resumed. Flagged `counterTrend`, auto-closed after `COUNTER_TREND_MAX_HOLD_BARS` M5 bars (36 = 3 h) |
-| SL 1000 pts, TP1 500, TP2 1000 | `SL_FIXED_DISTANCE = 10.00`, `TP_RR = 0.5,1` (TP3 = TP2). The stop is mandatory: with no stop configured the result is NO TRADE `SL_NOT_CONFIGURED`. BTCUSD / EURUSD use a volatility or percentage stop with the same 0.5R / 1R targets |
-| Do not chase | A close extended beyond the zone by more than `MARKET_MAX_CTX` (0.5 M5 ranges) is never entered at market: it becomes a LIMIT at the zone edge (wait for the retest). Break-and-retest enters on the retest, never on the break candle |
-| Do not average | `DISCIPLINE` gate: refused when a same-direction signal is still open at a better entry price (`NO_AVERAGING`) or when the zone already has an open signal (`DUPLICATE_OPEN_ZONE`). The pipeline passes alive signals (CONFIRMED / ACTIVE / TP1_HIT / TP2_HIT); the backtest does the same |
-| Frequent entries, several positions | Entries on touches 1..3 of a zone (`ENTRY_MIN_TOUCH` / `ENTRY_MAX_TOUCH`), one signal per touch episode, and every independent qualifying setup at an equal or better price may be taken. Each signal carries TP1 and TP2 (two exits) |
+| Main trend | `evaluateMtf`: the H4 trend; if H4 has none (or not enough history yet) the H1 trend. No clear trend on either = the M15 zone is traded either way |
+| Trade with the trend | `evaluateMtf`: direction equal to the main trend is allowed. Nothing else is asked of M15/M5 (they only provide zones and timing) |
+| Important H4/H1 support/resistance | `nearHtfKeyLevel`: an unbroken H4 swing, an unbroken H1 swing, or an ACTIVE H1 zone on the same side |
+| Counter-trend | `evaluateMtf`: only when the zone is at a key H4/H1 level (`COUNTER_TREND_AT_KEY_LEVEL`). Flagged `counterTrend`, auto-closed after `COUNTER_TREND_MAX_HOLD_BARS` M5 bars (36 = 3 h) |
+| M15 zones, OB, S/R | `analyzeZones` (an order block is a one-candle base), `srZones`, M15 only (`generateSignal`) |
+| Break through **or** continue | `ZONE_REACTION` (price rejects the zone) and `BREAK_RETEST` (price closed through a zone; `retestZones` flips it and the retest is entered in the direction of the break) |
+| Confirmation candle on M5 | `paConfirmation` on the last closed M5 candle: a named shape (engulfing, pin bar, rejection after an approach of >= 0.25 context range; displacement / inside-bar breakout in the trade direction) or a plain directional close |
+| Zone strength | `zoneStrength`: H4 x3, H1 x2, M15 x1 trend agreement, key level +3 (H4) / +2 (H1), real S/D zone +1, strong departure +1. A with-trend / no-trend zone needs `MIN_ZONE_STRENGTH` (1). Counter-trend at a key level is exempt (the key level is its strength). The strongest valid zone wins when several qualify |
+| SL 1000, TP1 500, TP2 1000 | `SL_FIXED_DISTANCE = 10.00`, `TP_RR = 0.5,1` (TP3 = TP2). No stop configured = NO TRADE `SL_NOT_CONFIGURED`. BTCUSD / EURUSD use a volatility or percentage stop with the same 0.5R / 1R targets |
+| Do not chase | A close beyond the zone by more than `MARKET_MAX_CTX` (0.5 M5 ranges) becomes a LIMIT at the zone edge. Break-and-retest enters on the retest, never on the break candle |
+| Do not average | `NO_AVERAGING`: refused when a same-direction signal is still open at a better entry price |
+| Many positions | No touch limit, no stacking limit. The only brake: the same zone does not fire again for `COOLDOWN_BARS` (3) M5 candles (`ZONE_COOLDOWN`) |
 
 ## Gate order
 
-`ZONE -> TOUCH -> PA -> MTF -> ENTRY (+fixed SL) -> DISCIPLINE -> RR / structure room -> VISION (veto only)`.
-Valid BUY and SELL setups on the same candle are a `STRATEGY_CONFLICT` NO TRADE.
+`ZONE (M15, active, price inside) -> PA (M5 confirmation) -> MTF (trend / key-level rule, zone strength) -> ENTRY (+fixed SL) -> DISCIPLINE (no averaging, cooldown) -> TP / RR -> VISION (optional, off by default)`.
+Valid BUY and SELL setups of EQUAL strength on the same candle are a `STRATEGY_CONFLICT` NO TRADE; otherwise the stronger zone wins.
 
 ## Things you must still check
 
 - **Point size.** On a feed quoted to 2 decimals, 1,000 points = 10.00 and 500 points = 5.00. Confirm your broker's point convention before live use.
-- **H4** is derived from H1 candles (needs 12 closed H4 bars, about 2 days, before H4 rules apply). No separate H4 feed or table exists.
+- **H4** is derived from H1 candles (needs 12 closed H4 bars, about 2 days, before H4 applies; until then H1 is the main trend).
 - **BTCUSD / EURUSD** stop settings (`*_SL_ATR_*`) are placeholders, not calibrated.
+- With TP1 = 0.5R a full exit at TP1 needs a win rate above 66.7% to break even. Light rules give many signals; run the backtest and read the win rate before trusting it.
+- Opposing structure near the entry is now only a caution on the signal, not a gate.
 - Vision AI stays disabled (`MODEL_VISION = ""`); the deterministic engine is the only signal authority.
-- Strategy version changed to `v4.0.0`: old signals keep their old version string; the first run inserts the new `strategy_versions` row.

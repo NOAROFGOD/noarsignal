@@ -33,7 +33,7 @@ test('valid BUY at an M15 demand zone: all required fields, TP/RR computed from 
   assert.equal(s.setup, 'ZONE_REACTION'); assert.ok(s.zoneStrength.score > 0 && s.zoneStrength.parts.length > 0); assert.match(s.sdExplanation, /zone strength/);
   assert.ok(s.entryLow <= s.entryHigh); assert.ok(s.expiresAt > s.createdAt);
   assert.ok(s.paExplanation && s.sdExplanation && s.mtfExplanation); assert.ok(s.invalidationConditions.length >= 3);
-  assert.equal(s.zoneId, 'M15:DEMAND:DBR:test'); assert.match(s.strategyVersion, /^noar-xau-m5-scalp-v4\./);
+  assert.equal(s.zoneId, 'M15:DEMAND:DBR:test'); assert.match(s.strategyVersion, /^noar-xau-m5-scalp-v5\./);
   assert.equal(s.id, signalId('XAUUSD', s.candleTs, 'BUY', s.zoneId, 'LIVE'));
   assert.equal(s.candleTs, asOf(retestCandles(bullEngulf)) - 300);
 });
@@ -58,21 +58,21 @@ test('no PA confirmation -> NO TRADE even inside a valid touch', () => {
   assert.equal(r.code, 'PA_NOT_CONFIRMED'); assert.equal(r.stage, 'PA');
 });
 
-test('touch window is configurable: strict 2..2 mode refuses fresh, first and third touch (the default window is 1..3)', () => {
-  const strict = { minEntryTouch: 2, maxEntryTouch: 2 };
-  const fresh = nt(generateSignal(input({ m5: path([112, 110, 104, 103], 8, 0.2, T0, 300).concat([bar(T0 + 24 * 300, 103, 102.5, 0.1, 0.1, 0.1)]) })));
-  assert.equal(fresh.code, 'NO_ZONE_INTERACTION');
-  const first = nt(generateSignal(input({ m5: (() => { const c = path([112, 110, 100.6], 12, 0.2, T0, 300); c.push(bullEngulf(c[c.length - 1])); return c; })(), cfg: cfg(strict) })));
-  assert.equal(first.code, 'TOUCH_FIRST');
-  const third = nt(generateSignal(input({ m5: retestCandles(bullEngulf, [110, 100.6, 108, 100.6, 108, 100.6]), cfg: cfg(strict) })));
-  assert.equal(third.code, 'TOUCH_THIRD_PLUS'); assert.equal(third.stage, 'TOUCH');
-});
-
-test('default strategy: entry is allowed already on the first touch of an M15 zone (frequent entries), but not beyond touch 3', () => {
+test('no touch limit: entries are allowed on the first touch and on later touches of an M15 zone (frequent entries)', () => {
   const first = sig(generateSignal(input({ m5: (() => { const c = path([112, 110, 100.6], 12, 0.2, T0, 300); c.push(bullEngulf(c[c.length - 1])); return c; })() })));
   assert.equal(first.direction, 'BUY');
-  const fourth = nt(generateSignal(input({ m5: retestCandles(bullEngulf, [110, 100.6, 108, 100.6, 108, 100.6, 108, 100.6]) })));
-  assert.equal(fourth.code, 'TOUCH_THIRD_PLUS');
+  const fourth = sig(generateSignal(input({ m5: retestCandles(bullEngulf, [110, 100.6, 108, 100.6, 108, 100.6, 108, 100.6]) })));
+  assert.equal(fourth.direction, 'BUY');
+  const fresh = nt(generateSignal(input({ m5: path([112, 110, 104, 103], 8, 0.2, T0, 300).concat([bar(T0 + 24 * 300, 103, 102.5, 0.1, 0.1, 0.1)]) })));
+  assert.equal(fresh.code, 'NO_ZONE_INTERACTION');
+});
+
+test('zone strength gate: a weak with-trend zone is refused, counter-trend at a key level is exempt', () => {
+  const weak = demandZone({ pattern: 'SR', departureStrength: 0 });                      // minor S/R, no departure
+  const r = nt(generateSignal(input({ h1: 'range', m15: 'bearish', zones: { M15: [weak] } })));
+  assert.equal(r.code, 'MTF_ZONE_TOO_WEAK'); assert.equal(r.stage, 'MTF');
+  assert.equal(sig(generateSignal(input({ h1: 'range', m15: 'bearish', zones: { M15: [weak] }, cfg: cfg({ minZoneStrength: -5 }) }))).direction, 'BUY');
+  assert.equal(sig(generateSignal(input())).direction, 'BUY');
 });
 
 test('the touch must be in progress on the last candle (no late entries after leaving the zone)', () => {
@@ -88,10 +88,10 @@ test('the stop is fixed and mandatory: there is no structural stop to fall back 
   assert.ok(Math.abs((sig(generateSignal(input({ cfg: cfg({ slFixedDistance: 5 }) }))).slDistance) - 5) < 1e-9, 'the configured distance is the stop distance');
 });
 
-test('minimum RR: a min RR the structure cannot satisfy gives NO TRADE', () => {
+test('opposing structure is only a caution now (no room gate); a TP1 floor below the minimum RR still gives NO TRADE', () => {
   const near = supplyZone({ id: 'M15:SUPPLY:RBD:near', tf: 'M15', top: 104, bottom: 102.6 });
-  const r = nt(generateSignal(input({ zones: { M15: [demandZone(), near] } })));
-  assert.equal(r.code, 'RR_BLOCKED_BY_STRUCTURE'); assert.equal(r.stage, 'RR');
+  const r = sig(generateSignal(input({ zones: { M15: [demandZone(), near] } })));
+  assert.ok(r.cautions.some((c) => /opposing structure/.test(c)));
   const rr = nt(generateSignal(input({ cfg: cfg({ minRr: 1.5, tpRr: [1.0, 2.5, 4] }) })));   // tpRr[0] below minRr, config not routed through parse
   assert.equal(rr.code, 'RR_BELOW_MIN');
 });
@@ -103,9 +103,9 @@ test('opposing structure beyond TP1 is allowed but flagged for TP2/TP3', () => {
   assert.ok(s.cautions.some((c) => /beyond opposing structure/.test(c)));
 });
 
-test('entry inside an opposing zone is a Supply/Demand conflict', () => {
+test('an opposing zone near the entry no longer blocks the trade', () => {
   const opp = supplyZone({ id: 'M15:SUPPLY:RBD:on', tf: 'M15', top: 103, bottom: 101.5 });
-  assert.equal(nt(generateSignal(input({ zones: { M15: [demandZone(), opp] } }))).code, 'INSIDE_OPPOSING_ZONE');
+  assert.equal(sig(generateSignal(input({ zones: { M15: [demandZone(), opp] } }))).direction, 'BUY');
 });
 
 test('multi-timeframe conflict blocks the entry (H1+M15 bearish vs an M15 demand zone)', () => {
@@ -134,12 +134,13 @@ test('no zone interaction gives a clear NO TRADE', () => {
   assert.equal(r.code, 'NO_ZONE_INTERACTION'); assert.ok(r.reason.length > 10);
 });
 
-test('duplicate prevention: one signal per zone per touch episode', () => {
-  const m5 = retestCandles(bullEngulf); const t2 = fineTouches(demandZone(), m5, 'M5', 1.3).touches[1].firstTs;
-  const dup = nt(generateSignal(input({ recentSignals: [{ zoneId: 'M15:DEMAND:DBR:test', candleTs: t2 + 300 }] })));
-  assert.equal(dup.code, 'DUPLICATE_IN_EPISODE');
-  const earlier = sig(generateSignal(input({ recentSignals: [{ zoneId: 'M15:DEMAND:DBR:test', candleTs: t2 - 3600 }] })));
-  assert.equal(earlier.kind, 'SIGNAL');
+test('zone cooldown: the same zone is not fired again within COOLDOWN_BARS candles, other zones and older signals do not matter', () => {
+  const m5 = retestCandles(bullEngulf); const now = asOf(m5);
+  const dup = nt(generateSignal(input({ recentSignals: [{ zoneId: 'M15:DEMAND:DBR:test', candleTs: now - 600 }] })));
+  assert.equal(dup.code, 'ZONE_COOLDOWN');
+  assert.equal(sig(generateSignal(input({ recentSignals: [{ zoneId: 'M15:DEMAND:DBR:test', candleTs: now - 3600 }] }))).kind, 'SIGNAL');
+  assert.equal(sig(generateSignal(input({ recentSignals: [{ zoneId: 'other', candleTs: now - 600 }] }))).kind, 'SIGNAL');
+  assert.equal(sig(generateSignal(input({ recentSignals: [{ zoneId: 'M15:DEMAND:DBR:test', candleTs: now - 600 }], cfg: cfg({ cooldownBars: 0 }) }))).kind, 'SIGNAL', 'cooldown 0 only blocks the immediately previous candle');
 });
 
 const vis = (status: VisionAssessment['status'], extra: Partial<VisionAssessment> = {}): VisionAssessment =>
@@ -160,7 +161,7 @@ test('vision can only add caution or veto: it never creates or alters a trade', 
 });
 
 test('config parsing: defaults, validation, no silent fallback on bad risk rules', () => {
-  const d = parseSignalConfig({}); assert.equal(d.minRr, 0.5); assert.deepEqual(d.tpRr, [0.5, 1, 1], 'TP3 = TP2: the strategy has TP1 and TP2 only'); assert.deepEqual(parseSignalConfig({ TP_RR: '0.5,1' }).tpRr, [0.5, 1, 1]); assert.equal(d.minEntryTouch, 1); assert.equal(d.maxEntryTouch, 3); assert.equal(d.slFixedDistance, null, 'no env var -> no stop -> no trade (wrangler.toml sets SL_FIXED_DISTANCE for gold)');
+  const d = parseSignalConfig({}); assert.equal(d.minRr, 0.5); assert.deepEqual(d.tpRr, [0.5, 1, 1], 'TP3 = TP2: the strategy has TP1 and TP2 only'); assert.deepEqual(parseSignalConfig({ TP_RR: '0.5,1' }).tpRr, [0.5, 1, 1]); assert.equal(d.minZoneStrength, 1); assert.equal(d.cooldownBars, 3); assert.equal(d.slFixedDistance, null, 'no env var -> no stop -> no trade (wrangler.toml sets SL_FIXED_DISTANCE for gold)');
   assert.equal(DEFAULT_SIGNAL.slFixedDistance, 10, 'gold default: 1000 points = 10.00'); assert.deepEqual(DEFAULT_SIGNAL.tpRr, [0.5, 1, 1]);
   const c = parseSignalConfig({ MIN_RR: '2', TP_RR: '1.5,3,5', SL_FIXED_DISTANCE: '4' });
   assert.equal(c.tpRr[0], 2, 'TP1 target is raised to the minimum RR'); assert.equal(c.slFixedDistance, 4);
@@ -235,14 +236,10 @@ test('a close beyond the distal edge invalidates the zone for entry purposes', (
   const f = fineTouches(demandZone(), c, 'M5', 1.3); assert.ok(f.invalidatedTs); assert.equal(fineEntryEligibility(demandZone(), f).code, 'ZONE_NOT_ACTIVE');
 });
 
-test('touch history must be complete: zones older than the M5 window or spanning a data gap are not tradable', () => {
-  const m5 = retestCandles(bullEngulf);
-  const old = demandZone({ formedTs: T0 - 10 * 3600 });                 // formed before the first loaded M5 candle
-  assert.equal(nt(generateSignal(input({ zones: { M15: [old] } }))).code, 'TOUCH_HISTORY_INCOMPLETE');
-  const gap = nt(generateSignal(input({ m5Gaps: [T0 + 5 * 300] })));
-  assert.equal(gap.code, 'TOUCH_HISTORY_GAP');
-  assert.equal(sig(generateSignal(input({ m5Gaps: [T0 - 600] }))).kind, 'SIGNAL', 'a gap before the zone formed does not matter');
-  assert.equal(m5.length > 20, true);
+test('no touch counting: old zones and M5 data gaps no longer stop an entry', () => {
+  const old = demandZone({ formedTs: T0 - 10 * 3600 });
+  assert.equal(sig(generateSignal(input({ zones: { M15: [old] } }))).kind, 'SIGNAL');
+  assert.equal(sig(generateSignal(input({ m5Gaps: [T0 + 5 * 300] }))).kind, 'SIGNAL');
 });
 
 test('unknown spread is disclosed rather than assumed to be zero', () => {
@@ -312,7 +309,7 @@ test('counter-trend signal is flagged short-hold; with-trend signal keeps the gl
   const v = input(); (v.views as any).H4 = { candles: [], pa: { swings: [], events: [], trend: 'bearish', range: null, ctxRange: 1 } };
   const r = generateSignal(v);
   if (r.kind === 'SIGNAL') { assert.equal(r.counterTrend, true); assert.equal(r.maxHoldBars, 36); assert.ok(r.cautions.some((c) => /counter-trend/.test(c))); }
-  else assert.equal(r.code, 'MTF_H4_AGAINST');          // against H4 without a key H4 level is refused; either outcome keeps the rule
+  else assert.equal(r.code, 'MTF_COUNTER_TREND_NO_KEY_LEVEL');          // against H4 without a key H4 level is refused; either outcome keeps the rule
   assert.equal(parseSignalConfig({ COUNTER_TREND_MAX_HOLD_BARS: '12' }).counterTrendMaxHoldBars, 12);
 });
 
@@ -327,9 +324,11 @@ test('no averaging: a same-direction signal is refused at a WORSE price than an 
   assert.equal(opposite.direction, 'BUY', 'an open SELL does not block a BUY');
 });
 
-test('no stacking: a zone that already has an open signal produces no second one', () => {
-  const r = nt(generateSignal(input({ openSignals: [{ zoneId: 'M15:DEMAND:DBR:test', direction: 'BUY', entryPrice: 50 }] })));
-  assert.equal(r.code, 'DUPLICATE_OPEN_ZONE'); assert.equal(r.stage, 'DISCIPLINE');
+test('many positions are allowed: another open signal on the same zone at an equal or better price does not block; averaging at a worse price does', () => {
+  const ok = sig(generateSignal(input({ openSignals: [{ zoneId: 'M15:DEMAND:DBR:test', direction: 'BUY', entryPrice: 50 }] })));
+  assert.equal(ok.direction, 'BUY');
+  const avg = nt(generateSignal(input({ openSignals: [{ zoneId: 'M15:DEMAND:DBR:test', direction: 'BUY', entryPrice: 200 }] })));
+  assert.equal(avg.code, 'NO_AVERAGING'); assert.equal(avg.stage, 'DISCIPLINE');
 });
 
 test('no averaging mirrors for SELL (worse = higher)', () => {
