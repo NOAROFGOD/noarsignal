@@ -8,7 +8,7 @@ const c = (ts: number, o = 2000, h = 2001, l = 1999, cl = 2000.5): Candle =>
 
 test('symbol suffix normalization', () => {
   for (const s of ['XAUUSD', 'XAUUSD.m', 'xauusdpro', '#XAUUSD', 'XAUUSD_i']) assert.equal(normalizeSymbol(s), 'XAUUSD');
-  assert.equal(normalizeSymbol('EURUSD'), null);
+  assert.equal(normalizeSymbol('EURUSDT'), 'EURUSD'); assert.equal(normalizeSymbol('BTCUSDT'), 'BTCUSD'); assert.equal(normalizeSymbol('GBPUSD'), null);
 });
 test('candle validation catches bad OHLC, alignment, precision', () => {
   assert.deepEqual(validateCandle(c(300), 2), []);

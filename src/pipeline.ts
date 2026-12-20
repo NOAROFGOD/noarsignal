@@ -5,6 +5,7 @@ import { DEFAULT_SD, fineTouches, zoneRow, type SDZone } from './engine/sd.ts';
 import { DEFAULT_PA } from './engine/pa.ts';
 import { generateSignal, parseRiskSpec, parseSignalConfig, STRATEGY_VERSION, type GenerationResult, type GeneratedSignal, type NoTrade, type SignalConfig } from './engine/signal.ts';
 import { findGaps, isStale, isWeekendClosure } from './lib/candles.ts';
+import { primarySource, symbolEnv, tickKey } from './symbols.ts';
 import { analyzeChart } from './ai/vision-service.ts';
 import type { VisionAssessment } from './ai/vision-check.ts';
 
@@ -27,9 +28,9 @@ export interface RunResult { result: GenerationResult; inserted: boolean; strate
 interface Row { ts: number; o: number; h: number; l: number; c: number; v: number | null }
 
 async function loadCandles(env: Env, symbol: string, tf: Timeframe, lastOpenTs: number): Promise<Candle[]> {
-  const rows = await env.DB.prepare('SELECT ts,o,h,l,c,v FROM candles WHERE symbol=? AND tf=? AND source=\'yahoo\' AND closed=1 AND ts<=? ORDER BY ts DESC LIMIT ?')
-    .bind(symbol, tf, lastOpenTs, WINDOW[tf]).all<Row>();
-  return rows.results.reverse().map((r) => ({ symbol, tf, ts: r.ts, o: r.o, h: r.h, l: r.l, c: r.c, v: r.v ?? undefined, source: 'yahoo', closed: true }));
+  const rows = await env.DB.prepare('SELECT ts,o,h,l,c,v FROM candles WHERE symbol=? AND tf=? AND source=? AND closed=1 AND ts<=? ORDER BY ts DESC LIMIT ?')
+    .bind(symbol, tf, primarySource(symbol), lastOpenTs, WINDOW[tf]).all<Row>();
+  return rows.results.reverse().map((r) => ({ symbol, tf, ts: r.ts, o: r.o, h: r.h, l: r.l, c: r.c, v: r.v ?? undefined, source: primarySource(symbol), closed: true }));
 }
 
 /** Per-timeframe freshness: the last closed candle may be at most one period + tolerance behind the analysed M5 close. (viewsFresh uses one tolerance for all timeframes, which does not fit H1.) */
@@ -42,7 +43,7 @@ export function staleViews(views: MtfViews, asOfTs: number, toleranceSeconds: nu
   return out;
 }
 
-export function m5Gaps(c: Candle[]): number[] { return findGaps(c, 'M5').filter((t) => !isWeekendClosure(t)); }
+export function m5Gaps(c: Candle[], symbol = 'XAUUSD'): number[] { return findGaps(c, 'M5').filter((t) => !isWeekendClosure(t, symbol)); }
 
 async function persistContext(env: Env, symbol: string, views: MtfViews, asOfTs: number, strategyVersion: string, now: number): Promise<void> {
   const stmts: D1PreparedStatement[] = [];
@@ -110,8 +111,9 @@ async function broadcast(env: Env, channel: 'candle_close' | 'signal' | 'system'
 
 export async function runAnalysis(env: Env, job: AnalysisJob, opts: RunOptions = {}): Promise<RunResult> {
   const now = opts.now ?? Math.floor(Date.now() / 1000);
-  const cfg = parseSignalConfig(env as unknown as Record<string, string | undefined>);
-  const risk = parseRiskSpec(env as unknown as Record<string, string | undefined>);
+  const senv = symbolEnv(env, job.symbol) as unknown as Record<string, string | undefined>;   // digits, SL bounds and contract figures are per symbol; gold keeps the plain vars
+  const cfg = parseSignalConfig(senv);
+  const risk = parseRiskSpec(senv);
   const origin = opts.origin ?? 'LIVE'; const asOfTs = job.candleTs + TF_SECONDS.M5;
   const stale = Number(env.STALE_CANDLE_SECONDS) || 90;
 
@@ -132,7 +134,7 @@ export async function runAnalysis(env: Env, job: AnalysisJob, opts: RunOptions =
     }
   }
 
-  const spreadRow = await env.DB.prepare('SELECT value_json FROM settings WHERE key=\'feed.last_tick\'').first<{ value_json: string }>();
+  const spreadRow = await env.DB.prepare('SELECT value_json FROM settings WHERE key=?').bind(tickKey(job.symbol)).first<{ value_json: string }>();
   let spread: number | undefined;
   try { const t = spreadRow ? JSON.parse(spreadRow.value_json) as { spread: number; sentAt: number } : null; if (t && Number.isFinite(t.spread) && t.spread >= 0 && Math.abs(t.sentAt - asOfTs) <= 120) spread = t.spread; } catch { /* unknown spread is disclosed as a caution */ }
 
@@ -140,7 +142,7 @@ export async function runAnalysis(env: Env, job: AnalysisJob, opts: RunOptions =
   const prefix = `${job.symbol}:`;
   const recentSignals = recent.results.filter((r) => r.candle_ts !== job.candleTs).map((r) => ({ zoneId: r.zone_id.startsWith(prefix) ? r.zone_id.slice(prefix.length) : r.zone_id, candleTs: r.candle_ts }));
 
-  const base = { symbol: job.symbol, views, asOfTs, spread, data, recentSignals, origin, risk, cfg, m5Gaps: m5Gaps(m5) } as const;
+  const base = { symbol: job.symbol, views, asOfTs, spread, data, recentSignals, origin, risk, cfg, m5Gaps: m5Gaps(m5, job.symbol) } as const;
   let result = generateSignal(base);
   const aiFailures: Array<{ tf: Timeframe; reason: string }> = [];
 

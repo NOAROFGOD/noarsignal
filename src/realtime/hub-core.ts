@@ -53,11 +53,14 @@ export function validatePublish(p: PublishInput, cfg: HubConfig): string | null 
   return null;
 }
 
+const symbolOf = (d: unknown): string => (d && typeof d === 'object' && typeof (d as { symbol?: unknown }).symbol === 'string' ? (d as { symbol: string }).symbol : '');
+
 export class HubCore {
   private storage: HubStorage; private sockets: () => HubSocket[]; private now: () => number; private newId: () => string; readonly cfg: HubConfig;
   private instance = ''; private seq = 0; private mseq = 0;
   private dedupe: string[] = []; private dedupeSet = new Set<string>();
   private marketOrder = new Map<string, number>(); private latestMarket: MarketEvent | null = null;
+  private latestBySymbol = new Map<string, MarketEvent>();   // one latest tick per symbol, so a new client sees every symbol at once
   private chain: Promise<unknown> = Promise.resolve(); private loading: Promise<void> | null = null;
 
   constructor(storage: HubStorage, sockets: () => HubSocket[], opts: { now?: () => number; newId?: () => string; cfg?: Partial<HubConfig> } = {}) {
@@ -99,13 +102,14 @@ export class HubCore {
 
       if (input.channel === 'market') {
         if (input.orderKey !== undefined) {
-          const last = this.marketOrder.get(input.type);
+          const okey = `${input.type}:${symbolOf(input.data)}`;   // ordering is per symbol: BTC and EUR ticks must not shadow each other
+          const last = this.marketOrder.get(okey);
           if (last !== undefined && input.orderKey <= last) return { ok: true, duplicate: true, delivered: 0 };
-          this.marketOrder.set(input.type, input.orderKey);
+          this.marketOrder.set(okey, input.orderKey);
         }
         const mseq = Math.max(this.mseq + 1, this.now()); this.mseq = mseq;   // wall-clock based so it stays monotonic across hibernation
         const ev: MarketEvent = { kind: 'event', channel: 'market', type: input.type, seq: null, mseq, ts, data: input.data };
-        this.latestMarket = ev;
+        this.latestMarket = ev; this.latestBySymbol.set(`${input.type}:${symbolOf(input.data)}`, ev);
         return { ok: true, duplicate: false, mseq, delivered: this.fanout(JSON.stringify(ev), (m) => m.market) };
       }
 
@@ -145,7 +149,8 @@ export class HubCore {
       }
       const meta = socket.getMeta();
       const hello: HelloMsg = { kind: 'hello', v: PROTOCOL_VERSION, instance: this.instance, seq: this.seq, serverTime: Math.floor(this.now() / 1000),
-        market: meta.market, replayed: replay.length, pingMs: this.cfg.pingMs, idleMs: this.cfg.idleMs, latestMarket: meta.market ? this.latestMarket : null };
+        market: meta.market, replayed: replay.length, pingMs: this.cfg.pingMs, idleMs: this.cfg.idleMs, latestMarket: meta.market ? this.latestMarket : null,
+        latestMarkets: meta.market ? [...this.latestBySymbol.values()].sort((a, b) => a.mseq - b.mseq) : [] };   // ascending mseq: the client drops anything not newer than the last one it saw
       try {
         socket.send(JSON.stringify(hello));
         if (resync) socket.send(JSON.stringify({ kind: 'resync_required', reason: resync, instance: this.instance, seq: this.seq }));

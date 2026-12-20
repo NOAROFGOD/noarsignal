@@ -159,3 +159,11 @@ test('runVision sends the configured model id with chat messages', async () => {
   await runVision(async (m, i) => { seen = { model: m, input: i }; return { response: '{"readable":false}' }; }, cfg, mk());
   assert.equal(seen.model, 'test-model'); assert.ok('messages' in seen.input!);
 });
+
+test('buildInput: DeepSeek gets reasoning_effort none (strict JSON, no thinking); other models are unchanged', () => {
+  const pr = { system: 's', user: 'u' };
+  assert.equal((buildInput(pr, '@cf/deepseek-ai/deepseek-v4.1-flash-1214') as { reasoning_effort?: string }).reasoning_effort, 'none');
+  assert.equal((buildInput(pr, '@cf/meta/llama-3.2-11b-vision-instruct') as { reasoning_effort?: string }).reasoning_effort, undefined);
+  assert.equal(extractText({ choices: [{ message: { content: null, reasoning_content: 'thinking' } }] }), null, 'empty content is not accepted as an answer');
+  assert.equal(extractText({ choices: [{ message: { content: '{"a":1}' } }] }), '{"a":1}');
+});

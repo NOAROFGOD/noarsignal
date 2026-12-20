@@ -96,10 +96,11 @@ test('admin sees the backtest form', async () => {
 });
 
 test('corrupt localStorage (bad prefs JSON, unknown timeframe/theme) cannot break start-up', async () => {
-  const r = await run({ me: { status: 200, body: admin }, ls: { 'noar.prefs': '{bad', 'noar.tf': 'M1', 'noar.theme': 'neon' } });
+  const r = await run({ me: { status: 200, body: admin }, ls: { 'noar.prefs': '{bad', 'noar.tf': 'M1', 'noar.theme': 'neon', 'noar.sym': 'DOGE' } });
   assert.equal(r.replaced.length, 0);
   assert.equal(vm.runInContext('S.tf', r.ctx), 'M5');
   assert.equal(vm.runInContext('S.theme', r.ctx), 'dark');
+  assert.equal(vm.runInContext('S.sym', r.ctx), 'XAUUSD', 'unknown saved symbol falls back');
   assert.ok(r.calls.some((c) => c.url.startsWith('/api/market/candles?tf=M5')));
   assert.ok(!r.calls.some((c) => c.url.includes('tf=M1')));
 });
@@ -114,4 +115,17 @@ test('sign out calls POST /api/logout then goes to /login', async () => {
   await vm.runInContext('signOut()', r.ctx);
   assert.ok(r.calls.some((c) => c.url === '/api/logout' && c.init?.method === 'POST'));
   assert.equal(r.replaced.at(-1), '/login');
+});
+
+test('switching market reloads data for that symbol only, and a tick for another symbol does not change the shown price', async () => {
+  const r = await run({ me: { status: 200, body: admin } });
+  await vm.runInContext("onEvent({channel:'market',type:'tick',data:{symbol:'EURUSD',bid:1.17,ask:1.1701,spread:0.0001,source:'binance',sentAt:1}})", r.ctx);
+  assert.equal(vm.runInContext('S.tick', r.ctx), null, 'EURUSD tick is stored but not shown while XAUUSD is selected');
+  const before = r.calls.length; await vm.runInContext("setSym('EURUSD')", r.ctx);
+  for (let i = 0; i < 10; i++) await new Promise((x) => setImmediate(x));
+  const after = r.calls.slice(before).map((c) => c.url);
+  assert.ok(after.some((u) => u.startsWith('/api/market/candles') && u.includes('symbol=EURUSD')) && after.some((u) => u.startsWith('/api/signals?symbol=EURUSD')) && after.some((u) => u.startsWith('/api/zones?symbol=EURUSD')));
+  assert.ok(!after.some((u) => u.includes('XAUUSD')));
+  assert.equal(vm.runInContext('S.tick.bid', r.ctx), 1.17, 'the latest tick seen earlier is shown immediately');
+  assert.equal(r.ls.get('noar.sym'), 'EURUSD');
 });

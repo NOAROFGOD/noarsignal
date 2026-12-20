@@ -1,4 +1,6 @@
 import { LiveHub } from './live-hub.ts';
+import { PriceStream } from './price-stream.ts';
+import { SYMBOL_IDS, DEFAULT_SYMBOL, SYMBOLS, primarySource, tickKey } from './symbols.ts';
 import { bearer, roleFor, allowed } from './lib/auth.ts';
 import { RateLimiter } from './lib/rate-limit.ts';
 import { login, logout, resolveSession, sessionIdFrom, sessionCookie, sameOrigin, type Me } from './lib/session.ts';
@@ -14,7 +16,7 @@ import { runFeedIngest } from './lib/feed-ingest.ts';
 import { extractLiveToken, originAllowed } from './realtime/protocol.ts';
 import type { AnalysisJob, Env, Role, Timeframe } from './types.ts';
 
-export { LiveHub };
+export { LiveHub, PriceStream };
 
 const limiter = new RateLimiter(120, 60_000);
 const loginLimiter = new RateLimiter(8, 60_000);   // key guessing: 8 tries / minute / IP (per isolate)
@@ -143,6 +145,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const pick = (k: string, col: string, ok: string[]) => { const v = q.get(k); if (v) { if (!ok.includes(v)) return false; where.push(`${col}=?`); args.push(v); } return true; };
     if (!pick('state', 'state', ['WAITING', 'CONFIRMED', 'ACTIVE', 'TP1_HIT', 'TP2_HIT', 'TP3_HIT', 'SL_HIT', 'INVALIDATED', 'EXPIRED']) || !pick('origin', 'origin', ['LIVE', 'PAPER', 'BACKTEST'])
       || !pick('direction', 'direction', ['BUY', 'SELL']) || !pick('tf', 'tf', ['M5', 'M15', 'H1'])) return json({ error: 'invalid filter' }, 422, cors);
+    const sym = q.get('symbol'); if (sym) { if (!SYMBOL_IDS.includes(sym as never)) return json({ error: 'invalid filter' }, 422, cors); where.push('symbol=?'); args.push(sym); }
     const before = Number(q.get('before') ?? NaN); if (Number.isFinite(before)) { where.push('created_at<?'); args.push(before); }
     const limit = Math.min(Math.max(Math.floor(Number(q.get('limit') ?? 50)) || 50, 1), 200);
     const rows = await env.DB.prepare(`SELECT * FROM signals ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY created_at DESC LIMIT ?`).bind(...args, limit).all();
@@ -159,14 +162,16 @@ async function handle(req: Request, env: Env): Promise<Response> {
   if (url.pathname === '/api/zones' && req.method === 'GET') {
     if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
     const status = url.searchParams.get('status') ?? 'ACTIVE'; if (!['ACTIVE', 'INVALIDATED', 'EXPIRED'].includes(status)) return json({ error: 'invalid status' }, 422, cors);
-    const rows = await env.DB.prepare('SELECT * FROM zones WHERE status=? ORDER BY formed_ts DESC LIMIT 200').bind(status).all();
+    const zs = normalizeSymbol(url.searchParams.get('symbol') ?? DEFAULT_SYMBOL) ?? DEFAULT_SYMBOL;
+    const rows = await env.DB.prepare('SELECT * FROM zones WHERE status=? AND symbol=? ORDER BY formed_ts DESC LIMIT 200').bind(status, zs).all();
     return json({ zones: rows.results }, 200, cors);
   }
   if (url.pathname === '/api/structure' && req.method === 'GET') {
     if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
     const tf = url.searchParams.get('tf'); if (tf && !['M5', 'M15', 'H1'].includes(tf)) return json({ error: 'invalid tf' }, 422, cors);
     const limit = Math.min(Math.max(Math.floor(Number(url.searchParams.get('limit') ?? 100)) || 100, 1), 500);
-    const rows = await env.DB.prepare(`SELECT * FROM structure_points ${tf ? 'WHERE tf=?' : ''} ORDER BY ts DESC LIMIT ?`).bind(...(tf ? [tf, limit] : [limit])).all();
+    const ss = normalizeSymbol(url.searchParams.get('symbol') ?? DEFAULT_SYMBOL) ?? DEFAULT_SYMBOL;
+    const rows = await env.DB.prepare(`SELECT * FROM structure_points WHERE symbol=? ${tf ? 'AND tf=?' : ''} ORDER BY ts DESC LIMIT ?`).bind(...(tf ? [ss, tf, limit] : [ss, limit])).all();
     return json({ points: rows.results }, 200, cors);
   }
 
@@ -210,10 +215,11 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const q = url.searchParams; const org = q.get('origin');
     if (org && !['LIVE', 'PAPER', 'BACKTEST'].includes(org)) return json({ error: 'invalid origin' }, 422, cors);
     const from = Number(q.get('from') ?? 0) || 0; const to = Number(q.get('to') ?? 0) || 4102444800;
+    const asym = q.get('symbol') ? normalizeSymbol(q.get('symbol')!) : null; if (q.get('symbol') && !asym) return json({ error: 'invalid symbol' }, 422, cors);
     const out: Record<string, unknown> = {};
     for (const o of org ? [org] : ['LIVE', 'PAPER', 'BACKTEST']) {
       const rows = await env.DB.prepare(`SELECT s.id,s.tf,s.direction,s.entry_type,s.entry_high,s.sl,s.tp1,s.rr,s.state,s.max_tp,s.entry_ts,s.created_at,z.pattern,z.side
-        FROM signals s LEFT JOIN zones z ON z.id=s.zone_id WHERE s.origin=? AND s.created_at>=? AND s.created_at<=? ORDER BY s.created_at LIMIT 5000`).bind(o, from, to).all<SigRow>();
+        FROM signals s LEFT JOIN zones z ON z.id=s.zone_id WHERE s.origin=? AND s.created_at>=? AND s.created_at<=? ${asym ? 'AND s.symbol=?' : ''} ORDER BY s.created_at LIMIT 5000`).bind(...(asym ? [o, from, to, asym] : [o, from, to])).all<SigRow>();
       const amb = await env.DB.prepare('SELECT DISTINCT e.signal_id FROM signal_events e JOIN signals s ON s.id=e.signal_id WHERE s.origin=? AND e.note=\'AMBIGUOUS_SL_TP_SAME_BAR\'').bind(o).all<{ signal_id: string }>();
       out[o] = computeAnalytics(rows.results, new Set(amb.results.map((r) => r.signal_id)));
     }
@@ -224,10 +230,11 @@ async function handle(req: Request, env: Env): Promise<Response> {
   if (url.pathname === '/api/market/candles' && req.method === 'GET') {
     if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
     const tf = url.searchParams.get('tf') ?? 'M5'; if (!['M5', 'M15', 'H1'].includes(tf)) return json({ error: 'invalid tf' }, 422, cors);
-    const symbol = normalizeSymbol(url.searchParams.get('symbol') ?? 'XAUUSD') ?? 'XAUUSD';
+    const symbol = normalizeSymbol(url.searchParams.get('symbol') ?? DEFAULT_SYMBOL) ?? DEFAULT_SYMBOL;
     const limit = Math.min(Math.max(Math.floor(Number(url.searchParams.get('limit') ?? 300)) || 300, 1), 1000);
-    const rows = await env.DB.prepare('SELECT ts,o,h,l,c,v,closed FROM candles WHERE symbol=? AND tf=? AND source=\'yahoo\' ORDER BY ts DESC LIMIT ?').bind(symbol, tf, limit).all();
-    return json({ symbol, tf, source: 'yahoo', candles: rows.results.reverse() }, 200, cors);   // stored feed candles only; nothing synthesised
+    const source = primarySource(symbol);
+    const rows = await env.DB.prepare('SELECT ts,o,h,l,c,v,closed FROM candles WHERE symbol=? AND tf=? AND source=? ORDER BY ts DESC LIMIT ?').bind(symbol, tf, source, limit).all();
+    return json({ symbol, tf, source, candles: rows.results.reverse() }, 200, cors);   // stored feed candles only; nothing synthesised
   }
   if (url.pathname === '/api/system/status' && req.method === 'GET') {
     if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
@@ -237,6 +244,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const d1 = await probe(() => env.DB.prepare('SELECT 1 AS x').first());
     const d1Ms = Date.now() - t0;
     const hub = await probe(async () => (await env.LIVE_HUB.get(env.LIVE_HUB.idFromName('global')).fetch('https://hub/stats')).json());
+    const stream = await probe(async () => (await env.PRICE_STREAM.get(env.PRICE_STREAM.idFromName('binance')).fetch('https://stream/stats')).json());
     const q = async (sql: string, ...a: unknown[]) => (await probe(() => env.DB.prepare(sql).bind(...a).first<Record<string, unknown>>())).value ?? null;
     const [feed, lastM5, lastM15, lastH1, ai24, aiLast, nt, sig, strat, tick] = await Promise.all([
       q('SELECT ts, ok, detail FROM provider_health WHERE provider=\'feed\' ORDER BY ts DESC LIMIT 1'),
@@ -248,13 +256,19 @@ async function handle(req: Request, env: Env): Promise<Response> {
       q('SELECT version FROM strategy_versions WHERE status=\'ACTIVE\' ORDER BY created_at DESC LIMIT 1'),
       q('SELECT value_json, updated_at FROM settings WHERE key=\'feed.last_tick\''),
     ]);
+    // Per symbol: newest closed M5 and latest tick, so the dashboard can show each market's own freshness (the top-level lastCandle/lastTick stay gold's).
+    const symbols = Object.fromEntries(await Promise.all(SYMBOL_IDS.map(async (s) => {
+      const c = await q('SELECT MAX(ts) AS ts FROM candles WHERE symbol=? AND tf=\'M5\' AND source=?', s, primarySource(s));
+      const t = await q('SELECT value_json, updated_at FROM settings WHERE key=?', tickKey(s));
+      return [s, { digits: SYMBOLS[s].digits, source: primarySource(s), market: SYMBOLS[s].market, lastM5: c?.ts ?? null, lastTick: t ? { ...(JSON.parse(String(t.value_json)) as object), updatedAt: t.updated_at } : null }];
+    })));
     const pj = (v: unknown) => { try { return typeof v === 'string' ? JSON.parse(v) : null; } catch { return null; } };
     const cfg = { models: { vision: env.MODEL_VISION, reasoning: env.MODEL_REASONING || null, explain: env.MODEL_EXPLAIN || null, learning: env.MODEL_LEARNING || null },
       minRR: env.MIN_RR ?? null, tpRR: env.TP_RR ?? null, slMin: env.SL_MIN_DISTANCE || null, slMax: env.SL_MAX_DISTANCE || null, riskPct: env.RISK_PCT || null,
       expiryBars: env.SIGNAL_EXPIRY_BARS ?? null, requireVision: env.REQUIRE_VISION === 'true', visionVeto: env.VISION_VETO === 'true', priceDigits: Number(env.PRICE_DIGITS ?? 2) || 2,
       staleCandleSeconds: Number(env.STALE_CANDLE_SECONDS), feedMaxAgeSeconds: Number(env.FEED_MAX_AGE_SECONDS ?? 100), discrepancyTolerance: Number(env.DISCREPANCY_TOLERANCE) || null };
     return json({ serverTime: now,
-      d1: { ok: d1.ok, latencyMs: d1Ms, error: d1.error ?? null }, hub: hub.ok ? hub.value : null,
+      d1: { ok: d1.ok, latencyMs: d1Ms, error: d1.error ?? null }, hub: hub.ok ? hub.value : null, stream: stream.ok ? stream.value : { error: stream.error }, symbols,
       feed: feed ? { lastHeartbeat: feed.ts, ageSeconds: now - Number(feed.ts), ...(pj(feed.detail) ?? {}) } : null,
       lastCandle: { M5: lastM5?.ts ?? null, M15: lastM15?.ts ?? null, H1: lastH1?.ts ?? null },
       lastTick: tick ? { ...(pj(tick.value_json) ?? {}), updatedAt: tick.updated_at } : null,
@@ -271,7 +285,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const symbol = typeof b.symbol === 'string' ? normalizeSymbol(b.symbol) : null;
     if (!symbol) return json({ error: 'need symbol' }, 422, cors);
     let candleTs = b.candleTs;
-    if (candleTs == null) { const r = await env.DB.prepare('SELECT MAX(ts) AS ts FROM candles WHERE symbol=? AND tf=\'M5\' AND source=\'yahoo\' AND closed=1').bind(symbol).first<{ ts: number | null }>(); candleTs = r?.ts ?? undefined; }
+    if (candleTs == null) { const r = await env.DB.prepare('SELECT MAX(ts) AS ts FROM candles WHERE symbol=? AND tf=\'M5\' AND source=? AND closed=1').bind(symbol, primarySource(symbol)).first<{ ts: number | null }>(); candleTs = r?.ts ?? undefined; }
     if (!Number.isInteger(candleTs) || (candleTs as number) % 300 !== 0) return json({ error: 'candleTs must be an aligned M5 open time (UTC seconds); none available' }, 422, cors);
     const out = await runAnalysis(env, { symbol, tf: 'M5', candleTs: candleTs as number }, { origin: 'PAPER', skipWallClock: true });
     await audit(env, 'admin', 'analysis.run', `${symbol}:${candleTs}`, out.result.kind === 'SIGNAL' ? 'SIGNAL' : out.result.code);
@@ -289,6 +303,7 @@ export default {
     catch (e) { console.error('unhandled', e); return json({ error: 'internal error' }, 500); } // sanitized
   },
   async scheduled(_event: ScheduledController, env: Env): Promise<void> {
+    try { await env.PRICE_STREAM.get(env.PRICE_STREAM.idFromName('binance')).fetch('https://stream/ensure'); } catch (e) { console.error('price stream ensure failed', e); }   // keeps the Binance socket alive
     try { await runFeedIngest(env); } catch (e) { console.error('feed ingest failed', e); }
     try { await runFeedWatch(env); } catch (e) { console.error('feed watch failed', e); }
     try { await runTracker(env); } catch (e) { console.error('tracker failed', e); }

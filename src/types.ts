@@ -17,6 +17,7 @@ export interface Env {
   DB: D1Database;
   AI: Ai;
   LIVE_HUB: DurableObjectNamespace;
+  PRICE_STREAM: DurableObjectNamespace;   // Binance WebSocket client for BTCUSD / EURUSD (src/price-stream.ts)
   ANALYSIS_QUEUE: Queue<AnalysisJob>;
   ASSETS: Fetcher;
   TOKEN_SENDER?: string; TOKEN_VIEWER: string; TOKEN_ADMIN: string;

@@ -1,7 +1,8 @@
 import { TF_SECONDS, type Candle, type Timeframe } from '../types.ts';
+import { SYMBOL_IDS, profile } from '../symbols.ts';
 
 /** Strip broker suffixes/prefixes: "XAUUSD.m", "XAUUSDpro", "#XAUUSD" -> "XAUUSD". */
-export function normalizeSymbol(raw: string, canonical = ['XAUUSD']): string | null {
+export function normalizeSymbol(raw: string, canonical: string[] = SYMBOL_IDS): string | null {
   const s = String(raw).toUpperCase().replace(/[^A-Z0-9]/g, '');
   for (const c of canonical) if (s.includes(c)) return c;
   return null;
@@ -52,7 +53,8 @@ export function findGaps(sorted: Candle[], tf: Timeframe): number[] {
 }
 
 /** Gold spot closes Fri ~22:00 UTC and reopens Sun ~23:00 UTC; treat Sat and most of Sun/Fri-night as closed. Conservative helper, configurable in later phases. */
-export function isWeekendClosure(utcTs: number): boolean {
+export function isWeekendClosure(utcTs: number, symbol = 'XAUUSD'): boolean {
+  if (profile(symbol).market === '24x7') return false;
   const d = new Date(utcTs * 1000); const day = d.getUTCDay(); const h = d.getUTCHours();
   return day === 6 || (day === 5 && h >= 22) || (day === 0 && h < 23);
 }

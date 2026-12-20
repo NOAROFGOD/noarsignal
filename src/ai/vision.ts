@@ -52,8 +52,12 @@ export function buildPrompt(p: { symbol: string; tf: Timeframe; candleTs: number
 }
 
 /** Plain chat input: works for any Workers AI text-instruct model (also for the vision-capable ones when used text-only). */
-export function buildInput(pr: { system: string; user: string }): Record<string, unknown> {
-  return { max_tokens: 900, temperature: 0.1, messages: [{ role: 'system', content: pr.system }, { role: 'user', content: pr.user }] };
+export function buildInput(pr: { system: string; user: string }, model = ''): Record<string, unknown> {
+  const input: Record<string, unknown> = { max_tokens: 1200, temperature: 0.1, messages: [{ role: 'system', content: pr.system }, { role: 'user', content: pr.user }] };
+  // DeepSeek V4.x thinks at effort "high" by default: slow (can pass the timeout) and the thinking eats max_tokens, leaving an empty answer.
+  // This task is strict-JSON extraction from a table, so thinking is switched off.
+  if (/deepseek/i.test(model)) input.reasoning_effort = 'none';
+  return input;
 }
 
 /** Workers AI text output is usually { response: string }; OpenAI-style { choices[0].message.content } is also accepted. */
@@ -64,7 +68,7 @@ export function extractText(out: unknown): string | null {
   if (typeof o.response === 'string') return o.response;
   const ch = o.choices; if (Array.isArray(ch) && ch[0] && typeof ch[0] === 'object') {
     const m = (ch[0] as Record<string, unknown>).message as Record<string, unknown> | undefined;
-    if (m && typeof m.content === 'string') return m.content;
+    if (m && typeof m.content === 'string' && m.content.trim()) return m.content;
   }
   return null;
 }
@@ -85,7 +89,7 @@ export async function runVision(run: AiRun, cfg: VisionConfig, inp: VisionInput)
   if (!dataIsCurrent(last.ts, inp.tf, inp.asOfTs)) return { ok: false, code: 'STALE_DATA', errors: ['candle data does not end at the latest closed candle'] };
   const pr = buildPrompt({ symbol: inp.symbol, tf: inp.tf, candleTs: inp.candleTs, bounds, candles: window });
   let out: unknown;
-  try { out = await withTimeout(run(cfg.model, buildInput(pr)), cfg.timeoutMs); }
+  try { out = await withTimeout(run(cfg.model, buildInput(pr, cfg.model)), cfg.timeoutMs); }
   catch (e) { const m = e instanceof Error ? e.message : String(e); return { ok: false, code: m === 'TIMEOUT' ? 'TIMEOUT' : 'AI_ERROR', errors: [m.slice(0, 200)] }; }
   const text = extractText(out);
   if (text === null) return { ok: false, code: 'NOT_JSON', errors: ['unrecognised model response shape'] };

@@ -34,7 +34,7 @@ function setup(over: Partial<World> = {}) {
   const env = { DB: db, DISCREPANCY_TOLERANCE: '2',
     ANALYSIS_QUEUE: { send: async (m: unknown) => { queued.push(m); } },
     LIVE_HUB: { idFromName: () => 'g', get: () => ({ fetch: async (_u: string, i: { body: string }) => { sent.push(JSON.parse(i.body)); return new Response('{}'); } }) } } as unknown as FeedEnv;
-  const run = (now = w.now) => { w.now = now; return runFeedIngest(env, { fetch: fakeFetch(w) as never, sleep: async () => {}, now }); };
+  const run = (now = w.now) => { w.now = now; return runFeedIngest(env, { fetch: fakeFetch(w) as never, sleep: async () => {}, now }, { symbols: ['XAUUSD'] }); };   // these tests are about the gold feed; BTC/EUR have their own tests (feed-binance.test.ts)
   return { w, db, queued, sent, run };
 }
 

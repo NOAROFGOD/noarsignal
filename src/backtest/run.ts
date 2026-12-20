@@ -1,3 +1,4 @@
+import { primarySource, profile, symbolEnv } from '../symbols.ts';
 import { TF_SECONDS, type Candle, type Env, type Timeframe } from '../types.ts';
 import { DEFAULT_SIGNAL, parseSignalConfig, type SignalConfig } from '../engine/signal.ts';
 import { findGaps, isWeekendClosure, normalizeSymbol } from '../lib/candles.ts';
@@ -17,13 +18,14 @@ const num = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : n
 
 export async function startBacktest(env: E, input: StartInput, now = Math.floor(Date.now() / 1000)): Promise<{ ok: true; id: string; run: unknown } | { ok: false; error: string }> {
   const symbol = typeof input.symbol === 'string' ? normalizeSymbol(input.symbol) : null; if (!symbol) return { ok: false, error: 'need symbol' };
-  const spread = input.spread == null ? 0.3 : num(input.spread), slippage = input.slippage == null ? 0.1 : num(input.slippage);
+  const prof = profile(symbol);
+  const spread = input.spread == null ? prof.btSpread : num(input.spread), slippage = input.slippage == null ? prof.btSlippage : num(input.slippage);
   if (spread == null || spread < 0 || slippage == null || slippage < 0) return { ok: false, error: 'spread and slippage must be numbers >= 0 (price units)' };
   const isDays = input.isDays == null ? 180 : num(input.isDays), oosDays = input.oosDays == null ? 60 : num(input.oosDays);
   if (!isDays || !oosDays || !Number.isInteger(isDays) || !Number.isInteger(oosDays) || isDays < 7 || oosDays < 7) return { ok: false, error: 'isDays and oosDays must be integers >= 7' };
   let sessions: string[] | null = null;
   if (input.sessions != null) { const ok = ['Asia', 'London', 'London/NY', 'New York', 'Late NY']; if (!Array.isArray(input.sessions) || input.sessions.some((s) => !ok.includes(s as string))) return { ok: false, error: `sessions must be a subset of ${ok.join(', ')}` }; sessions = input.sessions as string[]; }
-  const base = parseSignalConfig(env as unknown as Record<string, string | undefined>); const cfg: SignalConfig = { ...base, requireVision: false };
+  const base = parseSignalConfig(symbolEnv(env, symbol) as unknown as Record<string, string | undefined>); const cfg: SignalConfig = { ...base, requireVision: false };
   const ov: Record<string, number | null> = {};
   if (input.overrides != null) {
     if (typeof input.overrides !== 'object' || Array.isArray(input.overrides)) return { ok: false, error: 'overrides must be an object' };
@@ -36,14 +38,14 @@ export async function startBacktest(env: E, input: StartInput, now = Math.floor(
     cfg.tpRr = [Math.max(cfg.tpRr[0], cfg.minRr), cfg.tpRr[1], cfg.tpRr[2]];
     if (cfg.expiryBars < 1) return { ok: false, error: 'expiryBars must be >= 1' };
   }
-  const avail = await env.DB.prepare('SELECT MIN(ts) AS a, MAX(ts) AS b, COUNT(*) AS n FROM candles WHERE symbol=? AND tf=\'M5\' AND source=\'yahoo\' AND closed=1').bind(symbol).first<{ a: number | null; b: number | null; n: number }>();
+  const avail = await env.DB.prepare('SELECT MIN(ts) AS a, MAX(ts) AS b, COUNT(*) AS n FROM candles WHERE symbol=? AND tf=\'M5\' AND source=? AND closed=1').bind(symbol, primarySource(symbol)).first<{ a: number | null; b: number | null; n: number }>();
   if (!avail?.a || !avail.b || avail.n < 50) return { ok: false, error: 'not enough stored M5 history to backtest (need at least 50 closed candles)' };
   const reqFrom = input.from == null ? avail.a : num(input.from), reqTo = input.to == null ? avail.b : num(input.to);
   if (reqFrom == null || reqTo == null || reqFrom >= reqTo) return { ok: false, error: 'from/to must be UTC seconds with from < to' };
   const from = Math.max(reqFrom, avail.a), to = Math.min(reqTo, avail.b);
   if (from >= to) return { ok: false, error: 'the requested range has no stored data' };
   const dq = await dataQuality(env, symbol, from, to, reqFrom, reqTo);
-  const first = await env.DB.prepare('SELECT MIN(ts) AS ts FROM candles WHERE symbol=? AND tf=\'M5\' AND source=\'yahoo\' AND closed=1 AND ts>=?').bind(symbol, from).first<{ ts: number }>();
+  const first = await env.DB.prepare('SELECT MIN(ts) AS ts FROM candles WHERE symbol=? AND tf=\'M5\' AND source=? AND closed=1 AND ts>=?').bind(symbol, primarySource(symbol), from).first<{ ts: number }>();
   const id = `bt-${now}-${Math.random().toString(36).slice(2, 7)}`;
   const params = { spread, slippage, sessions, overrides: ov, isDays, oosDays, maxHoldBars: Number(env.MAX_TRACK_BARS) > 0 ? Number(env.MAX_TRACK_BARS) : 288, staleToleranceSeconds: Number(env.STALE_CANDLE_SECONDS) || 90, cfg,
     excluded: 'AI vision is not simulated; feed-discrepancy gate not simulated; swaps/partial fills not modelled' };
@@ -56,16 +58,16 @@ export async function startBacktest(env: E, input: StartInput, now = Math.floor(
 
 /** Data-quality report: the actual period, gaps (weekend closures excluded), duplicates (none can exist for one source: the primary key forbids them), the five-year target. */
 export async function dataQuality(env: E, symbol: string, from: number, to: number, reqFrom: number, reqTo: number) {
-  const q = await env.DB.prepare('SELECT COUNT(*) AS n, COUNT(DISTINCT ts) AS d FROM candles WHERE symbol=? AND tf=\'M5\' AND source=\'yahoo\' AND closed=1 AND ts BETWEEN ? AND ?').bind(symbol, from, to).first<{ n: number; d: number }>();
-  const other = await env.DB.prepare('SELECT COUNT(*) AS n FROM candles WHERE symbol=? AND tf=\'M5\' AND source!=\'yahoo\' AND ts BETWEEN ? AND ?').bind(symbol, from, to).first<{ n: number }>();
+  const q = await env.DB.prepare('SELECT COUNT(*) AS n, COUNT(DISTINCT ts) AS d FROM candles WHERE symbol=? AND tf=\'M5\' AND source=? AND closed=1 AND ts BETWEEN ? AND ?').bind(symbol, primarySource(symbol), from, to).first<{ n: number; d: number }>();
+  const other = await env.DB.prepare('SELECT COUNT(*) AS n FROM candles WHERE symbol=? AND tf=\'M5\' AND source!=? AND ts BETWEEN ? AND ?').bind(symbol, primarySource(symbol), from, to).first<{ n: number }>();
   // gap scan in pages of ts only (cheap)
   let gaps = 0, largest = 0, last: number | null = null, cursor = from;
   for (;;) {
-    const rows = (await env.DB.prepare('SELECT ts FROM candles WHERE symbol=? AND tf=\'M5\' AND source=\'yahoo\' AND closed=1 AND ts>=? AND ts<=? ORDER BY ts LIMIT 20000').bind(symbol, cursor, to).all<{ ts: number }>()).results;
+    const rows = (await env.DB.prepare('SELECT ts FROM candles WHERE symbol=? AND tf=\'M5\' AND source=? AND closed=1 AND ts>=? AND ts<=? ORDER BY ts LIMIT 20000').bind(symbol, primarySource(symbol), cursor, to).all<{ ts: number }>()).results;
     if (!rows.length) break;
-    const cs = rows.map((r) => ({ symbol, tf: 'M5' as Timeframe, ts: r.ts, o: 0, h: 0, l: 0, c: 0, source: 'yahoo', closed: true }) as Candle);
+    const cs = rows.map((r) => ({ symbol, tf: 'M5' as Timeframe, ts: r.ts, o: 0, h: 0, l: 0, c: 0, source: primarySource(symbol), closed: true }) as Candle);
     if (last != null) cs.unshift({ ...cs[0], ts: last });
-    const missing = findGaps(cs, 'M5').filter((t) => !isWeekendClosure(t)); gaps += missing.length;
+    const missing = findGaps(cs, 'M5').filter((t) => !isWeekendClosure(t, symbol)); gaps += missing.length;
     let run = 0; let prev = -1; for (const t of missing) { run = prev >= 0 && t - prev === TF_SECONDS.M5 ? run + 1 : 1; largest = Math.max(largest, run); prev = t; }
     last = rows[rows.length - 1].ts; if (rows.length < 20000) break; cursor = last + 1;
   }
@@ -76,9 +78,9 @@ export async function dataQuality(env: E, symbol: string, from: number, to: numb
 }
 
 async function loadRange(env: E, symbol: string, tf: Timeframe, fromTs: number, toTs: number): Promise<Candle[]> {
-  const rows = (await env.DB.prepare('SELECT ts,o,h,l,c,v FROM candles WHERE symbol=? AND tf=? AND source=\'yahoo\' AND closed=1 AND ts BETWEEN ? AND ? ORDER BY ts').bind(symbol, tf, fromTs, toTs).all<{ ts: number; o: number; h: number; l: number; c: number; v: number | null }>()).results;
+  const rows = (await env.DB.prepare('SELECT ts,o,h,l,c,v FROM candles WHERE symbol=? AND tf=? AND source=? AND closed=1 AND ts BETWEEN ? AND ? ORDER BY ts').bind(symbol, tf, primarySource(symbol), fromTs, toTs).all<{ ts: number; o: number; h: number; l: number; c: number; v: number | null }>()).results;
   const out: Candle[] = []; let prev = -1;
-  for (const r of rows) { if (r.ts === prev) continue; prev = r.ts; out.push({ symbol, tf, ts: r.ts, o: r.o, h: r.h, l: r.l, c: r.c, v: r.v ?? undefined, source: 'yahoo', closed: true }); }   // duplicate guard
+  for (const r of rows) { if (r.ts === prev) continue; prev = r.ts; out.push({ symbol, tf, ts: r.ts, o: r.o, h: r.h, l: r.l, c: r.c, v: r.v ?? undefined, source: primarySource(symbol), closed: true }); }   // duplicate guard
   return out;
 }
 

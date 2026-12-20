@@ -46,7 +46,7 @@ export function analyseBars(m5: Candle[], m15: Candle[], h1: Candle[], fromTs: n
     const data = stale.length ? { ok: false, code: 'STALE_DATA', reason: `${stale.join(', ')} candles are behind` } : { ok: true };
     if (!data.ok) stats.dataNotOk++;
     stats.analysed++;
-    const res: GenerationResult = generateSignal({ symbol: p.symbol, views, asOfTs: asOf, spread: p.spread, data, recentSignals: recent.filter((r) => r.candleTs !== t), origin: 'PAPER', risk: null, cfg, m5Gaps: m5Gaps(w5) });
+    const res: GenerationResult = generateSignal({ symbol: p.symbol, views, asOfTs: asOf, spread: p.spread, data, recentSignals: recent.filter((r) => r.candleTs !== t), origin: 'PAPER', risk: null, cfg, m5Gaps: m5Gaps(w5, p.symbol) });
     if (res.kind !== 'SIGNAL') { stats.noTrade++; continue; }
     if (p.sessions && !p.sessions.includes(sessionOf(res.createdAt))) { stats.skippedSession++; continue; }
     recent.push({ zoneId: res.zoneId, candleTs: t });

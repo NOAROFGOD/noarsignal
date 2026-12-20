@@ -25,7 +25,7 @@ function setup() {
   const env = { DB: db, TWELVEDATA_API_KEY: 'k', FEED_POLL_MINUTES: '2', DISCREPANCY_TOLERANCE: '2',
     ANALYSIS_QUEUE: { send: async () => {} },
     LIVE_HUB: { idFromName: () => 'g', get: () => ({ fetch: async () => new Response('{}') }) } } as unknown as FeedEnv;
-  const run = (t: number, force = false) => { now = t; return runFeedIngest(env, { fetch: fetchFn as never, sleep: async () => {}, now: t }, { force }); };
+  const run = (t: number, force = false) => { now = t; return runFeedIngest(env, { fetch: fetchFn as never, sleep: async () => {}, now: t }, { force, symbols: ['XAUUSD'] }); };
   return { db, calls, run };
 }
 
@@ -58,4 +58,11 @@ test('weekendClosed boundaries', () => {
   assert.equal(weekendClosed(u(25, 22)), true);
   assert.equal(weekendClosed(u(27, 21)), true);   // Sunday before 22:00
   assert.equal(weekendClosed(u(27, 22)), false);
+});
+
+test('weekend bars are never stored', async () => {
+  const s = setup();
+  const sat = Date.UTC(2026, 11, 26, 12, 0, 30) / 1000;             // Saturday: the fake feed still returns bars for it
+  await s.run(sat, true);
+  assert.equal(s.db.count('candles', "tf='M5' AND strftime('%w', ts, 'unixepoch') IN ('6')"), 0);
 });

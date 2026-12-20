@@ -1,3 +1,4 @@
+import { primarySource } from '../symbols.ts';
 import { TF_SECONDS, type Candle, type Env, type Timeframe } from '../types.ts';
 import { analyzeStructure } from '../engine/pa.ts';
 import { analyzeZones } from '../engine/sd.ts';
@@ -26,9 +27,9 @@ export async function analyzeChart(env: Env, symbol: string, tf: Timeframe, asOf
     .bind(symbol, tf, candleTs, cfg.model, PROMPT_VERSION).first<{ output_json: string | null; valid: number; error: string | null; status: string | null }>();
   if (cached?.output_json) { try { return JSON.parse(cached.output_json) as VisionAssessment; } catch { /* fall through and recompute */ } }
 
-  const rows = await env.DB.prepare('SELECT ts,o,h,l,c,v FROM candles WHERE symbol=? AND tf=? AND source=\'yahoo\' AND closed=1 AND ts<=? ORDER BY ts DESC LIMIT 300')
-    .bind(symbol, tf, candleTs).all<{ ts: number; o: number; h: number; l: number; c: number; v: number | null }>();
-  const candles: Candle[] = rows.results.reverse().map((r) => ({ symbol, tf, ts: r.ts, o: r.o, h: r.h, l: r.l, c: r.c, v: r.v ?? undefined, source: 'yahoo', closed: true }));
+  const rows = await env.DB.prepare('SELECT ts,o,h,l,c,v FROM candles WHERE symbol=? AND tf=? AND source=? AND closed=1 AND ts<=? ORDER BY ts DESC LIMIT 300')
+    .bind(symbol, tf, primarySource(symbol), candleTs).all<{ ts: number; o: number; h: number; l: number; c: number; v: number | null }>();
+  const candles: Candle[] = rows.results.reverse().map((r) => ({ symbol, tf, ts: r.ts, o: r.o, h: r.h, l: r.l, c: r.c, v: r.v ?? undefined, source: primarySource(symbol), closed: true }));
   if (!candles.length || candles[candles.length - 1].ts !== candleTs) return unavailable(tf, 'the closed candle for this analysis is missing');
 
   const t0 = Date.now();

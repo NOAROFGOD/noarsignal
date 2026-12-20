@@ -206,7 +206,8 @@ export class LiveClient {
     this.setStatus('open'); this.armHeartbeat();
     if (this.wantMarket !== m.market) { try { sock.send(JSON.stringify({ type: 'subscribe', market: this.wantMarket })); } catch { /* reconnect path handles it */ } }
     this.emit('ready', { firstSync: first, replayed: m.replayed, instance: m.instance });
-    if (m.latestMarket) this.deliverMarket(m.latestMarket);
+    if (m.latestMarkets?.length) for (const ev of m.latestMarkets) this.deliverMarket(ev);
+    else if (m.latestMarket) this.deliverMarket(m.latestMarket);
   }
   private onResync(m: ResyncMsg) {
     this.cursor = { seq: m.seq, instance: m.instance };

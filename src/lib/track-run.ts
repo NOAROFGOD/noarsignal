@@ -1,3 +1,4 @@
+import { primarySource } from '../symbols.ts';
 import type { Env, SignalState } from '../types.ts';
 import { trackSignal, type TrackInput } from './tracker.ts';
 import { publishSignalUpdate } from './broadcast.ts';
@@ -14,7 +15,7 @@ export async function runTracker(env: E, now = Math.floor(Date.now() / 1000)): P
   let changed = 0;
   for (const r of rows) {
     const from = r.tracked_until ?? r.candle_ts;
-    const bars = (await env.DB.prepare('SELECT ts,o,h,l,c FROM candles WHERE symbol=? AND tf=\'M5\' AND source=\'yahoo\' AND closed=1 AND ts>? ORDER BY ts LIMIT 600').bind(r.symbol, from).all<{ ts: number; o: number; h: number; l: number; c: number }>()).results;
+    const bars = (await env.DB.prepare('SELECT ts,o,h,l,c FROM candles WHERE symbol=? AND tf=\'M5\' AND source=? AND closed=1 AND ts>? ORDER BY ts LIMIT 600').bind(r.symbol, primarySource(r.symbol), from).all<{ ts: number; o: number; h: number; l: number; c: number }>()).results;
     const input: TrackInput = { direction: r.direction, entryType: r.entry_type, entry: r.entry_high, sl: r.sl, tps: [r.tp1, r.tp2, r.tp3], state: r.state as SignalState,
       currentSl: r.current_sl, entryTs: r.entry_ts, maxTp: r.max_tp, candleTs: r.candle_ts, expiresAt: r.expires_at, trackedUntil: r.tracked_until, zoneInvalidated: r.zone_status === 'INVALIDATED', maxHoldBars: maxHold };
     const out = trackSignal(input, bars, now);

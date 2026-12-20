@@ -32,7 +32,7 @@ export type ResyncReason = 'instance_changed' | 'ahead' | 'too_far' | 'incomplet
 
 export interface HelloMsg {
   kind: 'hello'; v: number; instance: string; seq: number; serverTime: number;
-  market: boolean; replayed: number; pingMs: number; idleMs: number; latestMarket: MarketEvent | null;
+  market: boolean; replayed: number; pingMs: number; idleMs: number; latestMarket: MarketEvent | null; latestMarkets?: MarketEvent[];
 }
 export interface ResyncMsg { kind: 'resync_required'; reason: ResyncReason; instance: string; seq: number }
 export interface SubscribedMsg { kind: 'subscribed'; market: boolean }
