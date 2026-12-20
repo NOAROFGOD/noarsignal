@@ -119,7 +119,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
   // Admin-only: run the market-data job now (first-time backfill, or to check the provider without waiting for the cron).
   if (url.pathname === '/api/feed/refresh' && req.method === 'POST') {
     if (!allowed(role, 'admin')) return json({ error: 'unauthorized' }, 401, cors);
-    const out = await runFeedIngest(env);
+    const out = await runFeedIngest(env, {}, { force: true });
     await audit(env, 'admin', 'feed.refresh', undefined, out.ok ? 'ok' : out.errors[0]);
     return json(out, out.ok ? 200 : 502, cors);
   }

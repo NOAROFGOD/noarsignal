@@ -25,6 +25,7 @@ export interface Env {
   ALLOWED_ORIGINS: string;
   STALE_CANDLE_SECONDS: string; DISCREPANCY_TOLERANCE: string; TWELVEDATA_DAILY_BUDGET: string;
   TWELVEDATA_API_KEY?: string;
+  FEED_POLL_MINUTES?: string;
   MODEL_VISION: string; MODEL_REASONING: string; MODEL_EXPLAIN: string; MODEL_LEARNING: string;
   VISION_MIN_CONFIDENCE?: string; VISION_TIMEOUT_MS?: string;
   // Phase 10 signal rules. Empty string = not configured. SL distance bounds are deliberately never defaulted.

@@ -48,6 +48,9 @@ STALE_CANDLE_SECONDS = "150"
 # the two feeds is removed. Beyond it, signals are suspended until the next clean check. PLACEHOLDER: tune from the discrepancy rows you actually see.
 DISCREPANCY_TOLERANCE = "2.00"
 TWELVEDATA_DAILY_BUDGET = "600"
+# Twelve Data is the primary feed when the secret TWELVEDATA_API_KEY is set (wrangler secret put TWELVEDATA_API_KEY). It is asked only when a new closed M5 is due,
+# retrying every FEED_POLL_MINUTES until the bar arrives; M15/H1 are built from M5. Roughly 290-700 requests/day on the 800/day free plan.
+FEED_POLL_MINUTES = "2"
 # Model IDs are configuration only. Verify each against the live Workers AI
 # catalog (vision needs real image-input support) before setting them.
 # The AI reading model. Despite the name it now receives the recent candles as a TEXT table (no screenshots): any Workers AI text-instruct model works.
