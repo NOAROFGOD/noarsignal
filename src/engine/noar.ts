@@ -45,6 +45,7 @@ export const DEFAULT_CFG = {
   // ---- v7 strategy layer (all of these are OFF in parity mode, see tests/noar-parity.test.ts) ----
   m15Zones: true,        // M15 pivots become zone members (the strategy plays the M15 Supply / Demand / OB / S&R)
   mainTrendGate: true,   // main trend = H4 bias, else H1. Against it: only at a key H4 / H1 zone
+  confirmEntry: false,   // wait one more closed candle that breaks the trigger candle before entering
   skipBounce: false, skipCtReversal: false,   // extra entry filters
   zoneMode: false, strongZone: 60,   // zone mode: no score gate; zone quality decides run-to-TP2 or close-at-TP1
   ctMinZone: 35,         // counter-trend needs an H1 / H4 zone of at least this strength
@@ -367,12 +368,22 @@ function evalDir(ctx: Ctx, i: number, dir: 1 | -1, zones: Zone[], st: St): Decis
 
 export type SignalAt = { status: 'signal'; d: Decision } | { status: string; d?: undefined; why?: string };
 /** Decide at the CLOSE of bar i. Returns the best BUY / SELL plan, or why not. */
+/** Setup on bar i-1, entry only if bar i closes in the same direction beyond that bar's high (BUY) / low (SELL). */
+function confirmed(ctx: Ctx, i: number, dir: 1 | -1, st: St): Decision | Miss | null {
+  const r = i > 0 ? evalDir(ctx, i - 1, dir, zonesAt(ctx, i - 1), st) : null; if (!r || 'miss' in r) return r;
+  const C = ctx.cfg, t = ctx.d[i - 1]!, c = ctx.d[i]!;
+  if (!(dir > 0 ? c.c > c.o && c.c > t.h : c.c < c.o && c.c < t.l)) return { miss: 'trigger' };
+  if (C.chaseAtr > 0 && dir * (c.c - (dir > 0 ? r.zone.hi : r.zone.lo)) > C.chaseAtr * ctx.atr[i]!) return { miss: 'chase' };
+  const move = c.c - r.entry;   // keep the same stop and target distances from the new entry
+  return { ...r, entry: c.c, sl: r.sl + move, tp1: r.tp1 + move, tp2: r.tp2 + move, trigger: r.trigger + ' + confirmation' };
+}
+
 export function signalAt(ctx: Ctx, i: number, st: St): SignalAt {
   const g = gate(ctx, i); if (g) return { status: g };
   const zones = zonesAt(ctx, i); if (!zones.length) return { status: 'nozone' };
   let best: Decision | null = null, why = 'nozone';
   for (const dir of [1, -1] as const) {
-    const r = evalDir(ctx, i, dir, zones, st); if (!r) continue;
+    const r = ctx.cfg.confirmEntry ? confirmed(ctx, i, dir, st) : evalDir(ctx, i, dir, zones, st); if (!r) continue;
     if ('miss' in r) { why = r.miss; continue; }
     const better = !best || (ctx.cfg.zoneMode ? Number(best.counterTrend) - Number(r.counterTrend) || r.score - best.score : r.score - best.score) > 0;   // zone mode: with-trend first
     if (better) best = r;

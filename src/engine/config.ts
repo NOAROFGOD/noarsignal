@@ -22,7 +22,7 @@ export function varsFor(symbol: string, v: Vars): Vars {
 }
 
 export function parseEngineCfg(v: Vars): EngineCfg {
-  return { ...DEFAULT_CFG, version: STRATEGY_VERSION, skipBounce: num(v, 'SKIP_BOUNCE', 0, 0) > 0, skipCtReversal: num(v, 'SKIP_CT_REVERSAL', 0, 0) > 0, zoneMode: num(v, 'ZONE_MODE', 0, 0) > 0,
+  return { ...DEFAULT_CFG, version: STRATEGY_VERSION, confirmEntry: num(v, 'CONFIRM_ENTRY', 0, 0) > 0, skipBounce: num(v, 'SKIP_BOUNCE', 0, 0) > 0, skipCtReversal: num(v, 'SKIP_CT_REVERSAL', 0, 0) > 0, zoneMode: num(v, 'ZONE_MODE', 0, 0) > 0,
     minScore: num(v, 'MIN_SCORE', DEFAULT_CFG.minScore, 0), zoneCool: Math.floor(num(v, 'COOLDOWN_BARS', DEFAULT_CFG.zoneCool, 0)),
     holdBars: Math.floor(num(v, 'HOLD_BARS', DEFAULT_CFG.holdBars, 1)), ctHoldBars: Math.floor(num(v, 'COUNTER_TREND_MAX_HOLD_BARS', DEFAULT_CFG.ctHoldBars, 1)),
     ctMinZone: num(v, 'CT_MIN_ZONE_STRENGTH', DEFAULT_CFG.ctMinZone, 0), chaseAtr: num(v, 'CHASE_ATR', DEFAULT_CFG.chaseAtr, 0), maxCostR: num(v, 'MAX_COST_R', DEFAULT_CFG.maxCostR, 0) };
