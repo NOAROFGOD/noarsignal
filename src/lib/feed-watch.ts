@@ -13,7 +13,7 @@ export function evaluateFeed(row: { ts: number; ok: number } | null, now: number
   if (!row) return { status: 'DISCONNECTED', lastHeartbeat: null, ageSeconds: null, reason: 'The market-data job has never reported.' };
   const age = Math.max(0, now - row.ts);
   if (age > maxAgeSec) return { status: 'DISCONNECTED', lastHeartbeat: row.ts, ageSeconds: age, reason: `No market-data run for ${age}s (limit ${maxAgeSec}s); new signals are suspended by the stale-data gate.` };
-  if (!row.ok) return { status: 'TERMINAL_DOWN', lastHeartbeat: row.ts, ageSeconds: age, reason: 'The data job is running but the price provider is failing (Yahoo fetch errors); new signals are suspended by the stale-data gate.' };
+  if (!row.ok) return { status: 'TERMINAL_DOWN', lastHeartbeat: row.ts, ageSeconds: age, reason: 'The data job is running but the price provider is failing (Binance fetch errors); new signals are suspended by the stale-data gate.' };
   return { status: 'OK', lastHeartbeat: row.ts, ageSeconds: age, reason: 'Market data feed healthy.' };
 }
 

@@ -4,7 +4,7 @@
 import { writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseKlines, BINANCE_SPOT_HOSTS } from '../src/providers/binance.ts';
-import { goldClosed } from '../src/lib/paxg-basis.ts';
+import { weekendClosed as goldClosed } from '../src/lib/feed-ingest.ts';
 
 type F = (url: string) => Promise<{ status: number; json(): Promise<unknown> }>;
 export async function download(days: number, f: F = (u) => fetch(u) as never, now = Math.floor(Date.now() / 1000), pause = 250): Promise<{ ts: number; o: number; h: number; l: number; c: number }[]> {

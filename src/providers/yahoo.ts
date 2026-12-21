@@ -3,7 +3,7 @@ import { validateCandle } from '../lib/candles.ts';
 import { ProviderError, type FetchLike, type MarketProvider } from './types.ts';
 
 /**
- * Yahoo Finance chart endpoint (free, no key, UNOFFICIAL: no SLA and no published rate limit). Spot gold = XAUUSD=X.
+ * Yahoo Finance chart endpoint (free, no key, UNOFFICIAL: no SLA and no published rate limit). Used only as the BTCUSD / EURUSD fallback; gold (XAUUSD) is traded on PAXG and is NOT served from here.
  * Intraday history limits (community-verified): 5m/15m about 58 days, 60m about 730 days. Volume for FX is 0/absent.
  * Prices come back with float noise (4012.300048828125), so they are rounded to the symbol's 2 decimals.
  */
@@ -14,7 +14,6 @@ const DIGITS = 2;
 const rd = (x: number, d: number) => Math.round(x * 10 ** d) / 10 ** d;
 /** Yahoo tickers per symbol. BTC-USD / EURUSD=X are the REST fallback for BTCUSD / EURUSD when Binance REST is region-blocked from the Worker's data centre (HTTP 451/403). */
 const TICKERS: Record<string, { ticker: string; digits: number; perDay: Record<Timeframe, number> }> = {
-  XAUUSD: { ticker: 'XAUUSD=X', digits: 2, perDay: BARS_PER_DAY },
   BTCUSD: { ticker: 'BTC-USD', digits: 2, perDay: { M5: 288, M15: 96, H1: 24 } },
   EURUSD: { ticker: 'EURUSD=X', digits: 5, perDay: BARS_PER_DAY },
 };
@@ -71,7 +70,7 @@ export function yahoo(id: string = YAHOO_ID): MarketProvider {
 }
 
 /**
- * History by explicit time window (period1 / period2), for the backfill of a symbol that has no better source (gold without a Twelve Data key).
+ * History by explicit time window (period1 / period2), (not used for gold any more; kept for fallback / research).
  * Yahoo serves 5m bars only for the last ~60 days, so older windows are refused by Yahoo (HTTP 422) and surface as an error, never as "no data".
  * An answer with no usable bar is an EMPTY list (a closed-market window); every other failure throws.
  */

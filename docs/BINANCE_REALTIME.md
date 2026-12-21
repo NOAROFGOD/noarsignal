@@ -1,3 +1,5 @@
+> **Gold data update:** gold (XAUUSD) now runs only on Binance PAXGUSDT. Wherever this document mentions Twelve Data, Yahoo or the PAXG basis for gold, read `docs/GOLD_LIVE_PAXG.md` instead.
+
 > **v6 note:** Vision AI, position sizing and trailing-stop recommendations were removed (see STRATEGY.md). Any mention of them below is historical.
 
 # BTCUSD / EURUSD from Binance (real time)

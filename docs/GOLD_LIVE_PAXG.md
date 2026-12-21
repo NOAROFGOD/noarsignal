@@ -1,34 +1,40 @@
-# Gold price every second (PAXGUSDT) and free deep gold history
+# Gold = PAXG (Binance PAXGUSDT), end to end
 
 ## What changed
-| Part | Before | Now |
-|---|---|---|
-| Gold price on the dashboard | one update per closed M5 bar (Yahoo / Twelve Data poll) | **every second** from Binance `PAXGUSDT` over the same WebSocket that already serves BTC / EUR |
-| Gold signals, zones, SL / TP, tracking | XAUUSD M5 candles | **unchanged** (still XAUUSD candles; PAXG is never stored, never used by the engine) |
-| Gold backtest history without `TWELVEDATA_API_KEY` | Yahoo only, ~55 days, sometimes 0 bars | last 55 days Yahoo (real spot gold) + everything older from PAXGUSDT (free, years); each source is the fallback of the other |
+Gold (`XAUUSD` in the app) no longer uses Twelve Data or Yahoo. Everything for gold now comes from **one source: Binance spot `PAXGUSDT`**
+(PAX Gold, a token backed by 1 oz of gold), exactly like BTCUSD / EURUSD use BTCUSDT / EURUSDT.
 
-## Why a basis
-PAXG is a token backed by 1 oz of gold, not spot gold. It sits a few dollars above or below XAUUSD and the gap drifts slowly. Every tick is therefore shifted:
+| Part | Now |
+|---|---|
+| Live price (every second) | PAXGUSDT bid / ask over the PriceStream WebSocket, **no basis shift** |
+| M5 / M15 / H1 candles | PAXGUSDT bars stored the moment each M5 closes (`candles.source = 'binance'`); the cron only backfills what the socket missed |
+| Signals, zones, SL / TP, tracking | the PAXG candles (same gold rules as before: fixed SL, 1 point = 0.01) |
+| History + backtest | PAXGUSDT klines, years back (up to 730 days per load), free, no key |
+| API keys | none. `TWELVEDATA_API_KEY` and the secrets / vars `TWELVEDATA_DAILY_BUDGET`, `FEED_POLL_MINUTES`, `GOLD_PAXG_TICK`, `DISCREPANCY_TOLERANCE` are gone |
+| Cross-check (Yahoo vs XAUUSDT perp) | removed: there is no second gold feed any more |
 
-    basis = median( XAUUSD M5 close - PAXG M5 close )   over the last bars both series have, then an EMA (alpha 0.3)
-    shown = PAXG bid / ask + basis
-
-* The basis is recomputed every ~60 s by `PriceStream` and saved in `settings` (`feed.paxg_basis`), so it survives a restart.
-* **No price is shown** when: there is no basis yet (first ~10 minutes after deploy), the basis is older than 6 h, or gold is closed (Fri 22:00 - Sun 22:00 UTC; PAXG keeps trading, gold does not). The dashboard then falls back to the M5 price as before.
-* `spread` is not sent for gold (PAXG's spread is not your broker's). The engine's spread / `feed.last_tick` are untouched.
-* Turn it off: `GOLD_PAXG_TICK = "0"` in `wrangler.toml`.
-* If Binance answers HTTP 451 from the Worker's region, gold simply keeps the old M5 price (see `/api/system/status` -> `stream.lastError`, `stream.gold`).
+## What stays the same
+* Gold still has its weekend closure: PAXG trades 24/7, but bars from Fri 22:00 to Sun 22:00 UTC are **never stored**, so no signals are made on weekend PAXG moves.
+* Gold keeps the fixed-point risk rules (`SL_FIXED_DISTANCE`, `XAUUSD_TP_RR`), BTC / EUR keep their ATR rules.
 
 ## Honest limits
-* The live price is **an estimate of XAUUSD** (PAXG + basis), typically within the basis noise (cents to ~1-2 USD in fast markets). It is not your broker's quote. Do not use it to decide an exact entry; use the signal's own entry / SL / TP.
-* Thin PAXG liquidity (Asian night) can print wicks that spot gold does not have.
-* The PAXG part of the backtest history has one small step where it meets the Yahoo part. It is fine for the relative zone / trend logic, not for judging exact fills.
+* **PAXG is not spot gold.** It sits a few dollars above or below a broker's XAUUSD and the gap drifts. Entry / SL / TP in a signal are **PAXG prices**.
+  If you trade the signal on a broker's gold, shift by the gap you see between PAXGUSDT and your broker (check it before you enter).
+* Thin PAXG liquidity (Asian night) can print wicks that spot gold does not have. Spread is PAXG's own, not your broker's.
+* If Binance answers HTTP 451 from the Worker's region there is **no fallback** for gold (Bitstamp / Yahoo do not carry PAXG, and a different gold series is never mixed in).
+  See `/api/system/status` -> `stream.lastError`; BTC / EUR still fall back to Bitstamp.
+* Old XAUUSD candles from Yahoo / Twelve Data stay in the database but nothing reads them (different price level). Press "load history" for XAUUSD again to build the PAXG series.
+
+## Upgrading an existing deployment
+1. `wrangler d1 migrations apply noar-ai --remote` (migration `0008_gold_paxg.sql` clears old gold discrepancies that would otherwise suspend signals).
+2. Deploy. Optionally `wrangler secret delete TWELVEDATA_API_KEY`.
+3. Admin -> load history -> XAUUSD (the old gold history job is replaced).
 
 ## Finding settings that actually work (run on your own PC)
-No win rate or profit factor is claimed here: it needs your market data, and none was available when this was built.
+No win rate or profit factor is claimed here: it needs your market data.
 
     node --experimental-strip-types scripts/fetch-paxg.ts 365 candles.json     # one year of M5 (about 6 minutes)
     node --experimental-strip-types scripts/optimize-gold.ts candles.json quick # 36 settings, ~10 minutes per year of data
     node --experimental-strip-types scripts/optimize-gold.ts candles.json       # 144 settings
 
-The optimizer cuts the data into 3 time folds and only recommends a setting that is profitable in **every** fold. If it prints "no stable edge", no setting is safe to trade. Put the winning variables in `wrangler.toml` and compare with the in-app backtest.
+The optimizer cuts the data into 3 time folds and only recommends a setting that is profitable in **every** fold. If it prints "no stable edge", no setting is safe to trade.

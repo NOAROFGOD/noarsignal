@@ -1,3 +1,5 @@
+> **Gold data update:** gold (XAUUSD) now runs only on Binance PAXGUSDT. Wherever this document mentions Twelve Data, Yahoo or the PAXG basis for gold, read `docs/GOLD_LIVE_PAXG.md` instead.
+
 # NOAR strategy v7.1 (`noar-v7.1-m5-topdown`)
 
 The old rule engine (M15 zone gates, PA/S&D/MTF modules, `signal.ts`) is **deleted**. The engine is now `src/engine/noar.ts`, a TypeScript port of the NOARSignal **v62** engine

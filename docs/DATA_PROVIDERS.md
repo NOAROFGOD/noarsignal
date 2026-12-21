@@ -1,3 +1,5 @@
+> **Superseded for gold.** Gold now comes only from Binance PAXGUSDT (see `docs/GOLD_LIVE_PAXG.md`); Twelve Data and Yahoo are no longer used for it.
+
 > **Superseded (EA removed).** The MT5 EA no longer exists. Market data now comes from a polled free feed: see `docs/FEED_NO_EA.md`. Wherever this document or the other phase documents say "MT5", read "the primary market feed (Yahoo)".
 
 # Phase 4 — Market data provider findings

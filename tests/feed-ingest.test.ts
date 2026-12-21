@@ -7,7 +7,7 @@ import { compareOffsets } from '../src/providers/manager.ts';
 import { TF_SECONDS, type Timeframe } from '../src/types.ts';
 import { D1Shim } from './d1-shim.ts';
 
-// SYNTHETIC market: a deterministic price walk served in the shape of Yahoo's chart JSON and Binance's klines.
+// SYNTHETIC market: a deterministic price walk served in the shape of Binance's klines (gold = PAXGUSDT).
 const NOW = Date.UTC(2026, 11, 21, 10, 7, 30) / 1000;            // Monday 10:07:30 UTC: the M5 bar 10:05 is forming, 10:00 just closed
 const price = (ts: number) => 2000 + ((ts / 300) % 40) * 0.3;
 const step = (tf: Timeframe) => TF_SECONDS[tf];
@@ -17,69 +17,67 @@ const bars = (tf: Timeframe, now: number, n = 60) => {
     const o = price(ts), c = price(ts + step(tf)); return { ts, o, c, h: Math.max(o, c) + 0.1, l: Math.min(o, c) - 0.1 };
   });
 };
-const yahooBody = (tf: Timeframe, now: number, tweak?: (b: ReturnType<typeof bars>) => ReturnType<typeof bars>) => {
-  const b = (tweak ?? ((x) => x))(bars(tf, now));
-  return { chart: { error: null, result: [{ timestamp: b.map((x) => x.ts), indicators: { quote: [{ open: b.map((x) => x.o + 1e-9), high: b.map((x) => x.h), low: b.map((x) => x.l), close: b.map((x) => x.c), volume: b.map(() => 0) }] } }] } };
-};
-interface World { now: number; yahoo: 'ok' | 429; binance: 'ok' | 451; basis: number; spikeTs?: number; yahooTweak?: (b: ReturnType<typeof bars>) => ReturnType<typeof bars> }
-const fakeFetch = (w: World) => async (url: string) => {
-  const tf = (u: string): Timeframe => /interval=(5m|5m)/.test(u) ? 'M5' : /interval=15m/.test(u) ? 'M15' : 'H1';
-  if (url.includes('yahoo')) return w.yahoo === 429 ? { status: 429, json: async () => ({}) } : { status: 200, json: async () => yahooBody(tf(url), w.now, w.yahooTweak) };
-  if (w.binance === 451) return { status: 451, json: async () => ({}) };
-  return { status: 200, json: async () => bars(tf(url), w.now).map((b) => [b.ts * 1000, String(b.o + w.basis), String(b.h + w.basis), String(b.l + w.basis), String(b.c + w.basis + (b.ts === w.spikeTs ? 6 : 0)), '1']) };
+interface World { now: number; binance: 'ok' | 451 | 429 }
+const fakeFetch = (w: World, urls: string[] = []) => async (url: string) => {
+  urls.push(url);
+  const tf = (u: string): Timeframe => /interval=5m/.test(u) ? 'M5' : /interval=15m/.test(u) ? 'M15' : 'H1';
+  if (w.binance !== 'ok') return { status: w.binance, json: async () => ({}) };
+  return { status: 200, json: async () => bars(tf(url), w.now).map((b) => [b.ts * 1000, String(b.o), String(b.h), String(b.l), String(b.c), '1']) };
 };
 function setup(over: Partial<World> = {}) {
-  const w: World = { now: NOW, yahoo: 'ok', binance: 'ok', basis: 3, ...over };
+  const w: World = { now: NOW, binance: 'ok', ...over }; const urls: string[] = [];
   const db = new D1Shim(); const queued: unknown[] = []; const sent: Array<{ type: string; data: unknown }> = [];
-  const env = { DB: db, DISCREPANCY_TOLERANCE: '2',
+  const env = { DB: db,
     ANALYSIS_QUEUE: { send: async (m: unknown) => { queued.push(m); } },
     LIVE_HUB: { idFromName: () => 'g', get: () => ({ fetch: async (_u: string, i: { body: string }) => { sent.push(JSON.parse(i.body)); return new Response('{}'); } }) } } as unknown as FeedEnv;
-  const run = (now = w.now) => { w.now = now; return runFeedIngest(env, { fetch: fakeFetch(w) as never, sleep: async () => {}, now }, { symbols: ['XAUUSD'] }); };   // these tests are about the gold feed; BTC/EUR have their own tests (feed-binance.test.ts)
-  return { w, db, queued, sent, run };
+  const run = (now = w.now) => { w.now = now; return runFeedIngest(env, { fetch: fakeFetch(w, urls) as never, sleep: async () => {}, now }, { symbols: ['XAUUSD'] }); };   // these tests are about the gold feed; BTC/EUR have their own tests (feed-binance.test.ts)
+  return { w, db, queued, sent, urls, run };
 }
 
-test('first run backfills CLOSED bars only (never the forming bar), queues the newest closed M5, records health and the price', async () => {
+test('gold = PAXGUSDT: first run backfills CLOSED bars only (never the forming bar), queues the newest closed M5, records health', async () => {
   const s = setup(); const r = await s.run();
   assert.ok(r.ok); assert.equal(r.queued, true);
   const open = Math.floor(NOW / 300) * 300;                         // forming M5 bar: 10:05
   assert.equal(s.db.count('candles', `tf='M5' AND ts=${open}`), 0, 'forming bar is not stored');
-  assert.equal(s.db.count('candles', `tf='M5' AND ts=${open - 300}`), 1, '10:00 closed 150 s ago, past the 15 s grace');
-  assert.equal(s.db.count('candles', `source != '${YAHOO_ID}'`), 0);
+  assert.equal(s.db.count('candles', `tf='M5' AND ts=${open - 300}`), 1, '10:00 closed 150 s ago');
+  assert.equal(s.db.count('candles', "symbol='XAUUSD' AND source != 'binance'"), 0, 'gold candles are stored as the Binance series');
+  assert.ok(s.urls.length > 0 && s.urls.every((u) => u.includes('symbol=PAXGUSDT') && u.includes('/api/v3/klines')), 'only PAXGUSDT is asked, from Binance, nothing else');
   assert.deepEqual(s.queued, [{ symbol: 'XAUUSD', tf: 'M5', candleTs: open - 300 }]);
   const h = s.db.raw.prepare('SELECT ok, detail FROM provider_health WHERE provider=\'feed\'').get() as { ok: number; detail: string };
-  assert.equal(h.ok, 1); assert.equal(JSON.parse(h.detail).provider, 'yahoo');
-  assert.ok(s.sent.some((e) => e.type === 'tick' && (e.data as { spread: unknown }).spread === null), 'price is published, spread is honestly null');
+  assert.equal(h.ok, 1); assert.equal(JSON.parse(h.detail).provider, 'binance-paxg');
 });
 
-test('a bar is not trusted until 15 s after it closed, and a repeat run with nothing new queues nothing', async () => {
-  const early = setup({ now: Math.floor(NOW / 300) * 300 + 5 });    // 10:05:05: bar 10:00 closed 5 s ago
-  await early.run(); const justClosed = Math.floor(NOW / 300) * 300 - 300;
-  assert.equal(early.db.count('candles', `tf='M5' AND ts=${justClosed}`), 0, 'closed 5 s ago: not trusted yet');
-  assert.deepEqual(early.queued, [{ symbol: 'XAUUSD', tf: 'M5', candleTs: justClosed - 300 }], 'the previous bar is the newest trusted one');
-  const s = setup(); await s.run(); const n = s.queued.length;
-  const again = await s.run(NOW + 20); assert.equal(again.newM5, 0); assert.equal(s.queued.length, n, 'no duplicate analysis job');
+test('a bar is trusted 1 s after it closed (Binance closes are final), and a repeat run with nothing new queues nothing', async () => {
+  const open = Math.floor(NOW / 300) * 300;
+  const early = setup({ now: open });                                // 10:05:00 exactly: bar 10:00 closes this very second
+  await early.run();
+  assert.equal(early.db.count('candles', `tf='M5' AND ts=${open - 300}`), 0, 'closing this second: not trusted yet');
+  assert.deepEqual(early.queued, [{ symbol: 'XAUUSD', tf: 'M5', candleTs: open - 600 }], 'the previous bar is the newest trusted one');
+  const s = setup(); await s.run(); const n = s.queued.length; const calls = s.urls.length;
+  const again = await s.run(NOW + 20); assert.equal(again.newM5, 0); assert.equal(s.queued.length, n, 'no duplicate analysis job'); assert.equal(s.urls.length, calls, 'database current: zero requests');
   const next = await s.run(NOW + 300); assert.equal(next.newM5, 1); assert.equal(s.queued.length, n + 1);
 });
 
-test('cross-check: a steady basis between the feeds is ignored; a spike on a fresh bar suspends signals; a clean check resolves it', async () => {
-  const s = setup(); const r = await s.run(); assert.equal(r.crossCheck, 'ok', 'basis +3 is not a discrepancy');
-  assert.equal(s.db.count('feed_discrepancies'), 0);
-  const t1 = NOW + 300; const spike = Math.floor(t1 / 300) * 300 - 300;
-  s.w.spikeTs = spike; const bad = await s.run(t1); assert.equal(bad.crossCheck, 'discrepancy');
-  assert.equal(s.db.count('feed_discrepancies', 'resolved=0'), 1);
-  const row = s.db.raw.prepare('SELECT ts, other_source, diff FROM feed_discrepancies').get() as { ts: number; other_source: string; diff: number };
-  assert.equal(row.ts, spike); assert.equal(row.other_source, 'binance'); assert.ok(Math.abs(row.diff + 6) < 0.01, 'primary minus other, basis removed');
-  s.w.spikeTs = undefined; const ok = await s.run(NOW + 900); assert.equal(ok.crossCheck, 'ok');
-  assert.equal(s.db.count('feed_discrepancies', 'resolved=0'), 0, 'resolved once the newest bars agree again');
+test('no cross-check any more: an old unresolved gold discrepancy is cleared so it cannot suspend signals for ever', async () => {
+  const s = setup();
+  s.db.raw.prepare("INSERT INTO feed_discrepancies(symbol,tf,ts,mt5_close,other_source,other_close,diff,resolved,created_at) VALUES('XAUUSD','M5',1,2000,'binance',2006,-6,0,1)").run();
+  const r = await s.run(); assert.equal(r.crossCheck, 'skipped');
+  assert.equal(s.db.count('feed_discrepancies', 'resolved=0'), 0);
 });
 
-test('Binance blocked (451) = cross-check unavailable, primary data still flows; Yahoo 429 = failure recorded, nothing stored or queued', async () => {
-  const a = setup({ binance: 451 }); const ra = await a.run();
-  assert.ok(ra.ok); assert.equal(ra.crossCheck, 'unavailable'); assert.equal(a.queued.length, 1);
-  const b = setup({ yahoo: 429 }); const rb = await b.run();
-  assert.ok(!rb.ok); assert.equal(b.db.count('candles'), 0); assert.equal(b.queued.length, 0);
-  assert.equal((b.db.raw.prepare('SELECT ok FROM provider_health WHERE provider=\'feed\'').get() as { ok: number }).ok, 0, 'watchdog sees the provider failing');
-  assert.ok(rb.errors.some((e) => e.includes('rate_limited')));
+test('Binance blocked (451) / rate-limited (429) = failure recorded, nothing stored or queued, no other gold source is tried', async () => {
+  for (const code of [451, 429] as const) {
+    const a = setup({ binance: code }); const ra = await a.run();
+    assert.ok(!ra.ok); assert.equal(a.db.count('candles'), 0); assert.equal(a.queued.length, 0);
+    assert.equal((a.db.raw.prepare('SELECT ok FROM provider_health WHERE provider=\'feed\'').get() as { ok: number }).ok, 0, 'watchdog sees the provider failing');
+    assert.ok(ra.errors.length > 0); assert.ok(a.urls.every((u) => u.includes('binance.')  || u.includes('binance.vision')), 'no Yahoo / Bitstamp / Twelve Data request for gold');
+  }
+});
+
+test('gold weekend (Sat): no request at all, and nothing is stored', async () => {
+  const sat = Date.UTC(2026, 11, 19, 12, 0, 30) / 1000;             // Saturday
+  const s = setup({ now: sat }); const r = await s.run();
+  assert.ok(r.ok); assert.equal(s.urls.length, 0); assert.equal(s.db.count('candles'), 0);
 });
 
 test('Yahoo parsing: float noise rounded to 2 dp, null padding and glitch candles dropped (never repaired), forming bar flagged open', () => {

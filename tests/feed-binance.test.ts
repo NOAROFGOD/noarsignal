@@ -44,7 +44,8 @@ test('symbol table: names, digits, tick keys; gold contract figures never size a
   assert.equal(normalizeSymbol('GBPUSD'), null);
   assert.equal(profile('EURUSD').digits, 5); assert.equal(profile('BTCUSD').market, '24x7');
   assert.equal(tickKey('XAUUSD'), 'feed.last_tick'); assert.equal(tickKey('BTCUSD'), 'feed.last_tick.BTCUSD');
-  assert.equal(symbolFromBinance('EURUSDT'), 'EURUSD'); assert.equal(symbolFromBinance('XAUUSDT'), null, 'the gold perp is a cross-check, not a streamed primary');
+  assert.equal(symbolFromBinance('EURUSDT'), 'EURUSD'); assert.equal(symbolFromBinance('XAUUSDT'), null, 'the gold perp is not a feed');
+  assert.equal(symbolFromBinance('PAXGUSDT'), 'XAUUSD'); assert.equal(profile('XAUUSD').primarySource, 'binance'); assert.equal(profile('XAUUSD').stream, true); assert.equal(profile('XAUUSD').market, 'forex-hours', 'gold keeps its weekend closure and fixed-point risk rules');
   const gold = { SL_FIXED_DISTANCE: '10.00', TP_RR: '0.5,1' };
   const g = buildRules('XAUUSD', gold, 3700); assert.equal(g.risk.mode, 'points'); assert.equal((g.risk as { slDist: number }).slDist, 10); assert.equal((g.risk as { tp1Dist: number }).tp1Dist, 5); assert.equal((g.risk as { tp2Dist: number }).tp2Dist, 10);
   const eur = buildRules('EURUSD', gold, 1.1), btc = buildRules('BTCUSD', gold, 90000);
@@ -64,7 +65,9 @@ test('Binance spot: right URL per symbol, volume kept, and a region block (451) 
   assert.equal(r.provider, 'binance-vision'); assert.equal(r.signalEligible, true);
   assert.ok(urls[0].startsWith('https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=5m')); assert.ok(urls[1].startsWith('https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT'));
   assert.equal(r.candles[0].source, 'binance'); assert.equal(r.candles[0].v, 12.5);
-  await assert.rejects(() => binanceSpot().fetchCandles('XAUUSD', 'M5', 1, NOW, f as never), /unsupported symbol/);
+  await assert.rejects(() => binanceSpot().fetchCandles('DOGE', 'M5', 1, NOW, f as never), /unsupported symbol/);
+  urls.length = 0; const g = await new ProviderManager([binanceSpot('binance-spot')], (async (u: string) => { urls.push(u); return { status: 200, json: async () => kl(3, 300, 4000) }; }) as never, async () => {}).fetch('XAUUSD', 'M5', 3, NOW);
+  assert.ok(urls[0].includes('symbol=PAXGUSDT&interval=5m'), 'gold is PAXGUSDT'); assert.equal(g.candles[0].symbol, 'XAUUSD'); assert.equal(g.candles[0].source, 'binance');
   assert.equal(parseKlines(kl(2, 300, 1), 'BTCUSD', 'M5', NOW).length, 2);
 });
 

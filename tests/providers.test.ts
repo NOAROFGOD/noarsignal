@@ -1,37 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseTimeSeries, parseTdDatetime, twelveData } from '../src/providers/twelvedata.ts';
 import { ProviderManager, withBackoff, DailyBudget, compareFeeds, signalsAllowed } from '../src/providers/manager.ts';
 import { ProviderError, type MarketProvider } from '../src/providers/types.ts';
 import type { Candle } from '../src/types.ts';
 
-// SYNTHETIC fixtures (not real market data) shaped like the Twelve Data time_series response.
 const NOW = Date.UTC(2026, 11, 21, 10, 7, 0) / 1000;
-const body = { status: 'ok', values: [
-  { datetime: '2026-12-21 10:05:00', open: '2000.10', high: '2000.90', low: '1999.80', close: '2000.50', volume: '0' },
-  { datetime: '2026-12-21 10:00:00', open: '2000.00', high: '2001.00', low: '1999.50', close: '2000.10' },
-] };
-
-test('twelvedata parsing: UTC, sorted, forming candle flagged open', () => {
-  assert.equal(parseTdDatetime('2026-12-21 10:00:00'), Date.UTC(2026, 11, 21, 10) / 1000);
-  assert.equal(parseTdDatetime('nonsense'), null);
-  const c = parseTimeSeries(body, 'XAUUSD', 'M5', NOW, 'twelvedata');
-  assert.equal(c.length, 2); assert.ok(c[0].ts < c[1].ts);
-  assert.equal(c[0].closed, true); assert.equal(c[1].closed, false);   // 10:05 candle closes at 10:10 > now
-});
-test('twelvedata error mapping', () => {
-  assert.throws(() => parseTimeSeries({ code: 429, status: 'error' }, 'XAUUSD', 'M5', NOW, 'x'), (e: any) => e.kind === 'rate_limited');
-  assert.throws(() => parseTimeSeries({ code: 401, status: 'error' }, 'XAUUSD', 'M5', NOW, 'x'), (e: any) => e.kind === 'auth');
-  assert.throws(() => parseTimeSeries({ status: 'ok' }, 'XAUUSD', 'M5', NOW, 'x'), (e: any) => e.kind === 'bad_data');
-  assert.throws(() => parseTimeSeries({ values: [{ datetime: '2026-12-21 10:00:00', open: 'x', high: '1', low: '1', close: '1' }] }, 'XAUUSD', 'M5', NOW, 'x'), (e: any) => e.kind === 'bad_data');
-});
-test('twelvedata provider is never signal-eligible and builds the expected URL', async () => {
-  let seen = '';
-  const p = twelveData('KEY123');
-  assert.equal(p.signalEligible, false);
-  await p.fetchCandles('XAUUSD', 'M15', 10, NOW, async (u) => { seen = u; return { status: 200, json: async () => body }; });
-  assert.ok(seen.includes('symbol=XAU/USD') && seen.includes('interval=15min') && seen.includes('timezone=UTC'));
-});
 
 const noSleep = async () => {};
 const mk = (id: string, behaviour: () => Promise<Candle[]>): MarketProvider => ({ id, role: 'primary', signalEligible: false, fetchCandles: behaviour });

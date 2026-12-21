@@ -131,7 +131,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     return json(out, out.ok ? 200 : 502, cors);
   }
 
-  // Admin-only: load months / years of M5 history (Binance for BTC / EUR, Twelve Data for gold) so the backtest has data. Resumable; the cron advances it every minute.
+  // Admin-only: load months / years of M5 history (Binance spot for all three: BTCUSDT, EURUSDT and PAXGUSDT for gold) so the backtest has data. Resumable; the cron advances it every minute.
   if (url.pathname === '/api/feed/history') {
     if (!allowed(role, req.method === 'GET' ? 'viewer' : 'admin')) return json({ error: 'unauthorized' }, 401, cors);
     if (req.method === 'GET') {
@@ -287,7 +287,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const q = async (sql: string, ...a: unknown[]) => (await probe(() => env.DB.prepare(sql).bind(...a).first<Record<string, unknown>>())).value ?? null;
     const [feed, lastM5, lastM15, lastH1, nt, sig, strat, tick] = await Promise.all([
       q('SELECT ts, ok, detail FROM provider_health WHERE provider=\'feed\' ORDER BY ts DESC LIMIT 1'),
-      q('SELECT MAX(ts) AS ts FROM candles WHERE tf=\'M5\' AND source=\'yahoo\''), q('SELECT MAX(ts) AS ts FROM candles WHERE tf=\'M15\' AND source=\'yahoo\''), q('SELECT MAX(ts) AS ts FROM candles WHERE tf=\'H1\' AND source=\'yahoo\''),
+      q('SELECT MAX(ts) AS ts FROM candles WHERE symbol=? AND tf=\'M5\' AND source=?', DEFAULT_SYMBOL, primarySource(DEFAULT_SYMBOL)), q('SELECT MAX(ts) AS ts FROM candles WHERE symbol=? AND tf=\'M15\' AND source=?', DEFAULT_SYMBOL, primarySource(DEFAULT_SYMBOL)), q('SELECT MAX(ts) AS ts FROM candles WHERE symbol=? AND tf=\'H1\' AND source=?', DEFAULT_SYMBOL, primarySource(DEFAULT_SYMBOL)),
       q('SELECT candle_ts, reason_code, reason_text, created_at FROM no_trade_log ORDER BY created_at DESC LIMIT 1'),
       q(`SELECT id, direction, created_at FROM signals WHERE origin='LIVE' AND strategy_version LIKE '${STRATEGY_PREFIX}%' ORDER BY created_at DESC LIMIT 1`),
       q(`SELECT version FROM strategy_versions WHERE status='ACTIVE' AND version LIKE '${STRATEGY_PREFIX}%' ORDER BY created_at DESC LIMIT 1`),

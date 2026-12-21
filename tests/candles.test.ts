@@ -4,7 +4,7 @@ import { normalizeSymbol, validateCandle, dedupeCandles, findGaps, isStale, feed
 import type { Candle } from '../src/types.ts';
 
 const c = (ts: number, o = 2000, h = 2001, l = 1999, cl = 2000.5): Candle =>
-  ({ symbol: 'XAUUSD', tf: 'M5', ts, o, h, l, c: cl, source: 'yahoo', closed: true });
+  ({ symbol: 'XAUUSD', tf: 'M5', ts, o, h, l, c: cl, source: 'binance', closed: true });
 
 test('symbol suffix normalization', () => {
   for (const s of ['XAUUSD', 'XAUUSD.m', 'xauusdpro', '#XAUUSD', 'XAUUSD_i']) assert.equal(normalizeSymbol(s), 'XAUUSD');

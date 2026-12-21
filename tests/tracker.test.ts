@@ -90,7 +90,7 @@ function seed(db: D1Shim, origin: 'LIVE' | 'PAPER') {
   db.raw.prepare("INSERT INTO zones(id,symbol,tf,pattern,side,top,bottom,base_count,formed_ts,strategy_version) VALUES('z1','XAUUSD','M5','DBR','DEMAND',100,99.5,1,1,'v')").run();
   db.raw.prepare(`INSERT INTO signals(id,symbol,direction,tf,entry_type,entry_low,entry_high,sl,tp1,tp2,tp3,rr,pa_explanation,sd_explanation,mtf_explanation,zone_id,strategy_version,state,origin,invalidation_conditions,created_at,expires_at,candle_ts)
     VALUES('s1','XAUUSD','BUY','M5','MARKET',100,100,99,101.5,102.5,104,1.5,'a','b','c','z1','v','CONFIRMED',?,'[]',?,?,?)`).run(origin, T0 + 300, T0 + 3600, T0);
-  const ins = db.raw.prepare("INSERT INTO candles(symbol,tf,ts,o,h,l,c,v,source,closed,received_at) VALUES('XAUUSD','M5',?,?,?,?,?,NULL,'yahoo',?,0)");
+  const ins = db.raw.prepare("INSERT INTO candles(symbol,tf,ts,o,h,l,c,v,source,closed,received_at) VALUES('XAUUSD','M5',?,?,?,?,?,NULL,'binance',?,0)");
   [[1, 100, 100.4, 99.8, 100.2, 1], [2, 100.2, 101.6, 100, 101.4, 1], [3, 101.4, 101.5, 101, 101.2, 0]].forEach(([i, o, h, l, c, cl]) => ins.run(T0 + 300 * i, o, h, l, c, cl));   // bar 3 is still forming: must be ignored
 }
 test('runTracker: persists state + events, broadcasts LIVE updates once, is idempotent, ignores forming bars', async () => {

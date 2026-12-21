@@ -8,7 +8,7 @@ import type { Candle } from '../src/types.ts';
 
 function seeded() {
   const db = new D1Shim(), c = synth(5200, { seed: 9 });
-  for (const x of c) db.raw.prepare('INSERT INTO candles(symbol,tf,ts,o,h,l,c,v,source,closed,received_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run('XAUUSD', 'M5', x.ts, x.o, x.h, x.l, x.c, null, 'yahoo', 1, 0);
+  for (const x of c) db.raw.prepare('INSERT INTO candles(symbol,tf,ts,o,h,l,c,v,source,closed,received_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run('XAUUSD', 'M5', x.ts, x.o, x.h, x.l, x.c, null, 'binance', 1, 0);
   return { db, c: c as Candle[], env: { DB: db, SL_FIXED_DISTANCE: '10.00', TP_RR: '0.5,1', BACKTEST_BUDGET_MS: '60000' } as never };
 }
 
