@@ -55,3 +55,12 @@ test('delete removes the key so it can no longer log in; deleting twice is 404',
   await assert.rejects(deleteKey(e, k.key), (x: any) => x.status === 404);
   await assert.rejects(deleteKey(e, '../x'), (x: any) => x.status === 422);
 });
+
+test('plan: keys are normal by default, Pro can be created and changed', async () => {
+  const e = env();
+  const [n] = await createKeys(e, {}); const [p] = await createKeys(e, { plan: 'pro' });
+  assert.equal(n.plan, 'normal'); assert.equal(p.plan, 'pro');
+  const r = await login(e, p.key); assert.ok(r.ok && r.me.plan === 'pro');
+  assert.equal((await updateKey(e, n.key, { plan: 'pro' })).plan, 'pro');
+  await assert.rejects(createKeys(e, { plan: 'gold' }), KeyError);
+});

@@ -10,7 +10,7 @@ const css=`#v-stock .sk-s{display:flex;gap:8px}#v-stock .sk-s input{flex:1;min-w
 .sk-bar{display:flex;overflow-x:auto;gap:2px;border-bottom:1px solid var(--line)}.sk-bar button{background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);padding:10px 12px;white-space:nowrap;font:inherit;cursor:pointer}.sk-bar button[aria-pressed=true]{color:var(--tx);border-color:var(--info);font-weight:600}
 #skC{width:100%;height:340px;display:block;touch-action:pan-y;cursor:crosshair}.sk-o{font-size:.8rem;color:var(--mut);min-height:2.6em;padding:4px 0;font-variant-numeric:tabular-nums}
 .sk-r{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}.sk-r small{display:block;color:var(--mut)}.sk-r>span:last-child{text-align:right}
-.sk-m{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--sell),var(--warn),var(--buy));position:relative;margin:10px 0}.sk-m i{position:absolute;top:-4px;width:4px;height:16px;background:var(--tx)}
+.sk-m{height:8px;border-radius:4px;background:linear-gradient(90deg,var(--sell),var(--warn),var(--buy));position:relative;margin:10px 0}.sk-adv{border:1px solid currentColor;border-radius:12px;padding:12px 14px;margin-top:12px}.sk-adv h3{margin:0;font-size:20px}.sk-adv p{margin:6px 0 0;color:var(--tx);line-height:1.6}.sk-ml{display:flex;justify-content:space-between;font-size:12px;color:var(--mut);margin-bottom:8px}.sk-m i{position:absolute;top:-4px;width:4px;height:16px;background:var(--tx)}
 .sk-f{display:flex;gap:12px;align-items:flex-end;height:150px;margin:12px 0}.sk-f>div{flex:1;display:flex;flex-wrap:wrap;gap:3px;align-items:flex-end;justify-content:center;height:100%;align-content:flex-end}.sk-f i{width:14px}.sk-f small{width:100%;text-align:center}
 .warn{color:var(--warn)}`;
 const row=(a,b,s)=>`<div class="sk-r"><span>${a}${s?`<small>${s}</small>`:''}</span><span>${b}</span></div>`;
@@ -72,10 +72,20 @@ function touch(cv){const P=new Map();let dist=0;
  cv.onpointerup=cv.onpointercancel=cv.onpointerleave=e=>{P.delete(e.pointerId);dist=0};
  cv.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?1.15:.87)};cv.style.touchAction='pan-y'}
 
+// คำแนะนำจังหวะซื้อ คิดจากเกณฑ์และแนวรับแนวต้านชุดเดียวกับผลวิเคราะห์
+function advice(d,p){const{support:s,resistance:r,stopLoss:st,rr}=d.levels,t=d.tech,trend=d.gates.find(g=>g.id==='trend')?.pass;
+ const best=r!=null&&st!=null?(r+1.5*st)/2.5:null,low=rr!=null&&rr<1.5,dip=best!=null?`รอราคาย่อลงมาไม่เกิน ${p(best)} จึงจะคุ้มความเสี่ยง (กำไรต่อความเสี่ยงตั้งแต่ 1.5)`:'';
+ if(d.verdict==='INSUFFICIENT DATA')return['ยังตัดสินไม่ได้',['ข้อมูลมีไม่พอ ยังไม่ควรซื้อตามผลนี้']];
+ if(trend===false){const need=t.sma50==null?'รอให้แนวโน้มกลับเป็นขาขึ้น':d.price<=t.sma50?`รอราคาปิดกลับขึ้นเหนือเส้นเฉลี่ย 50 วัน (${p(t.sma50)}) และเส้น 50 วันอยู่เหนือเส้น 200 วัน`:`รอเส้นเฉลี่ย 50 วันตัดขึ้นเหนือเส้น 200 วัน`;return[d.verdict==='AVOID'?'ยังไม่ควรซื้อ':'ควรรอ ยังไม่ซื้อ',['แนวโน้มยังไม่ผ่านเกณฑ์',need]]}
+ if(d.verdict==='AVOID')return['ยังไม่ควรซื้อ',[`ผ่านแค่ ${d.passed} จาก ${d.evaluated} เกณฑ์ รอให้ดีขึ้นก่อน`]];
+ if(d.verdict==='WAIT')return['ควรรอ ยังไม่ซื้อ',[`ต้องผ่านเกณฑ์เพิ่มอีกประมาณ ${Math.max(1,Math.ceil(d.evaluated*.65)-d.passed)} ข้อ`,low?dip:'']];
+ if(low)return['รอราคาย่อก่อนซื้อ',['ภาพรวมดี แต่ราคาตอนนี้ใกล้แนวต้านเกินไป',dip]];
+ return[d.verdict==='BUY'?'ซื้อได้':'ทยอยซื้อได้ทีละส่วน',[s!=null?`แนวรับ ${p(s)}`:'',st!=null?`ตัดขาดทุนถ้าราคาหลุด ${p(st)}`:'']]}
+
 function panel(){const d=S.d,t=d.tech,el=$('#skP'),[vn,vc]=VT[d.verdict],L=d.levels,p=x=>fx(x,d.digits);
  const gates=list=>list.map(g=>row(esc(g.name),`<b class="${g.pass?'buy':'sell'}">${g.pass?'ผ่าน':'ไม่ผ่าน'}</b><small>${esc(g.value)}</small>`,esc(g.rule))).join('');
  const known=d.gates.filter(g=>g.pass!==null);
- if(S.tab==='sum')el.innerHTML=`<h3 class="${vc}">${vn} · ผ่าน ${d.passed}/${d.evaluated} เกณฑ์</h3><div class="sk-m"><i style="left:${d.score}%"></i></div>
+ if(S.tab==='sum')el.innerHTML=(([head,why])=>`<div class="sk-adv ${vc}"><h3>${head}</h3>${why.filter(Boolean).map(x=>`<p>${x}</p>`).join('')}</div>`)(advice(d,p))+`<div class="sk-m"><i style="left:${d.score}%"></i></div><div class="sk-ml"><span>หลีกเลี่ยง</span><span>ผ่าน ${d.passed}/${d.evaluated} เกณฑ์</span><span>ซื้อ</span></div>
   ${row('ช่วง 52 สัปดาห์',`อยู่ที่ ${fx(t.posIn52*100,0)}% ของช่วง`)}${row('แนวรับ / แนวต้าน',p(L.support)+' / '+p(L.resistance))}${row('จุดตัดขาดทุน',p(L.stopLoss))}${row('กำไรต่อความเสี่ยง',fx(L.rr))}
   <details><summary>ดูเกณฑ์ทั้งหมด (${known.length} ข้อที่มีข้อมูล)</summary>${gates(known)}</details><p class="note">${d.notes.map(esc).join('<br>')}<br>คำนวณจากกฎตายตัว ไม่ใช่คำแนะนำการลงทุน</p>`;
  if(S.tab==='tech'){const sig=(n,v,b)=>[n,v,b];const a=[t.sma20!=null&&sig('SMA20',p(t.sma20),d.price>t.sma20),t.sma50!=null&&sig('SMA50',p(t.sma50),d.price>t.sma50),t.sma200!=null&&sig('SMA200',p(t.sma200),d.price>t.sma200),t.macd&&sig('MACD histogram',fx(t.macd.hist,4),t.macd.hist>0),t.rsi14!=null&&sig('RSI (14)',fx(t.rsi14,0),t.rsi14>50),t.roc63!=null&&sig('ผลตอบแทน 3 เดือน',fx(t.roc63)+'%',t.roc63>0)].filter(Boolean),n=a.filter(x=>x[2]).length;

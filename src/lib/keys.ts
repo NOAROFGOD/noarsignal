@@ -1,8 +1,9 @@
 import type { Env } from '../types.ts';
 
 /** License-key management over the same KV namespace the login uses: `key:<KEY>` with metadata {name,note,created,activated,expires}. */
-export interface KeyRow { key: string; name: string; note: string; created: string | null; activated: string | null; expires: string | null; status: 'ACTIVE' | 'UNUSED' | 'EXPIRED' }
-interface Meta { name?: string; note?: string; created?: string; activated?: string; expires?: string | null }
+export type Plan = 'pro' | 'normal';
+export interface KeyRow { plan: Plan; key: string; name: string; note: string; created: string | null; activated: string | null; expires: string | null; status: 'ACTIVE' | 'UNUSED' | 'EXPIRED' }
+interface Meta { plan?: string; name?: string; note?: string; created?: string; activated?: string; expires?: string | null }
 export class KeyError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no I/O/0/1: keys get read aloud and typed on phones
@@ -36,7 +37,12 @@ function statusOf(m: Meta, now: number): KeyRow['status'] {
   if (m.expires && Date.parse(m.expires) <= now) return 'EXPIRED';
   return m.activated ? 'ACTIVE' : 'UNUSED';
 }
-const row = (key: string, m: Meta, now: number): KeyRow => ({ key, name: m.name ?? '', note: m.note ?? '', created: m.created ?? null, activated: m.activated ?? null, expires: m.expires ?? null, status: statusOf(m, now) });
+const parsePlan = (v: unknown): Plan => {
+  if (v == null || v === '') return 'normal';
+  if (v !== 'pro' && v !== 'normal') throw new KeyError(422, 'plan must be pro or normal');
+  return v;
+};
+const row = (key: string, m: Meta, now: number): KeyRow => ({ plan: m.plan === 'pro' ? 'pro' : 'normal', key, name: m.name ?? '', note: m.note ?? '', created: m.created ?? null, activated: m.activated ?? null, expires: m.expires ?? null, status: statusOf(m, now) });
 
 export async function listKeys(env: Env, now = Date.now()): Promise<KeyRow[]> {
   const out: KeyRow[] = []; let cursor: string | undefined;
@@ -48,10 +54,11 @@ export async function listKeys(env: Env, now = Date.now()): Promise<KeyRow[]> {
   return out.sort((a, b) => String(b.created ?? '').localeCompare(String(a.created ?? '')));
 }
 
-export async function createKeys(env: Env, o: { name?: unknown; note?: unknown; days?: unknown; count?: unknown }, now = Date.now()): Promise<KeyRow[]> {
+export async function createKeys(env: Env, o: { name?: unknown; note?: unknown; days?: unknown; count?: unknown; plan?: unknown }, now = Date.now()): Promise<KeyRow[]> {
   const count = o.count == null ? 1 : Number(o.count);
   if (!Number.isInteger(count) || count < 1 || count > 20) throw new KeyError(422, 'count must be 1-20');
   const name = text(o.name, 40, 'name'), note = text(o.note, 120, 'note');
+  const plan = parsePlan(o.plan);
   let expires: string | null = null;
   if (o.days != null && o.days !== '') {
     const d = Number(o.days);
@@ -62,20 +69,21 @@ export async function createKeys(env: Env, o: { name?: unknown; note?: unknown; 
   for (let i = 0; i < count; i++) {
     let key = genKey();
     for (let t = 0; t < 5 && (await kv(env).get('key:' + key)) !== null; t++) key = genKey();   // collision is astronomically unlikely; never overwrite anyway
-    const meta: Meta = { name, note, created: new Date(now).toISOString(), expires };
+    const meta: Meta = { name, note, plan, created: new Date(now).toISOString(), expires };
     await kv(env).put('key:' + key, '1', { metadata: meta });
     out.push(row(key, meta, now));
   }
   return out;
 }
 
-export async function updateKey(env: Env, rawKey: unknown, o: { name?: unknown; note?: unknown; expires?: unknown }, now = Date.now()): Promise<KeyRow> {
+export async function updateKey(env: Env, rawKey: unknown, o: { name?: unknown; note?: unknown; expires?: unknown; plan?: unknown }, now = Date.now()): Promise<KeyRow> {
   const key = normKey(rawKey);
   const { value, metadata } = await kv(env).getWithMetadata<Meta>('key:' + key);
   if (value === null) throw new KeyError(404, 'key not found');
   const meta: Meta = { ...(metadata ?? {}) };
   if (o.name !== undefined) meta.name = text(o.name, 40, 'name');
   if (o.note !== undefined) meta.note = text(o.note, 120, 'note');
+  if (o.plan !== undefined) meta.plan = parsePlan(o.plan);
   if (o.expires !== undefined) meta.expires = parseExpiry(o.expires);
   await kv(env).put('key:' + key, value, { metadata: meta });
   return row(key, meta, now);

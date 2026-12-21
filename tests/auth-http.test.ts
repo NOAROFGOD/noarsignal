@@ -45,7 +45,7 @@ test('admin key -> role admin + HttpOnly Secure SameSite=Strict cookie; /api/me 
 
 test('license key -> viewer: can read data, cannot use admin endpoints', async () => {
   const { body, cookie } = await signIn('user-one'); assert.equal(body.role, 'viewer'); assert.equal(body.name, 'Somchai');
-  assert.equal((await call('/api/signals', { cookie })).status, 200);
+  for (const p of ['/api/signals', '/api/history/summary', '/api/analytics', '/api/backtest/runs']) assert.equal((await call(p, { cookie })).status, 403, 'normal key gets no signal data: ' + p);
   assert.equal((await call('/api/system/status', { cookie })).status, 200);
   const bt = await call('/api/backtest/runs', { method: 'POST', cookie, body: '{}', headers: { 'content-type': 'application/json' } });
   assert.equal(bt.status, 401, 'viewer must not start a backtest');

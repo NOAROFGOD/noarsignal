@@ -12,9 +12,9 @@ const MAX_AGE = 86400;      // 24 h
 const CACHE_MS = 20_000;    // a deleted key / rotated admin key stops working within this window
 
 export type UserRole = Extract<Role, 'viewer' | 'admin'>;
-export interface Me { role: UserRole; name: string; key: string; activated: string | null; expires: string | null }
+export interface Me { plan: 'pro' | 'normal'; role: UserRole; name: string; key: string; activated: string | null; expires: string | null }
 interface Stored { role?: UserRole; key?: string; name?: string; expires?: string | null; fp?: string }
-interface KeyMeta { name?: string; note?: string; created?: string; activated?: string; expires?: string | null }
+interface KeyMeta { plan?: string; name?: string; note?: string; created?: string; activated?: string; expires?: string | null }
 
 export type LoginResult =
   | { ok: true; sid: string; maxAge: number; me: Me }
@@ -51,7 +51,7 @@ export async function login(env: Env, raw: string): Promise<LoginResult> {
   const admin = adminSecret(env);
   if (admin && (await safeEqual(input, admin))) {
     await kv.put('sess:' + sid, JSON.stringify({ role: 'admin', name: 'Admin', expires: null, fp: await hex(admin) }), { expirationTtl: MAX_AGE });
-    return { ok: true, sid, maxAge: MAX_AGE, me: { role: 'admin', name: 'Admin', key: 'ADMIN', activated: null, expires: null } };
+    return { ok: true, sid, maxAge: MAX_AGE, me: { plan: 'pro', role: 'admin', name: 'Admin', key: 'ADMIN', activated: null, expires: null } };
   }
 
   const key = input.toUpperCase();
@@ -66,7 +66,7 @@ export async function login(env: Env, raw: string): Promise<LoginResult> {
   const name = String(meta.name || meta.note || '').slice(0, 40);
   const maxAge = exp ? Math.max(60, Math.min(MAX_AGE, Math.floor((exp - Date.now()) / 1000))) : MAX_AGE;
   await kv.put('sess:' + sid, JSON.stringify({ role: 'viewer', key, name, expires: meta.expires ?? null }), { expirationTtl: maxAge, metadata: { key } });
-  return { ok: true, sid, maxAge, me: { role: 'viewer', name, key: mask(key), activated: meta.activated ?? null, expires: meta.expires ?? null } };
+  return { ok: true, sid, maxAge, me: { plan: meta.plan === 'pro' ? 'pro' : 'normal', role: 'viewer', name, key: mask(key), activated: meta.activated ?? null, expires: meta.expires ?? null } };
 }
 
 const cache = new Map<string, { me: Me | null; until: number }>();
@@ -80,14 +80,14 @@ async function load(env: Env, sid: string, now: number): Promise<Me | null> {
   if (s.role === 'admin') {
     const a = adminSecret(env);
     if (!a || s.fp !== (await hex(a))) return null;                 // admin key rotated -> every admin session dies
-    return { role: 'admin', name: s.name || 'Admin', key: 'ADMIN', activated: null, expires: null };
+    return { plan: 'pro', role: 'admin', name: s.name || 'Admin', key: 'ADMIN', activated: null, expires: null };
   }
   if (!s.key) return null;
   const { value, metadata } = await kv.getWithMetadata<KeyMeta>('key:' + s.key);
   if (value === null) return null;                                   // key deleted -> kicked out
   const m = metadata ?? {};
   if (m.expires && Date.parse(m.expires) <= now) return null;
-  return { role: 'viewer', name: String(m.name || m.note || s.name || '').slice(0, 40), key: mask(s.key), activated: m.activated || m.created || null, expires: m.expires || null };
+  return { plan: m.plan === 'pro' ? 'pro' : 'normal', role: 'viewer', name: String(m.name || m.note || s.name || '').slice(0, 40), key: mask(s.key), activated: m.activated || m.created || null, expires: m.expires || null };
 }
 
 /** The signed-in user for this session id, or null. Cached briefly so a dashboard's burst of API calls costs one KV round trip. */

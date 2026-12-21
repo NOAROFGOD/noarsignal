@@ -107,6 +107,10 @@ async function handle(req: Request, env: Env): Promise<Response> {
     return json(me ?? { role, name: 'API token', key: null, activated: null, expires: null }, 200, cors);
   }
 
+  // Signal data is Pro only. Enforced here so a normal key gets nothing, whatever the page does. (Script bearer tokens have no plan and keep access.)
+  const locked = me?.plan === 'normal';
+  if (locked && req.method === 'GET' && /^\/api\/(signals|history|analytics|backtest|live)(\/|$)/.test(url.pathname)) return json({ error: 'pro_required' }, 403, cors);
+
   if (url.pathname === '/api/system/health' && req.method === 'GET') {
     return json({ ok: true, service: 'noar-ai', time: Math.floor(Date.now() / 1000) }, 200, cors);
   }
@@ -318,7 +322,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
       const c = await q('SELECT MAX(ts) AS ts FROM candles WHERE symbol=? AND tf=\'M5\' AND source=?', s, primarySource(s));
       const t = await q('SELECT value_json, updated_at FROM settings WHERE key=?', tickKey(s));
       const nt = await q('SELECT candle_ts, reason_code, reason_text, stage, created_at FROM no_trade_log WHERE symbol=? ORDER BY created_at DESC LIMIT 1', s);
-      return [s, { digits: SYMBOLS[s].digits, source: primarySource(s), market: SYMBOLS[s].market, lastM5: c?.ts ?? null, lastNoTrade: nt, lastTick: t ? { ...(JSON.parse(String(t.value_json)) as object), updatedAt: t.updated_at } : null }];
+      return [s, { digits: SYMBOLS[s].digits, source: primarySource(s), market: SYMBOLS[s].market, lastM5: c?.ts ?? null, lastNoTrade: locked ? null : nt, lastTick: t ? { ...(JSON.parse(String(t.value_json)) as object), updatedAt: t.updated_at } : null }];
     })));
     const pj = (v: unknown) => { try { return typeof v === 'string' ? JSON.parse(v) : null; } catch { return null; } };
     const cfg = { strategy: STRATEGY_VERSION, tpRR: env.TP_RR ?? null, slFixed: env.SL_FIXED_DISTANCE || null, minScore: env.MIN_SCORE ?? null, cooldownBars: env.COOLDOWN_BARS ?? null, holdBars: env.HOLD_BARS ?? null, counterTrendMaxHoldBars: env.COUNTER_TREND_MAX_HOLD_BARS ?? null,
@@ -328,7 +332,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
       feed: feed ? { lastHeartbeat: feed.ts, ageSeconds: now - Number(feed.ts), ...(pj(feed.detail) ?? {}) } : null,
       lastCandle: { M5: lastM5?.ts ?? null, M15: lastM15?.ts ?? null, H1: lastH1?.ts ?? null },
       lastTick: tick ? { ...(pj(tick.value_json) ?? {}), updatedAt: tick.updated_at } : null,
-      lastNoTrade: nt, lastLiveSignal: sig, strategyVersion: strat?.version ?? null, config: cfg,
+      lastNoTrade: locked ? null : nt, lastLiveSignal: locked ? null : sig, strategyVersion: strat?.version ?? null, config: cfg,
     }, 200, cors);
   }
 
@@ -366,7 +370,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
         return json({ created }, 201, cors);
       }
       if (act === 'keys/update') {
-        const k = await updateKey(env, b.key, { name: b.name, note: b.note, expires: b.expires });
+        const k = await updateKey(env, b.key, { name: b.name, note: b.note, expires: b.expires, plan: b.plan });
         await audit(env, 'admin', 'key.update', mask(k.key), `expires=${k.expires ?? 'never'}`);
         return json({ key: k }, 200, cors);
       }

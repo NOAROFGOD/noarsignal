@@ -203,6 +203,9 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
 .upop{background:#14122b}[data-theme=light] .upop{background:#fff}
 .upop h4{margin:0 0 8px;font-size:15px}.upop .kv{padding:7px 0}.upop .btn{width:100%;margin-top:10px}
 #wSym,#lSym,#wTf{display:none}
+.mk-clock>div{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line)}.mk-clock small{color:var(--mut)}.mk-clock span:nth-child(even){text-align:right}.mk-clock .on{color:var(--buy);font-weight:700}
+.ntabs{display:flex;gap:18px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line);margin-bottom:4px}.ntabs button{flex:none;background:none;border:0;border-bottom:3px solid transparent;padding:10px 0;color:var(--mut);font:inherit;font-size:14px}.ntabs button[aria-pressed=true]{color:var(--tx);border-color:var(--acc);font-weight:700}.ntabs i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--warn);margin-left:5px;vertical-align:top}
+.nlist .ni{display:block;padding:14px 0;border-bottom:1px solid var(--line);color:var(--tx);text-decoration:none}.nlist .ni:last-child{border:0}.ni b{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:15px;font-weight:500;line-height:1.6}.ni small{display:block;margin-top:4px;color:var(--mut)}.nlist .ni.lead{margin:12px 0 2px;padding:16px;border:0;border-left:4px solid var(--acc);border-radius:12px;background:var(--panel2)}.ni.lead b{font-size:19px;font-weight:700}.more{width:100%;margin-top:10px;padding:10px;border:1px solid var(--line2);border-radius:12px;background:none;color:var(--tx);font:inherit}
 </style>
 </head>
 <body>
@@ -249,17 +252,13 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
 
    <section class="view" id="v-overview">
     <div class="wl-hero"><div class="wl-k">NOAR-AI · Signal Terminal</div><h1 id="wHi">สวัสดี</h1><p class="wl-sub">สัญญาณ BUY / SELL ที่ชัดเจน อ่านง่าย ในที่เดียว</p></div>
-    <div class="card chartcard">
-     <div class="cc-top"><select id="wSym" class="bigsel" aria-label="เลือกตลาด · Market"></select><div class="seg" id="wTf"></div></div>
-     <div><b>BTCUSD</b> <span class="mut">· Bitcoin</span></div><div class="cc-px"><span class="pxb" id="wPx" data-px="">—</span><span class="chg mut" id="wChg"></span></div>
-     <div id="wChart"><div class="skel" style="height:180px"></div></div>
-     <div class="cc-foot" id="wFoot"></div>
-    </div>
+    <div class="card"><h3>ตลาดหุ้นโลกตอนนี้</h3><div id="hClock" class="mk-clock"></div><p class="note">ตามเวลาทำการปกติ ยังไม่รวมวันหยุดพิเศษของแต่ละตลาด</p></div>
+    <div class="card" style="margin-top:14px"><h3>ข่าวล่าสุด</h3><div id="hNews" class="nlist"></div><button type="button" class="more" id="hMore">ดูข่าวทั้งหมด</button></div>
     <div class="sec">ทางลัด · Shortcuts</div>
     <div class="tiles" id="wTiles"></div>
    </section>
 
-   <section class="view" id="v-live"><div class="sigwrap">
+   <section class="view" id="v-live"><div id="proLock" class="card" hidden style="max-width:420px;margin:12vh auto;text-align:center;padding:36px 20px"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg><h3>เฉพาะสมาชิก Pro</h3><p class="mut">ติดต่อแอดมินเพื่อขอคีย์ Pro แล้วเข้าสู่ระบบใหม่</p></div><div class="sigwrap">
     <div class="selrow"><select id="lSym" class="bigsel" aria-label="เลือกตลาด · Market"></select><span class="chip"><i class="dot" id="lDot"></i><span id="lLt">—</span></span></div>
     <div id="lBig"></div>
     <p class="note">BTCUSD วิ่งสดจาก Binance (คู่ USDT อัปเดตประมาณทุก 1 วินาที ราคาอาจต่างจากโบรกเกอร์เล็กน้อย) · สัญญาณจะเป็น BUY / SELL ก็ต่อเมื่อระบบยืนยันแล้วเท่านั้น</p></div>
@@ -302,7 +301,8 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
      <div class="card"><h3>Create license key</h3>
       <form id="kForm" class="grid" style="gap:10px">
        <label class="fld"><span>Name / customer</span><input type="text" id="kName" maxlength="40" placeholder="e.g. Somchai" autocomplete="off"></label>
-       <label class="fld"><span>Duration</span><select id="kDays"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="365">1 year</option><option value="">No expiry</option></select></label>
+       <label class="fld"><span>ประเภทคีย์ · Plan</span><select id="kPlan"><option value="normal">ปกติ · Normal</option><option value="pro">Pro (เข้าช่อง Signal ได้)</option></select></label>
+        <label class="fld"><span>Duration</span><select id="kDays"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="365">1 year</option><option value="">No expiry</option></select></label>
        <label class="fld"><span>Quantity (1–20)</span><input type="text" id="kCount" value="1" inputmode="numeric"></label>
        <label class="fld"><span>Note (optional)</span><input type="text" id="kNote" maxlength="120" autocomplete="off"></label>
        <button class="btn pri">Create key</button>
@@ -348,6 +348,7 @@ function modal(html){$('#dlgBody').innerHTML=html;$('#dlg').showModal()}
 function confirmDlg(msg){return new Promise(res=>{const d=$('#cdlg');$('#cdBody').textContent=msg;const done=v=>{d.close();res(v)};$('#cdYes').onclick=()=>done(true);$('#cdNo').onclick=()=>done(false);d.oncancel=()=>res(false);d.showModal()})}
 function toLogin(expired){stopped=true;clearTimeout(S._rt);try{ws&&ws.close()}catch{}location.replace('/login'+(expired?'?expired=1':''))}
 async function api(path,opt={}){const r=await fetch(path,opt);
+ if(r.status===403&&S.me?.plan==='pro'&&S.me.role!=='admin'){const b=await r.json().catch(()=>null);if(b?.error==='pro_required'){location.reload()}throw new Error(b?.error||'HTTP 403')}
  if(r.status===401){toLogin(true);throw new Error('unauthorized')} let j=null;try{j=await r.json()}catch{} if(!r.ok)throw new Error(j?.error||('HTTP '+r.status));return j}
 const bar=(w,h=14)=>`<div class="skel" style="width:${w}%;height:${h}px"></div>`;
 const skel=kind=>kind==='chart'?bar(100,180):kind==='cards'?`<div class="sk-grid" role="status" aria-label="กำลังโหลด">${('<div class="card">'+bar(45)+bar(80,26)+bar(65)+'</div>').repeat(4)}</div>`:kind==='table'?`<div role="status" aria-label="กำลังโหลด">${bar(100,22).repeat(6)}</div>`:`<div role="status" aria-label="กำลังโหลด">${bar(100)+bar(70)+bar(85)}</div>`;
@@ -372,7 +373,7 @@ function seg(el,opts,get,set){el.innerHTML=opts.map(o=>`<button data-o="${o}" ar
 
 async function loadCandles(tf,limit){const r=await api('/api/market/candles?tf='+tf+'&symbol='+S.sym+'&limit='+(limit||(tf==='H1'?30:3)));S.candles[tf]=r.candles;return r.candles}
 async function loadLast(sym){const r=await api('/api/market/candles?tf=M5&symbol='+sym+'&limit=2');const c=r.candles?.at(-1);if(c)S.last[sym]=c;return c}
-async function loadSignalsFor(sym,limit){const r=await api('/api/signals?symbol='+sym+'&limit='+limit);S.sigAll[sym]=r.signals;if(sym===S.sym)S.signals=r.signals;return r.signals}
+async function loadSignalsFor(sym,limit){if(S.me?.plan==='normal')return [];const r=await api('/api/signals?symbol='+sym+'&limit='+limit);S.sigAll[sym]=r.signals;if(sym===S.sym)S.signals=r.signals;return r.signals}
 const loadSignals=()=>loadSignalsFor(S.sym,200);
 async function loadStatus(){S.status=await api('/api/system/status');paintTop();return S.status}
 async function loadSym(){const res=await Promise.allSettled([loadStatus(),loadCandles('M5'),loadCandles('H1'),loadSignals(),loadLast(S.sym)]);S.loadErr=res.filter(r=>r.status==='rejected'&&r.reason.message!=='unauthorized').map(r=>r.reason.message)}
@@ -420,7 +421,8 @@ function liveOf(sym,p){if(!p)return['wait','รอข้อมูล'];const age
 function sigOf(sym){const s=(S.sigAll[sym]||[]).find(x=>x.origin==='LIVE');if(!s||!ACTIVE_ST.includes(s.state))return null;if(['CONFIRMED','WAITING'].includes(s.state)&&s.expires_at<Date.now()/1000)return null;return s}
 const UNIT={XAUUSD:'pips',BTCUSD:'points',EURUSD:'pips'};
 S.win={};S.winAt={};S.chart={};S.cTf=pick(lsGet('noar.ctf','M5'),['M5','H1'],'M5');S.hist=[];S.hLoaded=false;
-async function loadWin(org='LIVE',force){if(!force&&S.winAt[org]&&Date.now()-S.winAt[org]<45000)return S.win[org]||{};const r=await api('/api/analytics?origin='+org);const a=r.byOrigin?.[org];S.win[org]=Object.fromEntries((a?.bySymbol||[]).map(x=>[x.symbol,x]));S.winAt[org]=Date.now();return S.win[org]}
+const locked=()=>S.me?.plan==='normal';
+async function loadWin(org='LIVE',force){if(locked())return {};if(!force&&S.winAt[org]&&Date.now()-S.winAt[org]<45000)return S.win[org]||{};const r=await api('/api/analytics?origin='+org);const a=r.byOrigin?.[org];S.win[org]=Object.fromEntries((a?.bySymbol||[]).map(x=>[x.symbol,x]));S.winAt[org]=Date.now();return S.win[org]}
 const loadAllWin=()=>Promise.all(['LIVE','PAPER','BACKTEST'].map(o=>loadWin(o).catch(()=>({}))));
 const ORG_TH={LIVE:'',PAPER:' · Paper',BACKTEST:' · Backtest'};
 const winPick=sym=>{for(const o of ['LIVE','PAPER','BACKTEST']){const w=S.win[o]?.[sym];if(w&&w.resolved)return{w,o}}return null};
@@ -465,21 +467,19 @@ function drawChart(el,candles,sym){const live=pxOf(sym);const pts=candles.map(c=
 async function drawOv(force){const sym=S.sym,tf=S.cTf,el=$('#wChart');if(!el)return;if(!S.chart[sym+tf])loading(el,'chart');try{const c=await loadChart(sym,tf,force);if(S.view!=='overview'||sym!==S.sym||tf!==S.cTf)return;drawChart(el,c,sym)}catch(e){if(e.message!=='unauthorized')errBox(el,e,()=>drawOv(true))}}
 function paintWin(){if(S.view!=='overview')return;paintTiles()}
 function paintTiles(){if(!S.loaded)return loading($('#wTiles'),'cards');const pk=winPick(S.sym),w=pk&&pk.w,l0=S.win.LIVE?.[S.sym],s=sigOf(S.sym),d=s?s.direction:'WAIT',adm=S.me?.role==='admin';
- const T=[['live','สัญญาณ',S.sym,`<span class="d-${d}">${d}</span>`],['news','News','ค้นหาสินทรัพย์ · ความน่าจะเป็น','วิเคราะห์'],['stock','วิเคราะห์หุ้น','รายตัว · กฎตายตัว',''],['settings','ตั้งค่า','ธีม · การแจ้งเตือน','']];
+ const T=[locked()?['live','สัญญาณ','เฉพาะสมาชิก Pro','🔒']:['live','สัญญาณ',S.sym,`<span class="d-${d}">${d}</span>`],['news','News','ค้นหาสินทรัพย์ · ความน่าจะเป็น','วิเคราะห์'],['stock','วิเคราะห์หุ้น','รายตัว · กฎตายตัว',''],['settings','ตั้งค่า','ธีม · การแจ้งเตือน','']];
  if(adm)T.push(['admin','จัดการ License Key','เฉพาะแอดมิน','']);
  $('#wTiles').innerHTML=T.map(([k,t,sub,v])=>`<button class="tile" data-v="${k}"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg></span><span><b>${t}</b><br><span class="t">${sub}</span></span><span class="tv">${v}</span></button>`).join('');
  $$('#wTiles .tile').forEach(b=>b.onclick=()=>go(b.dataset.v))}
 function renderOverview(){banners();const m=S.me||{};$('#wHi').textContent=greet()+(m.name?', '+m.name:'');
- $('#wSym').innerHTML=SYMS.map(x=>`<option${x===S.sym?' selected':''}>${x}</option>`).join('');$('#wSym').onchange=e=>setSym(e.target.value);
- S.cTf='M5';seg($('#wTf'),['M5','H1'],()=>S.cTf,v=>{S.cTf=v;lsSet('noar.ctf',v);drawOv(true)});$('#wPx').setAttribute('data-px',S.sym);
- const s=sigOf(S.sym),d=s?s.direction:'WAIT';$('#wFoot').innerHTML=`<span class="chip"><i class="dot" data-lv="${S.sym}"></i><span data-lt="${S.sym}">—</span></span><span>อัปเดต <b class="mono" data-at="${S.sym}">—</b></span><span>สัญญาณตอนนี้ <b class="d-${d}">${d}</b></span>`;
- paintTiles();paintWin();paintLive();drawOv();loadAllWin().then(paintWin).catch(()=>{})}
+ window.renderHome?.();$('#hMore').onclick=()=>go('news');
+ paintTiles();paintWin();paintLive();loadAllWin().then(paintWin).catch(()=>{})}
 function bindDetail(root){$$('[data-detail]',root).forEach(b=>b.onclick=()=>showSignal(b.dataset.detail))}
 async function showSignal(id){modal(skel());try{const r=await api('/api/signals/'+encodeURIComponent(id));if($('#dlg').open===false)return;const s=r.signal;const fx=n=>fxs(s.symbol||S.sym,n);
  modal(`<h3 style="margin-top:0">${badge(s.direction)} ${esc(s.symbol)} ${s.tf} ${stBadge(s.state)}</h3>${sigCard(s,false)}${kv('Strategy version',esc(s.strategy_version))}${kv('Origin',s.origin)}${kv('Zone',esc(s.zone_id))}
  <h4>Invalidation conditions</h4>${(s.invalidation_conditions||[]).map(x=>'<div class="mut">• '+esc(typeof x==='string'?x:JSON.stringify(x))+'</div>').join('')||'<div class="mut">—</div>'}
  <h4>State history</h4>${r.events.length?r.events.map(e=>`<div class="kv"><span>${esc(e.from_state||'—')} → ${esc(e.to_state)}</span><span class="mono mut">${tstr(e.ts)}${e.price!=null?' @ '+fx(e.price):''}${e.note?' · '+esc(e.note):''}</span></div>`).join(''):'<div class="mut">No state changes recorded.</div>'}`)}catch(e){toast('error','Signal',e.message)}}
-function renderLive(){banners();$('#lSym').innerHTML=SYMS.map(x=>`<option${x===S.sym?' selected':''}>${x}</option>`).join('');$('#lSym').onchange=e=>setSym(e.target.value);$('#lDot').dataset.lv=S.sym;$('#lLt').dataset.lt=S.sym;
+function renderLive(){const off=locked();$('.sigwrap').hidden=off;$('#proLock').hidden=!off;if(off){$('#lBig').innerHTML='';$('#pgD').textContent='';return}banners();$('#lSym').innerHTML=SYMS.map(x=>`<option${x===S.sym?' selected':''}>${x}</option>`).join('');$('#lSym').onchange=e=>setSym(e.target.value);$('#lDot').dataset.lv=S.sym;$('#lLt').dataset.lt=S.sym;
  $('#lBig').innerHTML=bigCard(S.sym);bindDetail($('#lBig'));paintLive();loadAllWin().then(()=>{const e=$('#lWin');if(S.view==='live'&&e)e.innerHTML=winLine(S.sym)}).catch(()=>{})}
 const outCls=o=>o==='WIN'?'b-win':o==='LOSS'?'b-loss':o==='OPEN'?'b-st':'b-void',outTxt=o=>o==='NOT_FILLED'||o==='TIMEOUT'?'VOID':o;
 const plTxt=p=>p?`<span class="mono ${p.value>=0?'pl-pos':'pl-neg'}">${f1(p.value)} ${p.unit}</span>`:'<span class="mut">—</span>';
@@ -550,17 +550,17 @@ async function renderAdmin(){if(S.me?.role!=='admin')return;const el=$('#kTable'
 function paintKeys(){const ks=S.keys||[],q=($('#kQ').value||'').toLowerCase(),st=$('#kSt').value,c=s=>ks.filter(k=>k.status===s).length;
  $('#kStats').innerHTML=[['Total keys',ks.length],['Active',c('ACTIVE')],['Not used yet',c('UNUSED')],['Expired',c('EXPIRED')]].map(([l,v])=>`<div class="card"><h3>${l}</h3><div class="big" style="font-size:24px">${v}</div></div>`).join('');
  const rows=ks.filter(k=>(!st||k.status===st)&&(!q||(k.key+' '+k.name+' '+k.note).toLowerCase().includes(q)));
- $('#kTable').innerHTML=rows.length?rows.map(k=>`<div class="krow"><div><span class="keycode">${esc(k.key)}</span><div>${esc(k.name||'—')}${k.note?` <span class="mut">· ${esc(k.note)}</span>`:''}</div><div class="mut" style="font-size:12px">Created ${dshort(k.created)} · First used ${dshort(k.activated)} · Expires ${k.expires?dshort(k.expires):'never'}</div></div><span class="badge ${KST[k.status]}">${k.status==='UNUSED'?'NOT USED':k.status}</span><div class="kact"><button class="btn" data-a="copy" data-k="${esc(k.key)}">Copy</button><button class="btn" data-a="edit" data-k="${esc(k.key)}">Edit</button><button class="btn" data-a="del" data-k="${esc(k.key)}">Delete</button></div></div>`).join(''):`<div class="state">${ks.length?'No keys match these filters.':'No license keys yet. Create the first one above.'}</div>`}
+ $('#kTable').innerHTML=rows.length?rows.map(k=>`<div class="krow"><div><span class="keycode">${esc(k.key)}</span>${k.plan==='pro'?' <span class="badge b-admin">PRO</span>':''}<div>${esc(k.name||'—')}${k.note?` <span class="mut">· ${esc(k.note)}</span>`:''}</div><div class="mut" style="font-size:12px">Created ${dshort(k.created)} · First used ${dshort(k.activated)} · Expires ${k.expires?dshort(k.expires):'never'}</div></div><span class="badge ${KST[k.status]}">${k.status==='UNUSED'?'NOT USED':k.status}</span><div class="kact"><button class="btn" data-a="copy" data-k="${esc(k.key)}">Copy</button><button class="btn" data-a="edit" data-k="${esc(k.key)}">Edit</button><button class="btn" data-a="del" data-k="${esc(k.key)}">Delete</button></div></div>`).join(''):`<div class="state">${ks.length?'No keys match these filters.':'No license keys yet. Create the first one above.'}</div>`}
 async function loadAudit(){const el=$('#kAudit');if(!el.innerHTML)loading(el,'table');try{const r=(await api('/api/admin/audit')).rows;el.innerHTML=r.length?r.slice(0,12).map(x=>`<div class="kv"><span><b>${esc(x.action)}</b> <span class="mut">${esc(x.target||'')}</span></span><span class="mono mut">${tstr(x.ts)}</span></div>`).join(''):'<div class="state">No activity yet.</div>'}catch(e){errBox(el,e,loadAudit)}}
 function editKey(k){const x=(S.keys||[]).find(y=>y.key===k);if(!x)return;
- modal(`<h3 style="margin-top:0">Edit key</h3><div class="keycode" style="margin-bottom:12px">${esc(x.key)}</div><div class="grid" style="gap:10px"><label class="fld"><span>Name</span><input type="text" id="eName" maxlength="40" value="${esc(x.name)}"></label><label class="fld"><span>Note</span><input type="text" id="eNote" maxlength="120" value="${esc(x.note)}"></label><label class="fld"><span>Expiry date (UTC)</span><input type="date" id="eExp" value="${x.expires?esc(x.expires.slice(0,10)):''}"></label><label class="kv"><span>No expiry</span><input type="checkbox" id="eNone" ${x.expires?'':'checked'}></label><div class="seg" id="eAdd" style="justify-self:start"><button type="button" data-d="7">+7 days</button><button type="button" data-d="30">+30 days</button><button type="button" data-d="365">+1 year</button></div><div class="mut" style="font-size:12px">Set a past date to disable the key. Active sessions end within about 20 seconds.</div><button class="btn pri" id="eSave">Save changes</button></div>`);
+ modal(`<h3 style="margin-top:0">Edit key</h3><div class="keycode" style="margin-bottom:12px">${esc(x.key)}</div><div class="grid" style="gap:10px"><label class="fld"><span>Name</span><input type="text" id="eName" maxlength="40" value="${esc(x.name)}"></label><label class="fld"><span>Note</span><input type="text" id="eNote" maxlength="120" value="${esc(x.note)}"></label><label class="fld"><span>Plan</span><select id="ePlan"><option value="normal">Normal</option><option value="pro" ${x.plan==='pro'?'selected':''}>Pro</option></select></label><label class="fld"><span>Expiry date (UTC)</span><input type="date" id="eExp" value="${x.expires?esc(x.expires.slice(0,10)):''}"></label><label class="kv"><span>No expiry</span><input type="checkbox" id="eNone" ${x.expires?'':'checked'}></label><div class="seg" id="eAdd" style="justify-self:start"><button type="button" data-d="7">+7 days</button><button type="button" data-d="30">+30 days</button><button type="button" data-d="365">+1 year</button></div><div class="mut" style="font-size:12px">Set a past date to disable the key. Active sessions end within about 20 seconds.</div><button class="btn pri" id="eSave">Save changes</button></div>`);
  $('#eAdd').onclick=e=>{const b=e.target.closest('button');if(!b)return;const base=Math.max(Date.now(),x.expires?Date.parse(x.expires):0);$('#eExp').value=new Date(base+Number(b.dataset.d)*864e5).toISOString().slice(0,10);$('#eNone').checked=false};
- $('#eSave').onclick=async()=>{try{const r=await post('/api/admin/keys/update',{key:k,name:$('#eName').value,note:$('#eNote').value,expires:$('#eNone').checked||!$('#eExp').value?null:$('#eExp').value});$('#dlg').close();S.keys=S.keys.map(y=>y.key===k?r.key:y);paintKeys();loadAudit();toast('success','Key updated',k)}catch(e){toast('error','Update failed',e.message)}}}
+ $('#eSave').onclick=async()=>{try{const r=await post('/api/admin/keys/update',{key:k,name:$('#eName').value,note:$('#eNote').value,plan:$('#ePlan').value,expires:$('#eNone').checked||!$('#eExp').value?null:$('#eExp').value});$('#dlg').close();S.keys=S.keys.map(y=>y.key===k?r.key:y);paintKeys();loadAudit();toast('success','Key updated',k)}catch(e){toast('error','Update failed',e.message)}}}
 async function delKey(k){if(!await confirmDlg('Delete key '+k+'? Anyone using it is signed out within about 20 seconds. This cannot be undone.'))return;try{await post('/api/admin/keys/delete',{key:k});S.keys=S.keys.filter(y=>y.key!==k);paintKeys();loadAudit();toast('success','Key deleted',k)}catch(e){toast('error','Delete failed',e.message)}}
 $('#kTable').onclick=e=>{const b=e.target.closest('button[data-a]');if(!b)return;const k=b.dataset.k,a=b.dataset.a;if(a==='copy')copy(k);else if(a==='edit')editKey(k);else if(a==='del')delKey(k)};
 ['kQ','kSt'].forEach(i=>$('#'+i).addEventListener('input',paintKeys));$('#kReload').onclick=renderAdmin;
 $('#kForm').onsubmit=async e=>{e.preventDefault();const n=Math.floor(Number($('#kCount').value));if(!(n>=1&&n<=20))return toast('error','Create key','Quantity must be between 1 and 20.');const d=$('#kDays').value;
- try{const r=await post('/api/admin/keys',{name:$('#kName').value,note:$('#kNote').value,days:d===''?null:Number(d),count:n});
+ try{const r=await post('/api/admin/keys',{name:$('#kName').value,note:$('#kNote').value,days:d===''?null:Number(d),count:n,plan:$('#kPlan').value});
   $('#kNew').innerHTML=`<div class="banner info" style="margin:12px 0 8px">Created ${r.created.length} key(s). Copy them now.</div>`+r.created.map(k=>`<div class="kv"><span class="keycode">${esc(k.key)}</span><button class="btn" data-a="copy" data-k="${esc(k.key)}">Copy</button></div>`).join('')+(r.created.length>1?'<button class="btn" id="kAll" style="margin-top:8px">Copy all</button>':'');
   $$('#kNew [data-a=copy]').forEach(b=>b.onclick=()=>copy(b.dataset.k));const all=$('#kAll');if(all)all.onclick=()=>copy(r.created.map(k=>k.key).join('\n'));
   $('#kName').value='';$('#kNote').value='';S.keys=[...r.created,...(S.keys||[])];paintKeys();loadAudit()}catch(err){toast('error','Create key',err.message)}};
@@ -571,7 +571,7 @@ function notifFor(e){const d=e.data;if(e.channel==='signal'&&e.type==='signal_co
  if(e.channel==='signal'&&e.type==='signal_update'){const m={ACTIVE:'entry_reached',TP1_HIT:'tp1',TP2_HIT:'tp2',TP3_HIT:'tp3',SL_HIT:'sl_hit',INVALIDATED:'invalidated'}[d.to];if(!m)return null;return{kind:m,level:m==='sl_hit'?'error':m==='invalidated'?'warning':m==='entry_reached'?'info':'success',title:d.symbol+' '+d.to.replace('_',' '),body:d.price==null?(d.note||''):'at '+d.price}}
  if(e.channel==='system'&&e.type==='feed_status'&&d.status!=='OK')return{kind:'feed_disconnected',level:'error',title:'Data feed problem',body:d.reason};
  return null}
-function wsConnect(){if(stopped||!S.ready)return;clearTimeout(S._rt);S.ws=retry?'reconnecting':'connecting';paintTop();
+function wsConnect(){if(locked()||stopped||!S.ready)return;clearTimeout(S._rt);S.ws=retry?'reconnecting':'connecting';paintTop();
  const q=new URLSearchParams({market:'1'});if(S.seq!=null&&S.instance){q.set('since',S.seq);q.set('instance',S.instance)}
  let sock;try{sock=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/live?'+q,['noar.v1'])}catch{return schedule()}
  ws=sock;let opened=false;
@@ -586,7 +586,7 @@ function schedule(){if(stopped)return;if(Date.now()-okAt>5000)retry++;else retry
 addEventListener('offline',()=>{S.ws='offline';paintTop()});addEventListener('online',()=>{if(!stopped){clearTimeout(S._rt);retry=0;wsConnect()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!stopped&&(!ws||ws.readyState>1)){clearTimeout(S._rt);wsConnect()}});
 const later=()=>{clearTimeout(renderT);renderT=setTimeout(paintTop,120)};
-let rfN=0;setInterval(()=>{if(!S.ready||stopped||document.hidden)return;rfN++;if(S.view==='overview')drawOv();if(S.ws==='open'&&rfN%3)return;refreshPx()},10000);
+let rfN=0;setInterval(()=>{if(!S.ready||stopped||document.hidden)return;rfN++;if(S.ws==='open'&&rfN%3)return;refreshPx()},10000);
 async function onEvent(m){if(m.channel==='market'){if(m.type==='tick'){S.ticks[m.data.symbol]=m.data;if(m.data.symbol===S.sym){S.tick=m.data;later()}paintLive(m.data.symbol)}return}
  if(m.seq!=null){if(S.seq!=null&&m.seq<=S.seq)return;S.seq=m.seq}
  const n=notifFor(m);if(n&&S.prefs[n.kind]!==false)toast(n.level,n.title,n.body);
@@ -596,13 +596,13 @@ async function onEvent(m){if(m.channel==='market'){if(m.type==='tick'){S.ticks[m
 
 function paintUserPop(){const m=S.me;if(!m)return;const adm=m.role==='admin';const nm=m.name||(adm?'Admin':'Member');
  $('#uAv').textContent=(nm.trim()[0]||'?').toUpperCase();
- $('#uPop').innerHTML=`<h4>${esc(nm)}</h4>`+kv('สถานะ · Role',adm?'<b class="warn">Admin</b>':'Member')+kv('หมดอายุ · Expires',m.expires?esc(String(m.expires).slice(0,10)):'ไม่มีวันหมดอายุ · Never')+(adm||!m.key?'':kv('License key','<span class="mono">'+esc(m.key)+'</span>'))+'<button class="btn" id="uOut">Sign out</button>';
+ $('#uPop').innerHTML=`<h4>${esc(nm)}</h4>`+kv('สถานะ · Role',adm?'<b class="warn">Admin</b>':m.plan==='pro'?'Pro':'Member')+kv('หมดอายุ · Expires',m.expires?esc(String(m.expires).slice(0,10)):'ไม่มีวันหมดอายุ · Never')+(adm||!m.key?'':kv('License key','<span class="mono">'+esc(m.key)+'</span>'))+'<button class="btn" id="uOut">Sign out</button>';
  const o=$('#uOut');if(o)o.onclick=()=>{closeUserPop();askSignOut()}}
 function closeUserPop(){const p=$('#uPop'),b=$('#uBtn');if(b)b.setAttribute('aria-expanded','false')}
 function toggleUserPop(){const p=$('#uPop'),b=$('#uBtn');const open=p.hidden;if(open)paintUserPop();p.hidden=!open;b.setAttribute('aria-expanded',String(open))}
 $('#uBtn').onclick=e=>{paintUserPop();go('user')};
 document.addEventListener('click',e=>{if(!e.target.closest('.uwrap'))closeUserPop()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeUserPop()});
-function paintUser(){const m=S.me;if(!m)return;const adm=m.role==='admin';paintUserPop();$$('#nav [data-admin]').forEach(e=>e.hidden=!adm);$('#tUser').innerHTML=`<span class="badge ${adm?'b-admin':'b-member'}">${adm?'ADMIN':'MEMBER'}</span><span class="hide-s">${esc(m.name||'')}</span>`}
+function paintUser(){const m=S.me;if(!m)return;const adm=m.role==='admin';paintUserPop();$$('#nav [data-admin]').forEach(e=>e.hidden=!adm);$('#tUser').innerHTML=`<span class="badge ${adm?'b-admin':'b-member'}">${adm?'ADMIN':m.plan==='pro'?'PRO':'MEMBER'}</span><span class="hide-s">${esc(m.name||'')}</span>`}
 async function signOut(){stopped=true;try{ws&&ws.close()}catch{}try{await fetch('/api/logout',{method:'POST'})}catch{}location.replace('/login')}
 async function askSignOut(){if(await confirmDlg('Sign out of NOAR-AI?'))signOut()}
 function start(){stopped=false;retry=0;S.hsFail=0;S.seq=null;S.instance=null;go(location.hash.slice(1)||'overview');loadAll();wsConnect()}
