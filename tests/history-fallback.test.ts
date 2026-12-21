@@ -46,7 +46,7 @@ test('gold history without TWELVEDATA_API_KEY loads from Yahoo by time window (w
   let job = await stepHistory(env as never, 'XAUUSD', { fetch: f as never, now: WED, pagesPerTick: 6 });
   for (let k = 0; k < 6 && !job!.done; k++) job = await stepHistory(env as never, 'XAUUSD', { fetch: f as never, now: WED, pagesPerTick: 6 });
   assert.equal(job!.error, null); assert.equal(job!.source, 'yahoo'); assert.ok(job!.stored > 2000, `stored ${job!.stored}`);
-  assert.ok(urls.every((u) => u.includes('period1=') && u.includes('period2=')));
+  assert.ok(urls.filter((u) => u.includes('yahoo')).every((u) => u.includes('period1=') && u.includes('period2=')));
   const wk = await env.DB.prepare("SELECT COUNT(*) AS n FROM candles WHERE symbol='XAUUSD' AND tf='M5' AND source='yahoo' AND CAST(strftime('%w', ts, 'unixepoch') AS INTEGER)=6").first<{ n: number }>();
   assert.equal(wk!.n, 0, 'no Saturday bars');
   assert.ok((await getJob(env as never, 'XAUUSD'))!.done);
@@ -78,4 +78,45 @@ test('backtest accepts the gold room override and stores it in the run rules', a
   const row = await env.DB.prepare('SELECT params_json AS p FROM backtest_runs ORDER BY created_at DESC LIMIT 1').first<{ p: string }>();
   assert.equal(JSON.parse(row!.p).rules.risk.minRoom, 2, 'override 0.4 x TP1 5.00 = 2.00');
   const bad = await startBacktest(env as never, { symbol: 'XAUUSD', overrides: { nonsense: 1 } }, WED); assert.equal(bad.ok, false);
+});
+
+/** Fake network: Binance klines for PAXGUSDT (24/7, price = gold + 3) and Yahoo chart windows (weekday gold only). */
+const goldNet = (calls: string[], now: number, binanceStatus = 200) => async (url: string) => {
+  calls.push(url); const u = new URL(url); const closed = (t: number) => { const d = new Date(t * 1000), dow = d.getUTCDay(); return dow === 6 || (dow === 5 && d.getUTCHours() >= 22) || (dow === 0 && d.getUTCHours() < 22); };
+  if (url.includes('binance')) {
+    if (binanceStatus !== 200) return { status: binanceStatus, json: async () => ({}) };
+    const rows: unknown[] = []; const lim = Number(u.searchParams.get('limit'));
+    for (let t = Math.ceil(Number(u.searchParams.get('startTime')) / 1000 / 300) * 300; rows.length < lim && t + 300 <= now; t += 300) { const x = 4003 + ((t / 300) % 30) / 10; rows.push([t * 1000, String(x), String(x + 0.6), String(x - 0.6), String(x + 0.1), '5']); }
+    return { status: 200, json: async () => rows };
+  }
+  const p1 = Number(u.searchParams.get('period1')), p2 = Number(u.searchParams.get('period2')); const ts: number[] = [], q = { open: [] as number[], high: [] as number[], low: [] as number[], close: [] as number[], volume: [] as number[] };
+  for (let t = Math.ceil(p1 / 300) * 300; t < p2 && t + 300 <= now; t += 300) { if (closed(t)) continue; const x = 4000 + ((t / 300) % 30) / 10; ts.push(t); q.open.push(x); q.high.push(x + 0.6); q.low.push(x - 0.6); q.close.push(x + 0.1); q.volume.push(1); }
+  return { status: 200, json: async () => ({ chart: { result: [{ timestamp: ts, indicators: { quote: [q] } }], error: null } }) };
+};
+const runGold = async (env: ReturnType<typeof mkEnv>, days: number, f: unknown) => {
+  await startHistory(env as never, 'XAUUSD', days, WED);
+  let job = await stepHistory(env as never, 'XAUUSD', { fetch: f as never, now: WED, pagesPerTick: 12 });
+  for (let k = 0; k < 40 && !job!.done && !job!.error; k++) job = await stepHistory(env as never, 'XAUUSD', { fetch: f as never, now: WED, pagesPerTick: 12 });
+  return job!;
+};
+
+test('gold history without a key: older than 55 days from Binance PAXGUSDT, the last 55 days from Yahoo, no weekend bars', async () => {
+  const env = mkEnv(); const calls: string[] = [];
+  const job = await runGold(env, 120, goldNet(calls, WED));
+  assert.equal(job.error, null); assert.equal(job.done, true);
+  assert.ok(calls.some((u) => u.includes('symbol=PAXGUSDT') && u.includes('interval=5m')), 'PAXGUSDT klines requested');
+  assert.ok(!calls.some((u) => u.includes('symbol=XAUUSDT')), 'never the perpetual');
+  const r = await env.DB.prepare("SELECT MIN(ts) AS a, COUNT(*) AS n FROM candles WHERE symbol='XAUUSD' AND tf='M5' AND source='yahoo'").first<{ a: number; n: number }>();
+  assert.ok(WED - r!.a > 100 * 86400, `history reaches back past 100 days (got ${Math.round((WED - r!.a) / 86400)})`); assert.ok(r!.n > 20000, `stored ${r!.n}`);
+  const wk = await env.DB.prepare("SELECT COUNT(*) AS n FROM candles WHERE symbol='XAUUSD' AND tf='M5' AND CAST(strftime('%w', ts, 'unixepoch') AS INTEGER)=6").first<{ n: number }>();
+  assert.equal(wk!.n, 0, 'PAXG trades on Saturday, gold does not: those bars are never stored');
+  assert.ok(calls.some((u) => u.includes('chart')) || calls.some((u) => u.includes('yahoo')), 'recent weeks asked from Yahoo');
+});
+
+test('gold history: Binance blocked (451) falls back to Yahoo only, never a silent 0 bars, even when 120 days were asked', async () => {
+  const env = mkEnv(); const calls: string[] = [];
+  const job = await runGold(env, 120, goldNet(calls, WED, 451));
+  assert.equal(job.error, null); assert.equal(job.done, true); assert.ok(job.stored > 5000, `stored ${job.stored}`);
+  const r = await env.DB.prepare("SELECT MIN(ts) AS a FROM candles WHERE symbol='XAUUSD' AND tf='M5'").first<{ a: number }>();
+  assert.ok(WED - r!.a <= 57 * 86400, 'only what Yahoo has (about 55 days)');
 });

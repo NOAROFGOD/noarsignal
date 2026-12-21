@@ -87,6 +87,8 @@ WS_MAX_CLIENTS = "200"         # hub refuses more sockets (503)
 WS_PING_SECONDS = "25"         # clients ping this often; told to them in the hello
 WS_IDLE_SECONDS = "90"         # a socket silent this long is closed (the sweep alarm runs every 60 s)
 FEED_MAX_AGE_SECONDS = "100"   # the feed job writes a health row every minute; silence beyond this = DATA FEED DISCONNECTED
+# Gold per-second dashboard price from Binance PAXGUSDT shifted by a measured basis (docs/GOLD_LIVE_PAXG.md). "0" = off. Signals never use it.
+GOLD_PAXG_TICK = "1"
 # --- Phase 13 tracking ---
 BACKTEST_BUDGET_MS = "20000"   # CPU/wall budget one cron tick may spend on a running backtest. Needs the Workers Paid plan (the free plan allows ~10 ms CPU per run).
 MAX_TRACK_BARS = "288"        # an entered signal still unresolved after this many M5 bars (24h) is closed as EXPIRED (MAX_HOLD)

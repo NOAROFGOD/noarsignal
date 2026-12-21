@@ -13,14 +13,17 @@ import { startBacktest } from '../backtest/run.ts';
  * Resumable: the job state lives in `settings` (key history.<SYMBOL>); every cron tick (and POST /api/feed/history) advances it by a few pages.
  *  - BTCUSD / EURUSD: Binance spot klines paged forward with startTime (free, no key, years of M5). Binance answers HTTP 451 from many Cloudflare
  *    data centres, so when every Binance host fails the SAME page is asked from Bitstamp (free, real USD pair) instead of giving up with 0 bars.
- *  - XAUUSD: Twelve Data time_series paged forward with start_date when TWELVEDATA_API_KEY is set (years). Without the key: Yahoo by time window,
- *    which only has about 60 days of M5, so the request is capped at MAX_YAHOO_DAYS and the job says so (note) instead of refusing.
+ *  - XAUUSD: Twelve Data time_series paged forward with start_date when TWELVEDATA_API_KEY is set (years). Without the key: the last MAX_YAHOO_DAYS days from Yahoo
+ *    (real spot gold, about 60 days of M5), and everything OLDER from Binance PAXGUSDT (free, no key, years of M5). PAXG is a gold-backed token, not spot gold:
+ *    it sits a few dollars off XAUUSD, so the series has one small step where the two sources meet. Fine for the relative zone / trend logic of a backtest,
+ *    not for judging exact fills. Each source is the fallback of the other (Binance blocked -> Yahoo only, i.e. the old 55-day behaviour).
  * M5 bars are stored; M15 and H1 are built in memory from COMPLETE buckets only (an incomplete bucket would be a wrong bar).
  * When the job reaches the present it starts one backtest over the stored range.
  */
 export const MAX_HISTORY_DAYS = 730;
 export const MAX_YAHOO_DAYS = 55;   // Yahoo keeps ~60 days of 5m bars; stay clear of the edge
 const KEY = (s: string) => `history.${s}`;
+const PAXG_HISTORY = SYMBOLS.XAUUSD.liveTick ?? 'PAXGUSDT';   // Binance spot gold-backed token: the free deep history for gold
 const PAGE_BINANCE = 996;          // divisible by 12 -> a page that starts on the hour ends on an hour
 const PAGE_TD = 4992;              // same, Twelve Data allows up to 5000 per request
 
@@ -62,7 +65,26 @@ async function fetchPage(env: HistoryEnv, symbol: SymbolId, cursor: number, to: 
     catch (e) { throw new ProviderError('unavailable', `binance: ${(blocked as Error)?.message ?? 'failed'}; bitstamp: ${(e as Error).message}`); }
   }
   const key = env.TWELVEDATA_API_KEY;
-  if (!key) return { candles: await fetchYahooWindow(symbol, 'M5', cursor, Math.min(to, cursor + PAGE_BINANCE * TF_SECONDS.M5), now, f), source: 'yahoo' };
+  if (!key) {
+    const yahoo = async () => { const start = Math.max(cursor, now - MAX_YAHOO_DAYS * 86400); return { candles: await fetchYahooWindow(symbol, 'M5', start, Math.min(to, start + PAGE_BINANCE * TF_SECONDS.M5), now, f), source: 'yahoo' }; };
+    const paxg = async () => {
+      let err: unknown = null;
+      for (const host of Object.values(BINANCE_SPOT_HOSTS)) {
+        try {
+          const res = await f(`${host}/api/v3/klines?symbol=${PAXG_HISTORY}&interval=5m&startTime=${cursor * 1000}&limit=${PAGE_BINANCE}`);
+          if (res.status === 429 || res.status === 418) throw new ProviderError('rate_limited', `HTTP ${res.status}`);
+          if (res.status >= 400) throw new ProviderError('unavailable', `HTTP ${res.status}`);
+          return { candles: parseKlines(await res.json(), symbol, 'M5', now), source: 'binance-paxg' };
+        } catch (e) { err = err ?? e; }
+      }
+      throw err;
+    };
+    const order = cursor >= now - MAX_YAHOO_DAYS * 86400 ? [yahoo, paxg] : [paxg, yahoo];   // recent weeks: real spot gold first; older: PAXG first
+    let first: unknown = null;
+    for (const get of order) { try { const r = await get(); if (r.candles.length) return r; } catch (e) { first = first ?? e; } }
+    if (first) throw first;
+    return { candles: [], source: 'yahoo' };
+  }
   const res = await f(`https://api.twelvedata.com/time_series?symbol=XAU/USD&interval=5min&start_date=${encodeURIComponent(fmtTd(cursor))}&outputsize=${PAGE_TD}&timezone=UTC&order=ASC&apikey=${encodeURIComponent(String(key))}`);
   if (res.status === 429) throw new ProviderError('rate_limited', 'HTTP 429');
   if (res.status >= 500) throw new ProviderError('unavailable', `HTTP ${res.status}`);
@@ -81,8 +103,7 @@ export async function startHistory(env: HistoryEnv, symbolIn: string, days: numb
   if (!Number.isInteger(days) || days < 7 || days > MAX_HISTORY_DAYS) return { ok: false, error: `days must be an integer between 7 and ${MAX_HISTORY_DAYS}` };
   let note: string | null = null;
   if (symbolIn === 'XAUUSD' && !env.TWELVEDATA_API_KEY && days > MAX_YAHOO_DAYS) {
-    days = MAX_YAHOO_DAYS;
-    note = `ทอง: ไม่มี TWELVEDATA_API_KEY จึงโหลดได้สูงสุด ${MAX_YAHOO_DAYS} วัน (Yahoo มีแท่ง M5 ราว 60 วัน) · for more history set the secret TWELVEDATA_API_KEY`;
+    note = `ทอง: ไม่มี TWELVEDATA_API_KEY · ${MAX_YAHOO_DAYS} วันล่าสุดใช้ Yahoo (ทองจริง) ส่วนที่เก่ากว่านั้นใช้ Binance PAXGUSDT (ฟรี ย้อนหลังได้หลายปี ราคาต่างจากทองสปอตไม่กี่ดอลลาร์) · ถ้า Binance ถูกบล็อกจะได้เฉพาะ Yahoo ราว ${MAX_YAHOO_DAYS} วัน`;
   }
   const to = Math.floor(now / 3600) * 3600, from = Math.floor((now - days * 86400) / 3600) * 3600;
   const job: HistoryJob = { symbol: symbolIn, from, to, cursor: from, done: false, stored: 0, pages: 0, error: null, backtestId: null, source: undefined, note };

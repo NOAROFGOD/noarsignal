@@ -25,6 +25,8 @@ The old rule engine (M15 zone gates, PA/S&D/MTF modules, `signal.ts`) is **delet
 BTCUSD and EURUSD from **Binance** (BTCUSDT / EURUSDT); when Binance answers HTTP 451 / 403 (region-blocked from the Cloudflare data centre) the feed and the history loader fall back to **Bitstamp** (real USD pair), then Yahoo (live only). XAUUSD from **Twelve Data**, or Yahoo when there is no key (history: about 55 days). M15 / H1 / H4 are built from the M5 bars.
 Bitstamp / Binance USDT differ by a small basis: the series can step slightly at the moment the source changes.
 
+* Gold dashboard price every second: PAXGUSDT + measured basis, display only (see `docs/GOLD_LIVE_PAXG.md`). Gold history without a Twelve Data key: Yahoo (last 55 days) + PAXGUSDT (older).
+
 ## History and win rate (ดูย้อนหลัง)
 * Page **History**: per market and for *today / 7 days / 30 days / all*: number of trades, wins, losses, win rate; BUY vs SELL; with-trend vs counter-trend; day by day. Source selector: LIVE + PAPER, LIVE, PAPER or **BACKTEST**.
 * Backtest: Admin → "โหลดข้อมูลย้อนหลัง" loads M5 history (BTC / EUR free from Binance, gold needs `TWELVEDATA_API_KEY`) and then replays the *same engine and the same tracker* over it. Trades are stored with origin `BACKTEST` and never mixed with live numbers. API: `GET /api/history/summary?origin=BACKTEST`.

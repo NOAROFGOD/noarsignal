@@ -420,10 +420,10 @@ function banners(){let b='';if(S.ws==='offline')b='<div class="banner">ออฟ
  if(S.loadErr.length)b+=`<div class="banner">โหลดข้อมูลบางส่วนไม่สำเร็จ: ${esc(S.loadErr.join('; '))} <button class="btn" id="rl">Reload</button></div>`;
  S._bk=S.ws+'|'+S.loadErr.join();$('#staleBanner').innerHTML=b;if($('#rl'))$('#rl').onclick=loadAll}
 function bannerSync(){if(S._bk!==S.ws+'|'+S.loadErr.join())banners()}
-function pxOf(sym){const c=[],t=S.ticks[sym];if(t&&t.bid!=null)c.push({v:t.bid,at:t.sentAt||Math.floor(Date.now()/1000)});
+function pxOf(sym){const c=[],t=S.ticks[sym];if(t&&t.bid!=null)c.push({v:t.bid,at:t.sentAt||Math.floor(Date.now()/1000),src:t.source});
  const lt=S.status?.symbols?.[sym]?.lastTick,lv=lt?(lt.bid??lt.price):null;if(lv!=null)c.push({v:lv,at:lt.sentAt||lt.updatedAt||0});
  const l=S.last[sym];if(l)c.push({v:l.c,at:l.closed?l.ts+300:l.ts});return c.sort((a,b)=>b.at-a.at)[0]||null}
-function liveOf(sym,p){if(!p)return['wait','รอข้อมูล'];const age=Date.now()/1000-p.at;if(STREAMED[sym])return age<=15?['ok','LIVE']:['bad','ล่าช้า'];return age<=420?['ok','M5 FEED']:['wait','ไม่มีข้อมูลใหม่']}
+function liveOf(sym,p){if(!p)return['wait','รอข้อมูล'];const age=Date.now()/1000-p.at;if(sym==='XAUUSD'&&p.src==='paxg'&&age<=15)return['ok','LIVE'];if(STREAMED[sym])return age<=15?['ok','LIVE']:['bad','ล่าช้า'];return age<=420?['ok','M5 FEED']:['wait','ไม่มีข้อมูลใหม่']}
 function sigOf(sym){const s=(S.sigAll[sym]||[]).find(x=>x.origin==='LIVE');if(!s||!ACTIVE_ST.includes(s.state))return null;if(['CONFIRMED','WAITING'].includes(s.state)&&s.expires_at<Date.now()/1000)return null;return s}
 const UNIT={XAUUSD:'pips',BTCUSD:'points',EURUSD:'pips'};
 S.win={};S.winAt={};S.chart={};S.cTf=pick(lsGet('noar.ctf','M5'),['M5','H1'],'M5');S.hist=[];S.hLoaded=false;

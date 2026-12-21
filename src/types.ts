@@ -32,6 +32,7 @@ export interface Env {
   
   WS_MAX_CLIENTS?: string; WS_IDLE_SECONDS?: string; WS_PING_SECONDS?: string; FEED_MAX_AGE_SECONDS?: string;
   MAX_TRACK_BARS?: string;
+  GOLD_PAXG_TICK?: string;     // "0" turns off the per-second gold price from PAXGUSDT (default on)
   BACKTEST_BUDGET_MS?: string;
 }
 
