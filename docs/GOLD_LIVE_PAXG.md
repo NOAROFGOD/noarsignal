@@ -21,8 +21,9 @@ Gold (`XAUUSD` in the app) no longer uses Twelve Data or Yahoo. Everything for g
 * **PAXG is not spot gold.** It sits a few dollars above or below a broker's XAUUSD and the gap drifts. Entry / SL / TP in a signal are **PAXG prices**.
   If you trade the signal on a broker's gold, shift by the gap you see between PAXGUSDT and your broker (check it before you enter).
 * Thin PAXG liquidity (Asian night) can print wicks that spot gold does not have. Spread is PAXG's own, not your broker's.
-* If Binance answers HTTP 451 from the Worker's region there is **no fallback** for gold (Bitstamp / Yahoo do not carry PAXG, and a different gold series is never mixed in).
-  See `/api/system/status` -> `stream.lastError`; BTC / EUR still fall back to Bitstamp.
+* If Binance REST answers HTTP 451 from the Worker's region, gold falls back to the real **PAXG/USD** markets: Coinbase (live + history, 300 bars a request) then Kraken (live only, newest 720 bars).
+  Their price is USD, Binance's is USDT, so the series can have a small step where the source changes. Yahoo / Bitstamp are never used for gold (no PAXG / different series).
+  See `/api/system/status` -> `stream.lastError`.
 * Old XAUUSD candles from Yahoo / Twelve Data stay in the database but nothing reads them (different price level). Press "load history" for XAUUSD again to build the PAXG series.
 
 ## Upgrading an existing deployment

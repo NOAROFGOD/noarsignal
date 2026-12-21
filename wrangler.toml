@@ -50,7 +50,7 @@ ALLOWED_ORIGINS = "https://noarsignal.novaahack.workers.dev"
 # Candles come from a polled free feed (cron every minute, bars trusted 15 s after close), so a fresh M5 can be ~75 s old when analysed.
 STALE_CANDLE_SECONDS = "300"
 # DATA: every market, gold included, comes from Binance spot over the PriceStream WebSocket (XAUUSD = PAXGUSDT, BTCUSD = BTCUSDT, EURUSD = EURUSDT).
-# No Twelve Data, no Yahoo, no API key. The cron below only backfills bars the socket missed. Gold prices (candles, signals, SL / TP) are PAXG's, not a broker's: see docs/GOLD_LIVE_PAXG.md.
+# No Twelve Data, no Yahoo, no API key (if Binance REST is blocked, gold falls back to Coinbase then Kraken PAXG-USD). The cron below only backfills bars the socket missed. Gold prices (candles, signals, SL / TP) are PAXG's, not a broker's: see docs/GOLD_LIVE_PAXG.md.
 # --- Strategy v7.1 (docs/STRATEGY.md): M5 entries, H4 -> H1 -> M15 top-down, many trades ---
 # FIXED RISK on gold: SL = 1000 points (1 point = 0.01 -> 10.00 USD); TP1 = 500 points (0.5R), TP2 = 1000 points (1R). TP2 is final.
 TP_RR = "0.5,1"

@@ -17,10 +17,15 @@ const bars = (tf: Timeframe, now: number, n = 60) => {
     const o = price(ts), c = price(ts + step(tf)); return { ts, o, c, h: Math.max(o, c) + 0.1, l: Math.min(o, c) - 0.1 };
   });
 };
-interface World { now: number; binance: 'ok' | 451 | 429 }
+interface World { now: number; binance: 'ok' | 451 | 429; coinbase?: 'ok' | 451 }
 const fakeFetch = (w: World, urls: string[] = []) => async (url: string) => {
   urls.push(url);
   const tf = (u: string): Timeframe => /interval=5m/.test(u) ? 'M5' : /interval=15m/.test(u) ? 'M15' : 'H1';
+  if (url.includes('coinbase.com')) {                             // Coinbase rows: [time, low, high, open, close, volume], newest first
+    if (w.coinbase !== 'ok') return { status: 451, json: async () => ({}) };
+    return { status: 200, json: async () => bars(tf(url.replace('granularity=300', 'interval=5m')), w.now).map((b) => [b.ts, b.l, b.h, b.o, b.c, 1]).reverse() };
+  }
+  if (url.includes('kraken.com')) return { status: 451, json: async () => ({}) };
   if (w.binance !== 'ok') return { status: w.binance, json: async () => ({}) };
   return { status: 200, json: async () => bars(tf(url), w.now).map((b) => [b.ts * 1000, String(b.o), String(b.h), String(b.l), String(b.c), '1']) };
 };
@@ -65,12 +70,16 @@ test('no cross-check any more: an old unresolved gold discrepancy is cleared so 
   assert.equal(s.db.count('feed_discrepancies', 'resolved=0'), 0);
 });
 
-test('Binance blocked (451) / rate-limited (429) = failure recorded, nothing stored or queued, no other gold source is tried', async () => {
+test('Binance blocked (451): gold falls back to Coinbase PAXG-USD and keeps flowing; Coinbase + Kraken blocked too = failure recorded, nothing stored', async () => {
+  const a = setup({ binance: 451, coinbase: 'ok' }); const ra = await a.run();
+  assert.ok(ra.ok, JSON.stringify(ra.errors)); assert.equal(ra.queued, true);
+  assert.ok(a.urls.some((u) => u.includes('api.exchange.coinbase.com/products/PAXG-USD/candles')));
+  assert.equal(a.db.count('candles', "symbol='XAUUSD' AND source='binance' AND tf='M5'") > 0, true, 'stored as the one gold series');
   for (const code of [451, 429] as const) {
-    const a = setup({ binance: code }); const ra = await a.run();
-    assert.ok(!ra.ok); assert.equal(a.db.count('candles'), 0); assert.equal(a.queued.length, 0);
-    assert.equal((a.db.raw.prepare('SELECT ok FROM provider_health WHERE provider=\'feed\'').get() as { ok: number }).ok, 0, 'watchdog sees the provider failing');
-    assert.ok(ra.errors.length > 0); assert.ok(a.urls.every((u) => u.includes('binance.')  || u.includes('binance.vision')), 'no Yahoo / Bitstamp / Twelve Data request for gold');
+    const b = setup({ binance: code, coinbase: undefined }); const rb = await b.run();
+    assert.ok(!rb.ok); assert.equal(b.db.count('candles'), 0); assert.equal(b.queued.length, 0);
+    assert.equal((b.db.raw.prepare('SELECT ok FROM provider_health WHERE provider=\'feed\'').get() as { ok: number }).ok, 0, 'watchdog sees the provider failing');
+    assert.ok(b.urls.every((u) => /binance|coinbase|kraken/.test(u)), 'no Yahoo / Bitstamp / Twelve Data request for gold');
   }
 });
 

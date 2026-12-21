@@ -4,6 +4,7 @@ import { ProviderError, type FetchLike } from '../providers/types.ts';
 import { yahoo } from '../providers/yahoo.ts';
 import { binanceSpot } from '../providers/binance.ts';
 import { bitstamp } from '../providers/bitstamp.ts';
+import { coinbasePaxg, krakenPaxg } from '../providers/paxg-alt.ts';
 import { STREAMED, TFS, primarySource, profile, type SymbolId } from '../symbols.ts';
 import { WINDOW } from '../pipeline.ts';
 
@@ -34,8 +35,9 @@ let shared: { m: { binance: ProviderManager; paxg: ProviderManager } } | null = 
 const build = (f: FetchLike, sl: (ms: number) => Promise<void>) => ({
   // BTCUSD / EURUSD: when both Binance hosts are region-blocked (HTTP 451): Bitstamp (real USD pair, 1000 bars per request), then Yahoo.
   binance: new ProviderManager([binanceSpot('binance-spot'), binanceSpot('binance-vision'), bitstamp(), yahoo('yahoo-spot')], f, sl),
-  // XAUUSD = PAXGUSDT: Binance only. Bitstamp / Yahoo have no PAXG, and a different gold series must never be mixed into the stored one. Own manager, so a refusal here never cools down the BTC / EUR fallbacks.
-  paxg: new ProviderManager([binanceSpot('binance-spot'), binanceSpot('binance-vision')], f, sl),
+  // XAUUSD = PAXG: Binance PAXGUSDT first; when Binance REST is region-blocked (HTTP 451) the real PAXG/USD markets of Coinbase, then Kraken. Never Yahoo / Bitstamp (spot gold or no PAXG).
+  // Own manager, so a refusal here never cools down the BTC / EUR fallbacks.
+  paxg: new ProviderManager([binanceSpot('binance-spot'), binanceSpot('binance-vision'), coinbasePaxg(), krakenPaxg()], f, sl),
 });
 function managers(deps: FeedDeps) {
   if (deps.fetch) return build(deps.fetch, deps.sleep ?? realSleep);   // tests: fresh state, no network

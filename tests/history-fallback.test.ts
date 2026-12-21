@@ -92,9 +92,18 @@ test('gold history is PAXGUSDT only: 120 days from Binance, stored as the Binanc
   assert.ok((await getJob(env as never, 'XAUUSD'))!.done);
 });
 
-test('gold history: Binance blocked (451) is an honest error that keeps its cursor, never a silent 0 bars and never another series', async () => {
+test('gold history: Binance blocked (451) continues from Coinbase PAXG-USD; with Coinbase blocked too it is an honest error that keeps its cursor', async () => {
+  const cb = (calls: string[], now: number) => async (url: string) => {
+    calls.push(url); if (url.includes('binance')) return { status: 451, json: async () => ({}) };
+    const u = new URL(url); const st = Date.parse(u.searchParams.get('start')!) / 1000, en = Date.parse(u.searchParams.get('end')!) / 1000; const rows: number[][] = [];
+    for (let t = st; t < en && t + 300 <= now; t += 300) { const x = 4000 + ((t / 300) % 30) / 10; rows.push([t, x - 0.6, x + 0.6, x, x + 0.1, 1]); }
+    return { status: 200, json: async () => rows.reverse() };
+  };
   const env = mkEnv(); const calls: string[] = [];
-  const job = await runGold(env, 120, goldNet(calls, WED, 451));
-  assert.equal(job.done, false); assert.match(job.error!, /PAXGUSDT|451/); assert.equal(job.stored, 0); assert.equal(job.cursor, job.from);
-  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM candles WHERE symbol='XAUUSD'").first<{ n: number }>())!.n, 0);
+  const job = await runGold(env, 30, cb(calls, WED));
+  assert.equal(job.error, null); assert.equal(job.done, true); assert.equal(job.source, 'coinbase'); assert.ok(job.stored > 2000, `stored ${job.stored}`);
+  assert.ok(calls.filter((u) => !u.includes('binance')).every((u) => u.includes('products/PAXG-USD/candles') && u.includes('granularity=300')), 'only Coinbase PAXG-USD after Binance');
+  assert.equal((await env.DB.prepare("SELECT COUNT(*) AS n FROM candles WHERE symbol='XAUUSD' AND source!='binance'").first<{ n: number }>())!.n, 0);
+  const env2 = mkEnv(); const job2 = await runGold(env2, 120, async () => ({ status: 451, json: async () => ({}) }));
+  assert.equal(job2.done, false); assert.match(job2.error!, /PAXGUSDT|451/); assert.equal(job2.stored, 0); assert.equal(job2.cursor, job2.from);
 });

@@ -2,6 +2,7 @@ import { TF_SECONDS, type Candle, type Timeframe } from '../types.ts';
 import { ProviderError, type FetchLike } from '../providers/types.ts';
 import { BINANCE_SPOT_HOSTS, parseKlines } from '../providers/binance.ts';
 import { fetchBitstampWindow } from '../providers/bitstamp.ts';
+import { fetchCoinbaseWindow, COINBASE_MAX } from '../providers/paxg-alt.ts';
 import { SYMBOLS, isSymbol, type SymbolId } from '../symbols.ts';
 import { store, type FeedEnv } from './feed-ingest.ts';
 import { startBacktest } from '../backtest/run.ts';
@@ -12,7 +13,7 @@ import { startBacktest } from '../backtest/run.ts';
  *  - BTCUSD / EURUSD: Binance spot klines paged forward with startTime (free, no key, years of M5). Binance answers HTTP 451 from many Cloudflare
  *    data centres, so when every Binance host fails the SAME page is asked from Bitstamp (free, real USD pair) instead of giving up with 0 bars.
  *  - XAUUSD: the same Binance spot klines, market PAXGUSDT (a gold-backed token; free, no key, years of M5). Twelve Data and Yahoo are not used. Bitstamp has no PAXG, so
- *    if both Binance hosts are blocked the job records the error and retries; it never fills gold with a different series.
+ *    if both Binance hosts are blocked (HTTP 451) the same window comes from Coinbase PAXG-USD (300 bars a page, so slower). Never Yahoo.
  * M5 bars are stored; M15 and H1 are built in memory from COMPLETE buckets only (an incomplete bucket would be a wrong bar).
  * When the job reaches the present it starts one backtest over the stored range.
  */
@@ -51,7 +52,10 @@ async function fetchPage(symbol: SymbolId, cursor: number, now: number, f: Fetch
       return { candles: parseKlines(await res.json(), symbol, 'M5', now), source: 'binance' };
     } catch (e) { blocked = blocked ?? e; }
   }
-  if (symbol === 'XAUUSD') throw new ProviderError('unavailable', `binance (PAXGUSDT): ${(blocked as Error)?.message ?? 'failed'}`);   // no PAXG anywhere else
+  if (symbol === 'XAUUSD') {   // Binance blocked: the real PAXG/USD market of Coinbase (300 bars per page, any window). Bitstamp / Yahoo have no PAXG.
+    try { return { candles: await fetchCoinbaseWindow(symbol, 'M5', cursor, COINBASE_MAX, now, f), source: 'coinbase' }; }
+    catch (e) { throw new ProviderError('unavailable', `binance (PAXGUSDT): ${(blocked as Error)?.message ?? 'failed'}; coinbase (PAXG-USD): ${(e as Error).message}`); }
+  }
   // Both Binance hosts failed (typically HTTP 451 from this data centre): the same window from Bitstamp, so the backtest never starts with 0 bars.
   try { return { candles: await fetchBitstampWindow(symbol, 'M5', cursor, PAGE_BINANCE, now, f), source: 'bitstamp' }; }
   catch (e) { throw new ProviderError('unavailable', `binance: ${(blocked as Error)?.message ?? 'failed'}; bitstamp: ${(e as Error).message}`); }
@@ -78,7 +82,7 @@ export async function startHistory(env: HistoryEnv, symbolIn: string, days: numb
 export async function stepHistory(env: HistoryEnv, symbol: SymbolId, deps: HistoryDeps = {}): Promise<HistoryJob | null> {
   const now = deps.now ?? Math.floor(Date.now() / 1000); const f = deps.fetch ?? realFetch;
   const job = await getJob(env, symbol); if (!job || job.done) return job;
-  for (let p = 0; p < (deps.pagesPerTick ?? 2); p++) {
+  for (let p = 0; p < (deps.pagesPerTick ?? (symbol === 'XAUUSD' ? 5 : 2)); p++) {
     try {
       const got = await fetchPage(symbol, job.cursor, now, f); job.source = got.source;
       const page = got.candles.filter((c) => c.ts >= job.cursor && c.ts < job.to);

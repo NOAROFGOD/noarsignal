@@ -157,3 +157,13 @@ test('Binance REST blocked on both hosts (451): BTCUSD history is backfilled fro
   const n = await db.prepare("SELECT COUNT(*) AS n FROM candles WHERE symbol='BTCUSD' AND tf='M5' AND source='binance'").first<{ n: number }>();
   assert.ok((n?.n ?? 0) > 0, 'stored under the symbol\'s own series so the chart and engine read it');
 });
+
+test('PAXG fallback parsers: Coinbase (newest first, glitch rows dropped) and Kraken (forming bar open)', async () => {
+  const { parseCoinbase, parseKraken } = await import('../src/providers/paxg-alt.ts');
+  const t = Math.floor(NOW / 300) * 300 - 600;
+  const cb = parseCoinbase([[t + 300, 3999, 4001, 4000, 4000.5, 2], [t, 3998, 4000, 3999, 3999.5, 1], [t - 300, 4005, 4001, 4002, 4003, 1], [t + 7, 1, 1, 1, 1, 1]], 'XAUUSD', 'M5', t + 700);
+  assert.deepEqual(cb.map((c) => c.ts), [t, t + 300], 'sorted, glitch (low > high) and misaligned rows dropped'); assert.equal(cb[0].o, 3999); assert.equal(cb[0].h, 4000); assert.equal(cb[1].closed, true);
+  const kr = parseKraken({ error: [], result: { PAXGUSD: [[t, '3999', '4000', '3998', '3999.5', '3999', '1', 3], [t + 300, '4000', '4001', '3999', '4000.5', '4000', '2', 4]], last: t } }, 'XAUUSD', 'M5', t + 400);
+  assert.equal(kr.length, 2); assert.equal(kr[0].closed, true); assert.equal(kr[1].closed, false); assert.equal(kr[0].source, 'kraken');
+  assert.throws(() => parseKraken({ error: ['EQuery:Unknown asset pair'] }, 'XAUUSD', 'M5', t));
+});
