@@ -18,6 +18,7 @@ import { getJob, historyTick, startHistory, stepHistory, MAX_HISTORY_DAYS } from
 import { createKeys, deleteKey, KeyError, listKeys, updateKey } from './lib/keys.ts';
 import { extractLiveToken, originAllowed } from './realtime/protocol.ts';
 import { analyzeSymbol, searchNews, NewsError, normalizeQuery } from './lib/news.ts';
+import { worldBrief, companyReport } from './lib/intel.ts';
 import type { AnalysisJob, Env, Role } from './types.ts';
 
 export { LiveHub, PriceStream };
@@ -184,6 +185,17 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const sym = normalizeQuery(url.searchParams.get('symbol') ?? ''); if (!sym) return json({ error: 'สัญลักษณ์ไม่ถูกต้อง' }, 422, cors);
     try { return json(await analyzeSymbol(sym, (u, i) => fetch(u, i)), 200, cors); }
     catch (e) { if (e instanceof NewsError) return json({ error: e.message }, e.status, cors); throw e; }
+  }
+
+  if ((url.pathname === '/api/intel/world' || url.pathname === '/api/intel/company') && req.method === 'GET') {
+    if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
+    if (!newsLimiter.allow(ip)) return json({ error: 'rate limited' }, 429, { ...cors, 'retry-after': '30' });
+    const f = (u: string, o?: RequestInit) => fetch(u, o);
+    try {
+      if (url.pathname === '/api/intel/world') return json(await worldBrief(f), 200, cors);
+      const sym = normalizeQuery(url.searchParams.get('symbol') ?? ''); if (!sym) return json({ error: 'สัญลักษณ์ไม่ถูกต้อง' }, 422, cors);
+      return json(await companyReport(sym, f), 200, cors);
+    } catch (e) { if (e instanceof NewsError) return json({ error: e.message }, e.status, cors); throw e; }
   }
 
   // ---- Phase 14: historical backtests. Results live in their own tables and are never merged with LIVE/PAPER numbers. ----

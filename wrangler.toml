@@ -65,6 +65,7 @@ COOLDOWN_BARS = "6"                    # the same zone is not fired again for th
 HOLD_BARS = "120"                      # with-trend trades are closed as MAX_HOLD after 120 M5 bars (10 h)
 COUNTER_TREND_MAX_HOLD_BARS = "36"     # counter-trend (only at a key H4 / H1 zone): short in and out, 36 M5 bars (3 h)
 CT_MIN_ZONE_STRENGTH = "35"            # a counter-trend trade needs an H1 / H4 zone at least this strong
+MIN_ROOM_TP1 = "1.0"                   # gold: a strong opposing zone closer than this many TP1 distances (5.00 = 500 points) blocks the entry. 0.4 = the old rule ($2). 0 = off
 CHASE_ATR = "1.0"                      # never chase: skip when the signal candle closed more than 1 ATR beyond the zone
 # BTCUSD / EURUSD: stop = SL_ATR_MULT x M5 ATR(14), kept between MIN and MAX % of the entry price. TP1 / TP2 = 0.5R / 1R of that stop.
 # PLACEHOLDERS (my assumption, not calibrated): check them against real BTC / EUR bars before trading on them.

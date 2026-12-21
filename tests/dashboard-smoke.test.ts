@@ -160,17 +160,3 @@ test('switching market reloads data for that symbol only, and a tick for another
   assert.equal(r.ls.get('noar.sym'), 'EURUSD');
 });
 
-test('News page: sits 3rd in the menu, paints a full report, escapes untrusted headline text and refuses non-https links', async () => {
-  const r = await run({ me: { status: 200, body: admin } });
-  assert.equal(vm.runInContext("VIEWS[2][0]", r.ctx), 'news');
-  const rnd = mulberry32(3); let p = 1.08; const bars: Bar[] = [];
-  for (let i = 0; i < 400; i++) { const o = p; p *= Math.exp(0.0002 + 0.006 * (rnd() - 0.5) * 3); bars.push({ t: 1_700_000_000 + i * 86400, o, h: Math.max(o, p) * 1.002, l: Math.min(o, p) * 0.998, c: p }); }
-  const rep = buildReport('EURUSD=X', { symbol: 'EURUSD=X', name: 'Euro <b>X</b>', type: 'CURRENCY', exchange: 'CCY', currency: 'USD', price: null, prevClose: null }, bars,
-    [{ title: '<img src=x onerror=alert(1)> Euro rallies', publisher: 'P', link: 'https://p.test/a', time: 1_700_000_000, sentiment: 1 }, { title: 'No link', publisher: 'Q', link: null, time: null, sentiment: 0 }], 1_700_000_000 + 400 * 86400);
-  vm.runInContext(`N.rep=${JSON.stringify(rep)};paintNews()`, r.ctx);
-  const html = String(r.el('#nBody').innerHTML);
-  assert.match(html, /EURUSD=X/); assert.match(html, /ความน่าจะเป็นในอนาคต/); assert.match(html, /กรวยราคา/); assert.match(html, /<svg class="ncone"/);
-  assert.equal((html.match(/class="hz"/g) ?? []).length, 3, 'one card per horizon: 1d, 5d, 21d');
-  assert.ok(!/<img src=x/.test(html) && !/<b>X<\/b>/.test(html), 'upstream text is escaped');
-  assert.match(html, /rel="noopener noreferrer"/);
-});

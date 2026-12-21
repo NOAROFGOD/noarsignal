@@ -44,7 +44,7 @@ test('history: provider failure is recorded and retried, gold needs a Twelve Dat
   const env = mkEnv(); await startHistory(env as never, 'EURUSD', 30, NOW);
   const bad = await stepHistory(env as never, 'EURUSD', { fetch: async () => ({ status: 451, json: async () => ({}) }), now: NOW });
   assert.equal(bad!.done, false); assert.match(bad!.error!, /unavailable|HTTP 451/); assert.equal(bad!.cursor, bad!.from, 'nothing skipped');
-  const gold = await startHistory(env as never, 'XAUUSD', 90, NOW); assert.equal(gold.ok, false); assert.match((gold as { error: string }).error, /TWELVEDATA_API_KEY/);
+  const gold = await startHistory(env as never, 'XAUUSD', 90, NOW); assert.equal(gold.ok, true, 'gold without a key is no longer refused: it loads what Yahoo has'); const gj = (gold as { job: { from: number; to: number; note: string } }).job; assert.equal(Math.round((gj.to - gj.from) / 86400), 55, 'capped at 55 days'); assert.match(gj.note, /TWELVEDATA_API_KEY/);
   assert.equal((await startHistory(env as never, 'BTCUSD', 5, NOW)).ok, false); assert.equal((await startHistory(env as never, 'BTCUSD', 5000, NOW)).ok, false); assert.equal((await startHistory(env as never, 'DOGE', 30, NOW)).ok, false);
   const withKey = mkEnv({ TWELVEDATA_API_KEY: 'k' }); assert.equal((await startHistory(withKey as never, 'XAUUSD', 90, NOW)).ok, true);
 });

@@ -69,3 +69,19 @@ export function yahoo(id: string = YAHOO_ID): MarketProvider {
     },
   };
 }
+
+/**
+ * History by explicit time window (period1 / period2), for the backfill of a symbol that has no better source (gold without a Twelve Data key).
+ * Yahoo serves 5m bars only for the last ~60 days, so older windows are refused by Yahoo (HTTP 422) and surface as an error, never as "no data".
+ * An answer with no usable bar is an EMPTY list (a closed-market window); every other failure throws.
+ */
+export async function fetchYahooWindow(symbol: string, tf: Timeframe, from: number, to: number, nowTs: number, f: FetchLike): Promise<Candle[]> {
+  const y = TICKERS[symbol]; if (!y) throw new ProviderError('bad_data', 'unsupported symbol');
+  const res = await f(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(y.ticker)}?interval=${INTERVAL[tf]}&period1=${from}&period2=${to}&includePrePost=false`,
+    { headers: { 'user-agent': 'Mozilla/5.0 (compatible; noar-ai)', accept: 'application/json' } });
+  if (res.status === 429) throw new ProviderError('rate_limited', 'HTTP 429');
+  if (res.status === 401 || res.status === 403) throw new ProviderError('auth', `HTTP ${res.status}`);
+  if (res.status >= 400) throw new ProviderError('unavailable', `HTTP ${res.status} (Yahoo serves 5m history for about 60 days only)`);
+  try { return parseChart(await res.json(), symbol, tf, nowTs, 1_000_000, y.digits); }
+  catch (e) { if (e instanceof ProviderError && e.message === 'no usable candles') return []; throw e; }
+}

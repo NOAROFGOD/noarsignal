@@ -11,7 +11,7 @@ import type { SigRow } from '../lib/analytics.ts';
 type E = Pick<Env, 'DB'> & Record<string, unknown>;
 const DAY = 86400, FIVE_YEARS = 5 * 365 * DAY;
 /** Whitelist of rule parameters a run may override. Anything else is refused. */
-const OVERRIDE_KEYS = ['minScore', 'zoneCool', 'holdBars', 'ctHoldBars', 'ctMinZone', 'chaseAtr', 'maxCostR'] as const;
+const OVERRIDE_KEYS = ['minScore', 'zoneCool', 'holdBars', 'ctHoldBars', 'ctMinZone', 'chaseAtr', 'maxCostR', 'minRoomTp1'] as const;   // minRoomTp1 = MIN_ROOM_TP1 (gold: room to the next opposing zone, in TP1 distances)
 const CHUNK = 2000, MAX_RUNS = 20;   // bars analysed per step; a tick keeps stepping until its time budget is spent
 /** Backtest trades live in `signals` with origin BACKTEST (History and Analytics read them like any other signal) and are never mixed with LIVE / PAPER numbers. */
 export const btZone = (symbol: string) => `${symbol}:BT`;
@@ -32,16 +32,17 @@ export async function startBacktest(env: E, input: StartInput, now = Math.floor(
   if (!avail?.a || !avail.b || avail.n < 300) return { ok: false, error: 'not enough stored M5 history to backtest (need at least 300 closed candles)' };
   const lastClose = (await env.DB.prepare('SELECT c FROM candles WHERE symbol=? AND tf=\'M5\' AND source=? AND closed=1 ORDER BY ts DESC LIMIT 1').bind(symbol, primarySource(symbol)).first<{ c: number }>())!.c;
   const vars = env as unknown as Record<string, string | undefined>;
-  const cfg: EngineCfg = { ...parseEngineCfg(vars) }; const rules: SymbolRules = { ...buildRules(symbol, { ...vars, COST_SPREAD: String(spread), COST_SLIPPAGE: String(slippage) }, lastClose) };
+  const cfg: EngineCfg = { ...parseEngineCfg(vars) };
   const ov: Record<string, number> = {};
   if (input.overrides != null) {
     if (typeof input.overrides !== 'object' || Array.isArray(input.overrides)) return { ok: false, error: 'overrides must be an object' };
     for (const [k, v] of Object.entries(input.overrides as Record<string, unknown>)) {
       if (!(OVERRIDE_KEYS as readonly string[]).includes(k)) return { ok: false, error: `override "${k}" is not allowed (allowed: ${OVERRIDE_KEYS.join(', ')})` };
       if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return { ok: false, error: `override ${k} must be a number >= 0` };
-      ov[k] = v; (cfg as unknown as Record<string, unknown>)[k] = v;
+      ov[k] = v; if (k !== 'minRoomTp1') (cfg as unknown as Record<string, unknown>)[k] = v;
     }
   }
+  const rules: SymbolRules = { ...buildRules(symbol, { ...vars, COST_SPREAD: String(spread), COST_SLIPPAGE: String(slippage), ...(ov.minRoomTp1 != null ? { MIN_ROOM_TP1: String(ov.minRoomTp1) } : {}) }, lastClose) };
   const reqFrom = input.from == null ? avail.a : num(input.from), reqTo = input.to == null ? avail.b : num(input.to);
   if (reqFrom == null || reqTo == null || reqFrom >= reqTo) return { ok: false, error: 'from/to must be UTC seconds with from < to' };
   const from = Math.max(reqFrom, avail.a), to = Math.min(reqTo, avail.b);

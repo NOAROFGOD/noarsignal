@@ -4,6 +4,7 @@ import { ProviderError, type FetchLike } from '../providers/types.ts';
 import { yahoo, YAHOO_ID } from '../providers/yahoo.ts';
 import { twelveData } from '../providers/twelvedata.ts';
 import { binance, binanceSpot } from '../providers/binance.ts';
+import { bitstamp } from '../providers/bitstamp.ts';
 import { STREAMED, TFS, primarySource, profile, type SymbolId } from '../symbols.ts';
 import { WINDOW } from '../pipeline.ts';
 import { broadcast } from './broadcast.ts';
@@ -39,7 +40,7 @@ const build = (f: FetchLike, sl: (ms: number) => Promise<void>, env: FeedEnv) =>
   const key = env.TWELVEDATA_API_KEY ?? '';
   const cap = Number(env.TWELVEDATA_DAILY_BUDGET) > 0 ? Number(env.TWELVEDATA_DAILY_BUDGET) : 600;
   const primary = key ? new ProviderManager([twelveData(key), yahoo()], f, sl, { twelvedata: cap }) : new ProviderManager([yahoo()], f, sl);
-  return { primary, secondary: new ProviderManager([binance()], f, sl), binance: new ProviderManager([binanceSpot('binance-spot'), binanceSpot('binance-vision'), yahoo('yahoo-spot')], f, sl) };   // Yahoo = last-resort REST fallback when both Binance hosts are region-blocked
+  return { primary, secondary: new ProviderManager([binance()], f, sl), binance: new ProviderManager([binanceSpot('binance-spot'), binanceSpot('binance-vision'), bitstamp(), yahoo('yahoo-spot')], f, sl) };   // when both Binance hosts are region-blocked (HTTP 451): Bitstamp (real USD pair, 1000 bars per request), then Yahoo
 };
 function managers(deps: FeedDeps, env: FeedEnv) {
   if (deps.fetch) return build(deps.fetch, deps.sleep ?? realSleep, env);   // tests: fresh state, no network

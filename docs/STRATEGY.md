@@ -15,13 +15,15 @@ The old rule engine (M15 zone gates, PA/S&D/MTF modules, `signal.ts`) is **delet
 | Zone strength judged mostly from the bigger timeframes | `wHtf` (+2 H1, +4 H4), `htf*3` priority |
 | **SL 1000 points, TP1 500, TP2 1000** on gold (1 point = 0.01 → 10.00 / 5.00 / 10.00; RR 1 : 0.5 and 1 : 1) | `buildRules` (`points` mode) |
 | BTC / EUR: SL = 5 × M5 ATR clamped to a % of price, same 0.5R / 1R (**placeholders, not calibrated**) | `buildRules` (`atr` mode) |
+| **Room rule (gold)**: no entry when a strong opposing zone is closer than TP1 (`MIN_ROOM_TP1 = 1.0` x 5.00). v7.1 first version only asked $2 although TP1 is $5 | `buildRules` (`minRoom`) |
 | **No chasing**: candle closed > 1 ATR beyond the zone → skipped | `CHASE_ATR` |
 | **No averaging, no hedging** (checked against still-open signals) | `generateSignal` |
 | **Many trades**: `MIN_SCORE 40`, no regime/zone blocks, only a 6-bar cooldown per zone, several positions allowed in the same direction | v62 "many trades" profile |
 | Win = TP1 reached (stop then moves to entry). Loss = original stop. Held too long = TIMEOUT (not counted in win rate) | `tracker.ts`, `analytics.ts` |
 
 ## Data
-Unchanged: BTCUSD and EURUSD from **Binance** (BTCUSDT / EURUSDT), XAUUSD from **Twelve Data**. M15 / H1 / H4 are built from the M5 bars.
+BTCUSD and EURUSD from **Binance** (BTCUSDT / EURUSDT); when Binance answers HTTP 451 / 403 (region-blocked from the Cloudflare data centre) the feed and the history loader fall back to **Bitstamp** (real USD pair), then Yahoo (live only). XAUUSD from **Twelve Data**, or Yahoo when there is no key (history: about 55 days). M15 / H1 / H4 are built from the M5 bars.
+Bitstamp / Binance USDT differ by a small basis: the series can step slightly at the moment the source changes.
 
 ## History and win rate (ดูย้อนหลัง)
 * Page **History**: per market and for *today / 7 days / 30 days / all*: number of trades, wins, losses, win rate; BUY vs SELL; with-trend vs counter-trend; day by day. Source selector: LIVE + PAPER, LIVE, PAPER or **BACKTEST**.
