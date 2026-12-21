@@ -1,4 +1,5 @@
 import { stockGates } from './lib/stock-gates.ts';
+import { chartData } from './lib/chart.ts';
 import { LiveHub } from './live-hub.ts';
 import { PriceStream } from './price-stream.ts';
 import { SYMBOL_IDS, DEFAULT_SYMBOL, SYMBOLS, primarySource, tickKey } from './symbols.ts';
@@ -188,6 +189,13 @@ async function handle(req: Request, env: Env): Promise<Response> {
     catch (e) { if (e instanceof NewsError) return json({ error: e.message }, e.status, cors); throw e; }
   }
 
+  if (url.pathname === '/api/chart' && req.method === 'GET') {
+    if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
+    if (!newsLimiter.allow(ip)) return json({ error: 'rate limited' }, 429, { ...cors, 'retry-after': '30' });
+    const sym = normalizeQuery(url.searchParams.get('symbol') ?? ''); if (!sym) return json({ error: 'สัญลักษณ์ไม่ถูกต้อง' }, 422, cors);
+    try { return json(await chartData(sym, url.searchParams.get('range') ?? '6mo', (u, o) => fetch(u, o)), 200, cors); }
+    catch (e) { if (e instanceof NewsError) return json({ error: e.message }, e.status, cors); console.error('chart failed', e); return json({ error: 'chart failed' }, 502, cors); }
+  }
   if (url.pathname === '/api/analyze' && req.method === 'GET') {
     if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
     if (!newsLimiter.allow(ip)) return json({ error: 'rate limited' }, 429, { ...cors, 'retry-after': '30' });

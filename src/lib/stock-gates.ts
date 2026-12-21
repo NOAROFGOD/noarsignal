@@ -36,12 +36,12 @@ export function stockGates(rep: NewsReport, company: CompanyData | null) {
 
   // ---- กลุ่มข่าว ----
   const s = rep.newsSentiment;
-  add('news', 'news', 'ข่าวล่าสุดไม่เอนไปทางลบ', 'คะแนนข่าวเฉลี่ย ≥ -0.25 (คัดคำหยาบ ไม่ได้อ่านเนื้อข่าว)', s.avg == null ? 'ไม่มีข่าว' : `${s.avg} (${s.n} พาดหัว)`, s.avg == null ? null : s.avg >= -0.25);
+  add('news', 'news', 'ข่าวล่าสุดไม่เอนไปทางลบ', 'คะแนนข่าวเฉลี่ย ≥ -0.25 (ประเมินคร่าว ๆ จากคำในพาดหัว)', s.avg == null ? 'ไม่มีข่าว' : `${s.avg} (${s.n} พาดหัว)`, s.avg == null ? null : s.avg >= -0.25);
 
   // ---- กลุ่มงบบริษัท (ปีล่าสุด เทียบปีก่อนหน้า) ----
   const ys = company?.fin?.years ?? [], cur = ys.at(-1), prev = ys.at(-2);
   const f = (y: typeof cur, k: string) => (y ? num(y[k]) : null);
-  const rev = f(cur, 'TotalRevenue'), revP = f(prev, 'TotalRevenue'), ni = f(cur, 'NetIncome'), niP = f(prev, 'NetIncome');
+  const rev = f(cur, 'TotalRevenue') ?? f(cur, 'OperatingRevenue'), revP = f(prev, 'TotalRevenue') ?? f(prev, 'OperatingRevenue'), ni = f(cur, 'NetIncome'), niP = f(prev, 'NetIncome');
   const eq = f(cur, 'StockholdersEquity'), debt = f(cur, 'TotalDebt'), fcf = f(cur, 'FreeCashFlow'), gp = f(cur, 'GrossProfit');
   const revG = rev != null && revP != null && revP > 0 ? (rev / revP - 1) * 100 : null;
   const niG = ni != null && niP != null && niP > 0 ? (ni / niP - 1) * 100 : null;
@@ -50,7 +50,7 @@ export function stockGates(rep: NewsReport, company: CompanyData | null) {
   const de = debt != null && eq != null && eq > 0 ? debt / eq : null;
   const gm = gp != null && rev != null && rev > 0 ? (gp / rev) * 100 : null;
   add('revg', 'company', 'รายได้เติบโต', 'รายได้ปีล่าสุด > ปีก่อน', pct(revG), revG == null ? null : revG > 0);
-  add('nig', 'company', 'กำไรสุทธิเติบโต', 'กำไรสุทธิปีล่าสุด > ปีก่อน', pct(niG), niG == null ? null : niG > 0);
+  add('nig', 'company', 'กำไรสุทธิเติบโต', 'กำไรสุทธิปีล่าสุด > ปีก่อน', pct(niG), ni == null || niP == null ? null : ni > niP);
   add('gm', 'company', 'อัตรากำไรขั้นต้น', 'Gross Margin ≥ 20%', pct(gm), gm == null ? null : gm >= 20);
   add('npm', 'company', 'อัตรากำไรสุทธิ', 'Net Margin ≥ 5%', pct(npm), npm == null ? null : npm >= 5);
   add('roe', 'company', 'ROE', 'ROE ≥ 10%', pct(roe), roe == null ? null : roe >= 10);
@@ -67,7 +67,7 @@ export function stockGates(rep: NewsReport, company: CompanyData | null) {
 
   return {
     symbol: rep.symbol, name: rep.name, currency: rep.currency, digits: rep.digits, price: p, asOf: rep.asOf,
-    model: 'rule-based (ไม่ใช้ AI)', gates: g, passed, evaluated: done.length, total: g.length, score, verdict,
+    model: 'rule-based (ไม่ใช้ AI)', changePct: rep.changePct, prevClose: rep.prevClose, tech: t, news: rep.news, fin: company?.fin ?? null, gates: g, passed, evaluated: done.length, total: g.length, score, verdict,
     levels: { support: sup, resistance: res, stopLoss: stop, rr },
     notes: [
       enough ? `ผ่าน ${passed} จาก ${done.length} ด่านที่มีข้อมูล` : `ข้อมูลมีแค่ ${done.length} ด่าน (ต้องการอย่างน้อย 6) จึงไม่ตัดสิน`,

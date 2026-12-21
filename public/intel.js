@@ -17,12 +17,5 @@ let seq=0;
 async function load(path,el,done,retry){const my=el.dataset.n=String(++seq);loading(el,'cards');
  try{const r=await api(path);if(el.dataset.n===my)done(r)}catch(e){if(el.dataset.n===my&&e.message!=='unauthorized')errBox(el,e,retry)}}
 const loadWorld=()=>load('/api/intel/world',$('#iWorld'),r=>{I.w=r;world()},loadWorld);
-const GN={trend:'เทรนด์',momentum:'โมเมนตัม',risk:'ความเสี่ยง',news:'ข่าว',company:'งบบริษัท'};
-const VC={BUY:'buy',ACCUMULATE:'buy',AVOID:'sell'};
-function gates(r){const mk=g=>g.pass===null?'⚪':g.pass?'✅':'❌';
- const grp=Object.keys(GN).map(k=>{const gs=r.gates.filter(g=>g.group===k);return gs.length?`<h4 style=\"margin:14px 0 6px\">ด่าน${GN[k]}</h4>`+gs.map(g=>`<div class=\"hl\">${mk(g)} ${esc(g.name)}<div class=\"m\">${esc(g.rule)} · ค่า: ${esc(g.value)}</div></div>`).join(''):''}).join('');
- const L=r.levels,d=x=>x==null?'—':Number(x).toFixed(r.digits);
- return card(esc(r.symbol)+' · '+esc(r.name),`<p><b class=\"${VC[r.verdict]||''}\" style=\"font-size:1.3em\">${esc(r.verdict)}</b> · ผ่าน ${r.passed}/${r.evaluated} ด่าน (${r.score}%)</p><p class=\"m\">ราคา ${d(r.price)} ${esc(r.currency)} · แนวรับ ${d(L.support)} · แนวต้าน ${d(L.resistance)} · Stop Loss ${d(L.stopLoss)} · R/R ${L.rr==null?'—':L.rr.toFixed(2)}</p>${grp}<p class=\"note\">${r.notes.map(esc).join('<br>')}</p><p class=\"note\">คำนวณด้วยกฎตายตัว ไม่ใช้ AI · ไม่ใช่คำแนะนำการลงทุน</p>`)}
-const loadCo=()=>{const s=$('#iQ').value.trim().toUpperCase();if(!s)return;I.sym=s;load('/api/analyze?symbol='+encodeURIComponent(s),$('#iAI'),r=>{$('#iAI').innerHTML=gates(r)},loadCo)};
-window.renderIntel=()=>{$('#iGo').onclick=loadCo;$('#iQ').onkeydown=e=>{if(e.key==='Enter')loadCo()};if(!I.w||Date.now()/1000-I.w.at>300)loadWorld()};
+window.renderIntel=()=>{if(!I.w||Date.now()/1000-I.w.at>300)loadWorld()};
 })();

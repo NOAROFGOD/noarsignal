@@ -266,7 +266,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
    </section>
 
    <section class="view" id="v-news"><div id="iWorld"></div></section>
-   <section class="view" id="v-stock"><div class="card"><h3>วิเคราะห์หุ้นรายตัว</h3><div class="nbar"><input type="search" id="iQ" placeholder="AAPL, NVDA, PTT.BK" aria-label="สัญลักษณ์หุ้น" maxlength="20" autocomplete="off"><button class="btn pri" id="iGo">วิเคราะห์</button></div></div><div id="iAI"></div></section>
+   <section class="view" id="v-stock"></section>
    <section class="view" id="v-user"><div class="card" id="uPop"></div></section>
 
    <section class="view" id="v-history"><div class="card"><h3>Signal history</h3>
@@ -323,6 +323,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
 
 <script src="/snow.js" defer></script>
 <script src="/intel.js" defer></script>
+<script src="/stock.js" defer></script>
 <script>
 'use strict';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -357,7 +358,7 @@ function setTheme(t){S.theme=t;lsSet('noar.theme',t);document.documentElement.da
 setTheme(S.theme);
 const GROUPS=[['Trading',['overview','live','news','stock']],['System',['settings']],['Admin',['admin']]];
 const ICON={stock:'M4 19h16M6 15l4-5 3 3 5-7',user:'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0',overview:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',live:'M3 12h4l3-8 4 16 3-8h4',news:'M4 5h13a2 2 0 012 2v12H6a2 2 0 01-2-2V5zM19 9h2v8a2 2 0 01-2 2M8 9h7M8 13h7M8 17h4',history:'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z',analytics:'M5 20V10M12 20V4M19 20v-7',system:'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',settings:'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4',admin:'M14 10a4 4 0 100-8 4 4 0 000 8zM11.5 8.5L4 16v4h4v-2h2v-2h2l1.5-1.5'};
-const DESC={overview:'',live:'สัญญาณ BUY / SELL และราคาล่าสุดของแต่ละตลาด · Live BUY / SELL and latest price',news:'การเมือง โลก แนวโน้ม และงบการเงินเชิงลึก',history:'ค้นหาและกรองสัญญาณย้อนหลังทั้งหมด · Search and filter past signals',stock:'วิเคราะห์หุ้นรายตัวด้วย AI',user:'ข้อมูลบัญชีของคุณ',analytics:'สถิติผลลัพธ์จากสัญญาณที่ติดตามแล้ว · Outcome statistics',system:'สุขภาพระบบ ฟีดข้อมูล และการเชื่อมต่อ · System health',settings:'ธีม การแจ้งเตือน และข้อมูลบัญชี · Preferences and session',admin:'สร้าง แก้ไข และลบ License Key ของสมาชิก · Create, edit and delete member keys (admin only)'};
+const DESC={overview:'',live:'สัญญาณ BUY / SELL และราคาล่าสุดของแต่ละตลาด · Live BUY / SELL and latest price',news:'การเมือง โลก แนวโน้ม และงบการเงินเชิงลึก',history:'ค้นหาและกรองสัญญาณย้อนหลังทั้งหมด · Search and filter past signals',stock:'กราฟ เทคนิค งบการเงิน และข่าวของหุ้นรายตัว',user:'ข้อมูลบัญชีของคุณ',analytics:'สถิติผลลัพธ์จากสัญญาณที่ติดตามแล้ว · Outcome statistics',system:'สุขภาพระบบ ฟีดข้อมูล และการเชื่อมต่อ · System health',settings:'ธีม การแจ้งเตือน และข้อมูลบัญชี · Preferences and session',admin:'สร้าง แก้ไข และลบ License Key ของสมาชิก · Create, edit and delete member keys (admin only)'};
 $('#nav').innerHTML=GROUPS.map(([g,ks])=>`<div class="ng"${g==='Admin'?' data-admin hidden':''}>${g}</div>`+ks.map(k=>`<button data-v="${k}"${g==='Admin'?' data-admin hidden':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg><span>${VIEWS.find(x=>x[0]===k)[1]}</span></button>`).join('')).join('');
 $('#thBtn').onclick=()=>setTheme(S.theme==='dark'?'light':'dark');
 function go(v){if(!VIEWS.some(x=>x[0]===v)||(['admin','history','system','analytics'].includes(v)&&S.me?.role!=='admin'))v='overview';S.view=v;$('#pgT').textContent=VIEWS.find(x=>x[0]===v)[1];$('#pgD').textContent=DESC[v]||'';$('#pgH').hidden=(v==='overview');$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
@@ -563,7 +564,7 @@ $('#kForm').onsubmit=async e=>{e.preventDefault();const n=Math.floor(Number($('#
   $('#kNew').innerHTML=`<div class="banner info" style="margin:12px 0 8px">Created ${r.created.length} key(s). Copy them now.</div>`+r.created.map(k=>`<div class="kv"><span class="keycode">${esc(k.key)}</span><button class="btn" data-a="copy" data-k="${esc(k.key)}">Copy</button></div>`).join('')+(r.created.length>1?'<button class="btn" id="kAll" style="margin-top:8px">Copy all</button>':'');
   $$('#kNew [data-a=copy]').forEach(b=>b.onclick=()=>copy(b.dataset.k));const all=$('#kAll');if(all)all.onclick=()=>copy(r.created.map(k=>k.key).join('\n'));
   $('#kName').value='';$('#kNote').value='';S.keys=[...r.created,...(S.keys||[])];paintKeys();loadAudit()}catch(err){toast('error','Create key',err.message)}};
-function render(v){({overview:renderOverview,live:renderLive,news:()=>window.renderIntel?.(),stock:()=>window.renderIntel?.(),user:paintUserPop,history:renderHistory,analytics:renderAnalytics,system:renderSystem,settings:renderSettings,admin:renderAdmin}[v]||(()=>{}))();paintTop()}
+function render(v){({overview:renderOverview,live:renderLive,news:()=>window.renderIntel?.(),stock:()=>window.renderStock?.(),user:paintUserPop,history:renderHistory,analytics:renderAnalytics,system:renderSystem,settings:renderSettings,admin:renderAdmin}[v]||(()=>{}))();paintTop()}
 
 let ws=null,retry=0,pingT=null,wdT=null,lastRx=0,stopped=true,okAt=0,renderT=null;
 function notifFor(e){const d=e.data;if(e.channel==='signal'&&e.type==='signal_confirmed')return{kind:'new_signal',level:'info',title:`${d.direction} ${d.symbol} ${d.tf}`,body:'Confirmed signal, entry '+d.entryPrice};

@@ -50,7 +50,7 @@ export async function worldBrief(f: F, now = Math.floor(Date.now() / 1000)) {
   return v;
 }
 
-const FIELDS = 'TotalRevenue,GrossProfit,OperatingIncome,NetIncome,TotalAssets,CurrentAssets,CashAndCashEquivalents,TotalLiabilitiesNetMinorityInterest,CurrentLiabilities,TotalDebt,StockholdersEquity,OperatingCashFlow,InvestingCashFlow,FinancingCashFlow,CapitalExpenditure,FreeCashFlow'.split(',');
+const FIELDS = 'TotalRevenue,OperatingRevenue,GrossProfit,OperatingIncome,NetIncome,TotalAssets,CurrentAssets,CashAndCashEquivalents,TotalLiabilitiesNetMinorityInterest,CurrentLiabilities,TotalDebt,StockholdersEquity,OperatingCashFlow,InvestingCashFlow,FinancingCashFlow,CapitalExpenditure,FreeCashFlow'.split(',');
 export function parseFinancials(body: any) {
   const years: Record<string, Record<string, number>> = {}; let currency = '';
   for (const s of body?.timeseries?.result ?? []) {
