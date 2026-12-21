@@ -45,7 +45,7 @@ test('durable events are delivered once, in order; repeats are dropped', async (
 
 test('a sequence gap is never delivered: the client reconnects from its last good seq', async () => {
   const t = setup(); const s = await connect(t); s.serverSend(ev(11)); s.serverSend(ev(13));
-  assert.deepEqual(t.log.events.map((e) => e.seq), [11]); assert.deepEqual(t.log.gaps, [{ expected: 12, got: 13 }]); assert.equal(s.closedByClient?.code, 4001);
+  assert.deepEqual(t.log.events.map((e) => e.seq), [11]); assert.deepEqual(t.log.gaps, [{ expected: 12, got: 13 }]); assert.equal((s.closedByClient as { code: number } | null)?.code, 4001);
   await t.sched.advance(600); const s2 = t.last(); assert.notEqual(s2, s); assert.match(s2.url, /since=11&instance=inst-aaaaaaaa/);
 });
 
@@ -76,7 +76,7 @@ test('heartbeat: pings at the server-advised interval; a missing pong drops the 
   const t = setup({ pongTimeoutMs: 10_000 }); const s = await connect(t, { pingMs: 20_000 });
   await t.sched.advance(20_000); assert.deepEqual(s.sent, ['ping']); s.serverSend('pong');
   await t.sched.advance(20_000); assert.deepEqual(s.sent, ['ping', 'ping']); assert.equal(s.closedByClient, null);
-  await t.sched.advance(10_000); assert.equal(s.closedByClient?.code, 4002, 'no pong within 10 s');
+  await t.sched.advance(10_000); assert.equal((s.closedByClient as { code: number } | null)?.code, 4002, 'no pong within 10 s');
   assert.equal(t.client.getStatus(), 'reconnecting'); await t.sched.advance(600); assert.equal(t.socks.length, 2);
 });
 
@@ -87,7 +87,7 @@ test('any server traffic counts as liveness (an event arriving instead of a pong
 
 test('hello timeout: a socket that never says hello is dropped and retried', async () => {
   const t = setup({ helloTimeoutMs: 5000 }); t.client.start(); await flush(); const s = t.last(); s.serverOpen();
-  await t.sched.advance(5000); assert.equal(s.closedByClient?.code, 4000); await t.sched.advance(600); assert.equal(t.socks.length, 2);
+  await t.sched.advance(5000); assert.equal((s.closedByClient as { code: number } | null)?.code, 4000); await t.sched.advance(600); assert.equal(t.socks.length, 2);
 });
 
 test('resync_required moves the cursor to the hub head and tells the app to reload REST state', async () => {
@@ -107,7 +107,7 @@ test('market ticks: latest-value only; stale mseq dropped, also across reconnect
 });
 
 test('an event before hello is a protocol error', async () => {
-  const t = setup(); t.client.start(); await flush(); const s = t.last(); s.serverOpen(); s.serverSend(ev(1)); assert.equal(s.closedByClient?.code, 4001); assert.equal(t.log.events.length, 0);
+  const t = setup(); t.client.start(); await flush(); const s = t.last(); s.serverOpen(); s.serverSend(ev(1)); assert.equal((s.closedByClient as { code: number } | null)?.code, 4001); assert.equal(t.log.events.length, 0);
 });
 
 test('offline: closes at once, does not retry blindly, reconnects immediately when back online', async () => {
@@ -136,7 +136,7 @@ test('token provider failures are retried; reconnectNow skips backoff and replac
   let fail = 2; const t = setup({ helloTimeoutMs: 1e9, getToken: async () => { if (fail-- > 0) throw new Error('no token yet'); return 'T'.repeat(20); } });
   t.client.start(); await flush(); await t.sched.advance(60_000); assert.equal(t.socks.length, 1, 'connected after the provider recovered');
   const s = t.last(); s.serverOpen(); s.serverSend(hello()); await flush(); t.client.reconnectNow(); await flush();
-  assert.equal(t.socks.length, 2); assert.equal(s.closedByClient?.code, 4003);
+  assert.equal(t.socks.length, 2); assert.equal((s.closedByClient as { code: number } | null)?.code, 4003);
 });
 
 test('a throwing listener cannot break event delivery to the others', async () => {

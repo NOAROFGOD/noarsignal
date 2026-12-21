@@ -1,3 +1,4 @@
+import './all-markets.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { D1Shim } from './d1-shim.ts';

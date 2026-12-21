@@ -8,7 +8,7 @@ import { summarize } from './summary.ts';
 import { WINDOW } from '../pipeline.ts';
 import type { SigRow } from '../lib/analytics.ts';
 
-type E = Pick<Env, 'DB'> & Record<string, unknown>;
+type E = Pick<Env, 'DB'> & Partial<Env>;
 const DAY = 86400, FIVE_YEARS = 5 * 365 * DAY;
 /** Whitelist of rule parameters a run may override. Anything else is refused. */
 const OVERRIDE_KEYS = ['minScore', 'zoneCool', 'holdBars', 'ctHoldBars', 'ctMinZone', 'chaseAtr', 'maxCostR', 'minRoomTp1'] as const;   // minRoomTp1 = MIN_ROOM_TP1 (gold: room to the next opposing zone, in TP1 distances)

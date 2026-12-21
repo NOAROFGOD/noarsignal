@@ -1,3 +1,4 @@
+import './all-markets.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeSymbol, validateCandle, dedupeCandles, findGaps, isStale, feedsDisagree, serverToUtc, isWeekendClosure } from '../src/lib/candles.ts';

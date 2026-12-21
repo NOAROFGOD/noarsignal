@@ -22,7 +22,7 @@ const KEY = (s: string) => `history.${s}`;
 const PAGE_BINANCE = 996;          // divisible by 12 -> a page that starts on the hour ends on an hour
 
 export interface HistoryJob { symbol: SymbolId; from: number; to: number; cursor: number; done: boolean; stored: number; pages: number; error?: string | null; backtestId?: string | null; source?: string; note?: string | null }
-export type HistoryEnv = FeedEnv & Record<string, unknown>;
+export type HistoryEnv = FeedEnv;
 export interface HistoryDeps { fetch?: FetchLike; now?: number; pagesPerTick?: number }
 
 const realFetch: FetchLike = (u, i) => fetch(u, i) as never;

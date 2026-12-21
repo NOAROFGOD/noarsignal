@@ -87,7 +87,7 @@ test('member session shows MEMBER and the Welcome page greets by name', async ()
   assert.match(String(r.el('#tUser').innerHTML), /MEMBER/);
   assert.match(String(r.el('#tUser').innerHTML), /Somchai/);
   assert.match(String(r.el('#wHi').textContent), /Somchai/);
-  assert.equal(vm.runInContext("VIEWS.map((v) => v[0]).join()", r.ctx), 'overview,live,news,history,analytics,system,settings,admin', 'Signal System is the 2nd page, News the 3rd; removed pages are gone');
+  assert.equal(vm.runInContext("VIEWS.map((v) => v[0]).join()", r.ctx), 'overview,live,news,history,analytics,system,settings,admin,stock,user', 'Signal System is the 2nd page, News the 3rd; removed pages are gone');
 });
 
 test('Signal System: one big card per selected market: BUY/SELL (or WAIT) + live price + update time, no chart', async () => {
@@ -130,7 +130,7 @@ test('corrupt localStorage (bad prefs JSON, unknown timeframe/theme) cannot brea
   const r = await run({ me: { status: 200, body: admin }, ls: { 'noar.prefs': '{bad', 'noar.tf': 'M1', 'noar.theme': 'neon', 'noar.sym': 'DOGE' } });
   assert.equal(r.replaced.length, 0);
   assert.equal(vm.runInContext('S.theme', r.ctx), 'dark');
-  assert.equal(vm.runInContext('S.sym', r.ctx), 'XAUUSD', 'unknown saved symbol falls back');
+  assert.equal(vm.runInContext('S.sym', r.ctx), 'BTCUSD', 'unknown saved symbol falls back');
   assert.ok(r.calls.some((c) => c.url.startsWith('/api/market/candles?tf=M5')));
   assert.ok(!r.calls.some((c) => c.url.includes('tf=M1')));
 });
@@ -147,16 +147,11 @@ test('sign out calls POST /api/logout then goes to /login', async () => {
   assert.equal(r.replaced.at(-1), '/login');
 });
 
-test('switching market reloads data for that symbol only, and a tick for another symbol does not change the shown price', async () => {
+test('BTC-only build: another market cannot be selected, and its tick never becomes the shown price', async () => {
   const r = await run({ me: { status: 200, body: admin } });
   await vm.runInContext("onEvent({channel:'market',type:'tick',data:{symbol:'EURUSD',bid:1.17,ask:1.1701,spread:0.0001,source:'binance',sentAt:1}})", r.ctx);
-  assert.equal(vm.runInContext('S.tick', r.ctx), null, 'EURUSD tick is stored but not shown while XAUUSD is selected');
   const before = r.calls.length; await vm.runInContext("setSym('EURUSD')", r.ctx);
-  for (let i = 0; i < 10; i++) await new Promise((x) => setImmediate(x));
-  const after = r.calls.slice(before).map((c) => c.url);
-  assert.ok(after.some((u) => u.startsWith('/api/market/candles') && u.includes('symbol=EURUSD')) && after.some((u) => u.startsWith('/api/signals?symbol=EURUSD')) && !after.some((u) => u.startsWith('/api/zones')));
-  assert.ok(!after.some((u) => u.includes('XAUUSD')));
-  assert.equal(vm.runInContext('S.tick.bid', r.ctx), 1.17, 'the latest tick seen earlier is shown immediately');
-  assert.equal(r.ls.get('noar.sym'), 'EURUSD');
+  assert.equal(vm.runInContext('S.sym', r.ctx), 'BTCUSD');
+  assert.equal(vm.runInContext('S.tick', r.ctx), null);
+  assert.equal(r.calls.length, before, 'nothing is requested for an inactive market');
 });
-

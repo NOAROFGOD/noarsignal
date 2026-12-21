@@ -43,12 +43,12 @@ export class PriceStream extends DurableObject<Env> {
     if (this.ws && (now - this.lastMsgAt > SILENT_MS || now - this.openedAt > RECYCLE_MS)) this.drop(1000, 'recycle');
     if (this.ws || this.connecting) return;
     this.connecting = true;
-    try { await this.connect(); } finally { this.connecting = false; }
+    try { await this.openSocket(); } finally { this.connecting = false; }
   }
 
   private drop(code: number, reason: string) { const w = this.ws; this.ws = null; try { w?.close(code, reason); } catch { /* already closed */ } }
 
-  private async connect(): Promise<void> {
+  private async openSocket(): Promise<void> {
     const streams = STREAMED.flatMap((s) => [`${binanceStreamName(s)}@bookTicker`, `${binanceStreamName(s)}@kline_5m`]).join('/');
     for (const host of HOSTS) {
       try {

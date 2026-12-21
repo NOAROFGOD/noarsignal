@@ -1,3 +1,4 @@
+import { stockGates } from './lib/stock-gates.ts';
 import { LiveHub } from './live-hub.ts';
 import { PriceStream } from './price-stream.ts';
 import { SYMBOL_IDS, DEFAULT_SYMBOL, SYMBOLS, primarySource, tickKey } from './symbols.ts';
@@ -187,6 +188,17 @@ async function handle(req: Request, env: Env): Promise<Response> {
     catch (e) { if (e instanceof NewsError) return json({ error: e.message }, e.status, cors); throw e; }
   }
 
+  if (url.pathname === '/api/analyze' && req.method === 'GET') {
+    if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
+    if (!newsLimiter.allow(ip)) return json({ error: 'rate limited' }, 429, { ...cors, 'retry-after': '30' });
+    const sym = normalizeQuery(url.searchParams.get('symbol') ?? ''); if (!sym) return json({ error: 'สัญลักษณ์ไม่ถูกต้อง' }, 422, cors);
+    try {
+      const f = (u: string, o?: RequestInit) => fetch(u, o);
+      const [rep, company] = await Promise.all([analyzeSymbol(sym, f), companyReport(sym, f).catch(() => null)]);
+      return json(stockGates(rep, company), 200, cors);
+    }
+    catch (e) { if (e instanceof NewsError) return json({ error: e.message }, e.status, cors); console.error('analyze failed', e); return json({ error: 'analysis failed' }, 502, cors); }
+  }
   if ((url.pathname === '/api/intel/world' || url.pathname === '/api/intel/company') && req.method === 'GET') {
     if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
     if (!newsLimiter.allow(ip)) return json({ error: 'rate limited' }, 429, { ...cors, 'retry-after': '30' });
@@ -291,9 +303,9 @@ async function handle(req: Request, env: Env): Promise<Response> {
       q('SELECT candle_ts, reason_code, reason_text, created_at FROM no_trade_log ORDER BY created_at DESC LIMIT 1'),
       q(`SELECT id, direction, created_at FROM signals WHERE origin='LIVE' AND strategy_version LIKE '${STRATEGY_PREFIX}%' ORDER BY created_at DESC LIMIT 1`),
       q(`SELECT version FROM strategy_versions WHERE status='ACTIVE' AND version LIKE '${STRATEGY_PREFIX}%' ORDER BY created_at DESC LIMIT 1`),
-      q('SELECT value_json, updated_at FROM settings WHERE key=\'feed.last_tick\''),
+      q('SELECT value_json, updated_at FROM settings WHERE key=?', tickKey(DEFAULT_SYMBOL)),
     ]);
-    // Per symbol: newest closed M5 and latest tick, so the dashboard can show each market's own freshness (the top-level lastCandle/lastTick stay gold's).
+    // Per symbol: newest closed M5 and latest tick, so the dashboard can show each market's own freshness (the top-level lastCandle/lastTick are the default market's).
     const symbols = Object.fromEntries(await Promise.all(SYMBOL_IDS.map(async (s) => {
       const c = await q('SELECT MAX(ts) AS ts FROM candles WHERE symbol=? AND tf=\'M5\' AND source=?', s, primarySource(s));
       const t = await q('SELECT value_json, updated_at FROM settings WHERE key=?', tickKey(s));
@@ -373,7 +385,7 @@ export default {
     try { await runFeedWatch(env); } catch (e) { console.error('feed watch failed', e); }
     try { await runTracker(env); } catch (e) { console.error('tracker failed', e); }
     try { await historyTick(env as never); } catch (e) { console.error('history failed', e); }
-    try { await backtestTick(env as unknown as Parameters<typeof backtestTick>[0]); } catch (e) { console.error('backtest tick failed', e); }
+    try { await backtestTick(env); } catch (e) { console.error('backtest tick failed', e); }
   },
   async queue(batch: MessageBatch<AnalysisJob>, env: Env): Promise<void> {
     for (const m of batch.messages) {
@@ -381,4 +393,4 @@ export default {
       catch (e) { console.error('analysis failed', e); m.retry({ delaySeconds: 15 }); }   // all writes are idempotent, so a retry cannot duplicate a signal
     }
   },
-} satisfies ExportedHandler<Env>;
+} satisfies ExportedHandler<Env, AnalysisJob>;

@@ -130,7 +130,7 @@ test('storage failure: nothing is sent, seq does not advance, and the retry succ
 
 test('a socket whose send throws is closed; the others still get the event', async () => {
   const m = mk(); const bad = m.add(); const good = m.add(); bad.throwOnSend = true;
-  const r = await m.core.publish(sig('1')); assert.ok(r.ok && r.delivered === 1); assert.equal(bad.closed?.code, 1011); assert.deepEqual(good.seqs(), [1]);
+  const r = await m.core.publish(sig('1')); assert.ok(r.ok && r.delivered === 1); assert.equal((bad.closed as { code: number } | null)?.code, 1011); assert.deepEqual(good.seqs(), [1]);
 });
 
 test('client messages: subscribe toggles market; garbage is counted and refused; 5 strikes closes; oversize and binary are refused', async () => {
@@ -139,8 +139,8 @@ test('client messages: subscribe toggles market; garbage is counted and refused;
   await m.core.publish({ channel: 'market', type: 'tick', data: {} }); assert.equal(s.events().length, 1);
   m.core.onMessage(s, JSON.stringify({ type: 'subscribe', market: false })); await m.core.publish({ channel: 'market', type: 'tick', data: {} }); assert.equal(s.events().length, 1);
   for (let i = 0; i < 4; i++) m.core.onMessage(s, 'not json'); assert.equal(s.closed, null); assert.equal(s.msgs().at(-1)!.code, 'invalid_json');
-  m.core.onMessage(s, JSON.stringify({ type: 'publish', channel: 'signal' })); assert.equal(s.closed?.code, 1008, 'clients can never publish');
-  const big = m.add(); m.core.onMessage(big, 'x'.repeat(DEFAULT_HUB_CONFIG.maxMessageBytes + 1)); assert.equal(big.closed?.code, 1009);
+  m.core.onMessage(s, JSON.stringify({ type: 'publish', channel: 'signal' })); assert.equal((s.closed as { code: number } | null)?.code, 1008, 'clients can never publish');
+  const big = m.add(); m.core.onMessage(big, 'x'.repeat(DEFAULT_HUB_CONFIG.maxMessageBytes + 1)); assert.equal((big.closed as { code: number } | null)?.code, 1009);
   const bin = m.add(); m.core.onMessage(bin, new ArrayBuffer(4)); assert.equal(bin.msgs().at(-1)!.code, 'binary_not_supported');
 });
 
@@ -149,7 +149,7 @@ test('sweep closes idle sockets and sockets that never finished the handshake, k
   m.tick(60_000); live.activity = m.now();                                 // the runtime's pong auto-response counts as activity
   assert.deepEqual(m.core.sweep(), { closed: 1, remaining: 2 }); assert.equal(stuck.closed?.reason, 'handshake timeout'); assert.equal(idle.closed, null);
   m.tick(40_000); live.activity = m.now();
-  assert.deepEqual(m.core.sweep(), { closed: 1, remaining: 1 }); assert.equal(idle.closed?.code, 4408); assert.equal(live.closed, null);
+  assert.deepEqual(m.core.sweep(), { closed: 1, remaining: 1 }); assert.equal((idle.closed as { code: number } | null)?.code, 4408); assert.equal(live.closed, null);
 });
 
 test('maxClients is enforced and publish input is validated', async () => {

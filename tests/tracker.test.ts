@@ -1,3 +1,4 @@
+import './all-markets.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { trackSignal, type TrackInput, type Bar } from '../src/lib/tracker.ts';

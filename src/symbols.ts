@@ -24,7 +24,7 @@ export const SYMBOLS: Record<SymbolId, SymbolProfile> = {
   BTCUSD: { id: 'BTCUSD', digits: 2, primarySource: 'binance', binanceSymbol: 'BTCUSDT', market: '24x7', graceSeconds: 1, stream: true, btSpread: 2, btSlippage: 1 },
   EURUSD: { id: 'EURUSD', digits: 5, primarySource: 'binance', binanceSymbol: 'EURUSDT', market: '24x7', graceSeconds: 1, stream: true, btSpread: 0.0001, btSlippage: 0.00005 },
 };
-export const SYMBOL_IDS = ['BTCUSD'];   // active markets; the other profiles only describe old stored rows
+export const SYMBOL_IDS: SymbolId[] = ['BTCUSD'];   // active markets; the other profiles only describe old stored rows
 export const DEFAULT_SYMBOL: SymbolId = 'BTCUSD';
 export const STREAMED = SYMBOL_IDS.filter((s) => SYMBOLS[s].stream);
 

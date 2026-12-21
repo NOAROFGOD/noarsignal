@@ -2,7 +2,7 @@ import { TF_SECONDS, type Candle, type Timeframe } from '../types.ts';
 import { SYMBOL_IDS, profile } from '../symbols.ts';
 
 /** Strip broker suffixes/prefixes: "XAUUSD.m", "XAUUSDpro", "#XAUUSD" -> "XAUUSD". */
-export function normalizeSymbol(raw: string, canonical: string[] = SYMBOL_IDS): string | null {
+export function normalizeSymbol(raw: string, canonical: readonly string[] = SYMBOL_IDS): string | null {
   const s = String(raw).toUpperCase().replace(/[^A-Z0-9]/g, '');
   for (const c of canonical) if (s.includes(c)) return c;
   return null;

@@ -1,3 +1,4 @@
+import './all-markets.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseStreamMessage } from '../src/lib/binance-stream.ts';

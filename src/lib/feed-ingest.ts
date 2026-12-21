@@ -5,7 +5,7 @@ import { yahoo } from '../providers/yahoo.ts';
 import { binanceSpot } from '../providers/binance.ts';
 import { bitstamp } from '../providers/bitstamp.ts';
 import { coinbasePaxg, krakenPaxg } from '../providers/paxg-alt.ts';
-import { STREAMED, TFS, primarySource, profile, type SymbolId } from '../symbols.ts';
+import { STREAMED, TFS, primarySource, profile, type SymbolId, SYMBOL_IDS, DEFAULT_SYMBOL } from '../symbols.ts';
 import { WINDOW } from '../pipeline.ts';
 
 /**
@@ -133,6 +133,9 @@ export async function runFeedIngest(env: FeedEnv, deps: FeedDeps = {}, opts: Fee
   const out: FeedSummary = { ok: true, stored: { M5: 0, M15: 0, H1: 0 }, newM5: 0, crossCheck: 'skipped', queued: false, errors: [], symbols: {} };
   const runGold = !opts.symbols || opts.symbols.includes('XAUUSD');       // opts.symbols selects what runs; default = everything
 
+  // The market the watchdog judges: gold while it is active, otherwise the default market (BTC-only build).
+  const primary: SymbolId = SYMBOL_IDS.includes('XAUUSD') ? 'XAUUSD' : DEFAULT_SYMBOL;
+
   // The gold cross-check (Yahoo vs Binance XAUUSDT) that wrote feed_discrepancies no longer exists: an old unresolved row would suspend gold signals for ever.
   if (runGold && await env.DB.prepare('SELECT 1 AS x FROM feed_discrepancies WHERE symbol=? AND resolved=0 LIMIT 1').bind('XAUUSD').first()) {
     await env.DB.prepare('UPDATE feed_discrepancies SET resolved=1 WHERE symbol=? AND resolved=0').bind('XAUUSD').run();
@@ -143,13 +146,13 @@ export async function runFeedIngest(env: FeedEnv, deps: FeedDeps = {}, opts: Fee
     catch (e) { out.symbols[sym] = { stored: { M5: 0, M15: 0, H1: 0 }, queued: false, skipped: null, errors: [String((e as Error).message).slice(0, 120)] }; }
   }
 
-  const gold = out.symbols.XAUUSD;
-  if (gold) { out.stored = gold.stored; out.newM5 = gold.stored.M5; out.queued = gold.queued; out.errors = [...gold.errors]; out.ok = gold.errors.length === 0; }
+  const main = out.symbols[primary];
+  if (main) { out.stored = main.stored; out.newM5 = main.stored.M5; out.queued = main.queued; out.errors = [...main.errors]; out.ok = main.errors.length === 0; }
 
-  if (!runGold) return out;     // a partial run (e.g. BTC only) must not write the gold heartbeat: it would hide a dead gold feed
+  if (opts.symbols && !opts.symbols.includes(primary)) return out;   // a partial run must not write the heartbeat: it would hide a dead primary feed
 
   // Heartbeat for the watchdog (feed-watch.ts): written every run, so silence means the cron itself is dead.
   await env.DB.prepare('INSERT OR REPLACE INTO provider_health(provider,ts,ok,latency_ms,detail) VALUES(\'feed\',?,?,?,?)')
-    .bind(now, out.ok ? 1 : 0, Date.now() - t0, JSON.stringify({ provider: 'binance-paxg', fetchOk: out.ok, crossCheck: out.crossCheck, lastError: out.errors[0] ?? null, note: gold?.skipped ?? null, symbols: Object.fromEntries(Object.entries(out.symbols).map(([k, v]) => [k, v!.errors[0] ?? v!.skipped ?? 'ok'])) })).run();
+    .bind(now, out.ok ? 1 : 0, Date.now() - t0, JSON.stringify({ provider: 'binance-paxg', fetchOk: out.ok, crossCheck: out.crossCheck, lastError: out.errors[0] ?? null, note: main?.skipped ?? null, symbols: Object.fromEntries(Object.entries(out.symbols).map(([k, v]) => [k, v!.errors[0] ?? v!.skipped ?? 'ok'])) })).run();
   return out;
 }

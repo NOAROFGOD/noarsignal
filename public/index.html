@@ -202,7 +202,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
 .upop[hidden]{display:none}
 .upop{background:#14122b}[data-theme=light] .upop{background:#fff}
 .upop h4{margin:0 0 8px;font-size:15px}.upop .kv{padding:7px 0}.upop .btn{width:100%;margin-top:10px}
-#wSym,#lSym,#wTf{display:none}#v-calc label{display:grid;gap:4px}
+#wSym,#lSym,#wTf{display:none}
 </style>
 </head>
 <body>
@@ -228,19 +228,11 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
    <button class="btn" id="thBtn" title="Toggle dark / light theme" aria-label="Toggle theme">◐</button>
    <div class="uwrap">
     <button class="ubtn" id="uBtn" aria-haspopup="true" aria-expanded="false" aria-label="ผู้ใช้งาน · Account" title="ข้อมูลผู้ใช้งาน"><span id="uAv">?</span></button>
-    <div class="upop" id="uPop" role="dialog" aria-label="ข้อมูลผู้ใช้งาน" hidden></div>
    </div>
   </div>
   <div class="tp-old" hidden aria-hidden="true">
    <select id="symSel" aria-label="Market" title="Switch market"><option>BTCUSD</option></select>
    <span><span class="px" id="tPx">—</span> <span id="tChg" class="mono mut" title="Change vs the H1 candle about 24h ago (market feed data)">—</span></span>
-  <div class="tp-s">
-   <span class="chip" id="tMkt" title="Open when a fresh price/candle has arrived from the market feed">Market —</span>
-   <span class="chip"><i class="dot" id="dFeed"></i>Feed <span id="tFeed">—</span></span>
-   <span class="chip"><i class="dot" id="dWs"></i>Live <span id="tWs">—</span></span>
-   <span class="chip hide-s" title="Spread: the free feed does not provide one, so this stays empty">Spread <span class="mono" id="tSpr">—</span></span>
-   <span class="chip hide-s" title="Time since the last tick or candle">Updated <span class="mono" id="tUpd">—</span></span>
-
   <div class="tp-s">
    <span class="chip" id="tMkt" title="Open when a fresh price/candle has arrived from the market feed">Market —</span>
    <span class="chip"><i class="dot" id="dFeed"></i>Feed <span id="tFeed">—</span></span>
@@ -259,7 +251,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
     <div class="wl-hero"><div class="wl-k">NOAR-AI · Signal Terminal</div><h1 id="wHi">สวัสดี</h1><p class="wl-sub">สัญญาณ BUY / SELL ที่ชัดเจน อ่านง่าย ในที่เดียว</p></div>
     <div class="card chartcard">
      <div class="cc-top"><select id="wSym" class="bigsel" aria-label="เลือกตลาด · Market"></select><div class="seg" id="wTf"></div></div>
-     <div class="cc-px"><span class="pxb" id="wPx" data-px="">—</span><span class="chg mut" id="wChg"></span></div>
+     <div><b>BTCUSD</b> <span class="mut">· Bitcoin</span></div><div class="cc-px"><span class="pxb" id="wPx" data-px="">—</span><span class="chg mut" id="wChg"></span></div>
      <div id="wChart"><div class="skel" style="height:180px"></div></div>
      <div class="cc-foot" id="wFoot"></div>
     </div>
@@ -273,18 +265,9 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
     <p class="note">BTCUSD วิ่งสดจาก Binance (คู่ USDT อัปเดตประมาณทุก 1 วินาที ราคาอาจต่างจากโบรกเกอร์เล็กน้อย) · สัญญาณจะเป็น BUY / SELL ก็ต่อเมื่อระบบยืนยันแล้วเท่านั้น</p></div>
    </section>
 
-   <section class="view" id="v-calc"><div class="card"><h3>คำนวณขนาดไม้ BTCUSD</h3>
- <form class="grid" style="gap:10px" onsubmit="return false" oninput="const v=i=>Number(this.querySelector(i).value),m=v('#cBal')*v('#cRisk')/100,d=v('#cSl');this.querySelector('output').textContent=m>0&&d>0?'ขาดทุนสูงสุด '+m.toFixed(2)+' USD · ขนาดไม้ '+(Math.floor(m/d*10000)/10000).toFixed(4)+' BTC':'กรอกให้ครบทุกช่อง'">
-  <label>เงินทุน (USD)<input id="cBal" type="number" inputmode="decimal" min="0"></label>
-  <label>ความเสี่ยงต่อไม้ (%)<input id="cRisk" type="number" inputmode="decimal" min="0" value="1"></label>
-  <label>ระยะจากราคาเข้าถึง SL (USD)<input id="cSl" type="number" inputmode="decimal" min="0"></label>
-  <output class="mono">กรอกให้ครบทุกช่อง</output></form>
- <p class="note">ยังไม่รวม spread และค่าธรรมเนียม ขนาด 1 lot ของแต่ละโบรกเกอร์อาจไม่เท่ากัน</p></div></section>
-   <section class="view" id="v-news">
-    <div class="card"><h3>เจาะงบบริษัท</h3><div class="nbar"><input type="search" id="iQ" placeholder="AAPL, NVDA, PTT.BK, AOT.BK" aria-label="สัญลักษณ์หุ้น" maxlength="20" autocomplete="off"><button class="btn pri" id="iGo">ดูงบ</button></div></div>
-    <div id="iCo"></div>
-    <div id="iWorld"></div>
-   </section>
+   <section class="view" id="v-news"><div id="iWorld"></div></section>
+   <section class="view" id="v-stock"><div class="card"><h3>วิเคราะห์หุ้นรายตัว</h3><div class="nbar"><input type="search" id="iQ" placeholder="AAPL, NVDA, PTT.BK" aria-label="สัญลักษณ์หุ้น" maxlength="20" autocomplete="off"><button class="btn pri" id="iGo">วิเคราะห์</button></div></div><div id="iAI"></div></section>
+   <section class="view" id="v-user"><div class="card" id="uPop"></div></section>
 
    <section class="view" id="v-history"><div class="card"><h3>Signal history</h3>
     <div class="hsum" id="hSum"></div>
@@ -351,7 +334,7 @@ const SYMS=['BTCUSD'];
 const S={me:null,ready:false,sym:(()=>{const v=lsGet('noar.sym','BTCUSD');return SYMS.includes(v)?v:'BTCUSD'})(),ticks:{},theme:pick(lsGet('noar.theme','dark'),['dark','light'],'dark'),
  prefs:prefsInit(),candles:{},signals:[],sigAll:{},last:{},prev:{},status:null,tick:null,ws:'connecting',seq:null,instance:null,view:'overview',hOldest:null,loadErr:[]};
 const NOTIFY=[['new_signal','New confirmed signal'],['entry_reached','Entry reached'],['tp1','TP1 reached'],['tp2','TP2 reached'],['tp3','TP3 reached'],['sl_hit','SL hit'],['invalidated','Signal invalidated'],['feed_disconnected','Data feed disconnected']];
-const VIEWS=[['overview','Welcome'],['live','Signal System'],['news','News'],['history','Signal History'],['analytics','Analytics'],['system','System Monitor'],['settings','Settings'],['admin','Admin'],['calc','คำนวณ Lot']];
+const VIEWS=[['overview','Welcome'],['live','Signal System'],['news','News'],['history','Signal History'],['analytics','Analytics'],['system','System Monitor'],['settings','Settings'],['admin','Admin'],['stock','วิเคราะห์หุ้น'],['user','บัญชีผู้ใช้']];
 const digits=()=>S.status?.symbols?.[S.sym]?.digits??S.status?.config?.priceDigits??2; const fx=n=>n==null||!isFinite(n)?'—':Number(n).toFixed(digits());
 const ago=ts=>{if(!ts)return '—';const d=Math.max(0,Math.floor(Date.now()/1000-ts));return d<90?d+'s':d<5400?Math.floor(d/60)+'m':d<172800?Math.floor(d/3600)+'h':Math.floor(d/86400)+'d'};
 const tstr=ts=>ts?new Date(ts*1000).toISOString().replace('T',' ').slice(0,16)+'Z':'—';
@@ -372,9 +355,9 @@ const errBox=(el,e,retry)=>{el.innerHTML=`<div class="state err">Could not load:
 
 function setTheme(t){S.theme=t;lsSet('noar.theme',t);document.documentElement.dataset.theme=t}
 setTheme(S.theme);
-const GROUPS=[['Trading',['overview','live','news','calc']],['System',['settings']],['Admin',['admin']]];
-const ICON={calc:'M6 3h12v18H6zM9 7h6M9 12h1M14 12h1M9 16h1M14 16h1',overview:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',live:'M3 12h4l3-8 4 16 3-8h4',news:'M4 5h13a2 2 0 012 2v12H6a2 2 0 01-2-2V5zM19 9h2v8a2 2 0 01-2 2M8 9h7M8 13h7M8 17h4',history:'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z',analytics:'M5 20V10M12 20V4M19 20v-7',system:'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',settings:'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4',admin:'M14 10a4 4 0 100-8 4 4 0 000 8zM11.5 8.5L4 16v4h4v-2h2v-2h2l1.5-1.5'};
-const DESC={overview:'',live:'สัญญาณ BUY / SELL และราคาล่าสุดของแต่ละตลาด · Live BUY / SELL and latest price',news:'การเมือง โลก แนวโน้ม และงบการเงินเชิงลึก',history:'ค้นหาและกรองสัญญาณย้อนหลังทั้งหมด · Search and filter past signals',calc:'คำนวณขนาดไม้จากเงินทุนและความเสี่ยงที่รับได้',analytics:'สถิติผลลัพธ์จากสัญญาณที่ติดตามแล้ว · Outcome statistics',system:'สุขภาพระบบ ฟีดข้อมูล และการเชื่อมต่อ · System health',settings:'ธีม การแจ้งเตือน และข้อมูลบัญชี · Preferences and session',admin:'สร้าง แก้ไข และลบ License Key ของสมาชิก · Create, edit and delete member keys (admin only)'};
+const GROUPS=[['Trading',['overview','live','news','stock']],['System',['settings']],['Admin',['admin']]];
+const ICON={stock:'M4 19h16M6 15l4-5 3 3 5-7',user:'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0',overview:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',live:'M3 12h4l3-8 4 16 3-8h4',news:'M4 5h13a2 2 0 012 2v12H6a2 2 0 01-2-2V5zM19 9h2v8a2 2 0 01-2 2M8 9h7M8 13h7M8 17h4',history:'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z',analytics:'M5 20V10M12 20V4M19 20v-7',system:'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',settings:'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4',admin:'M14 10a4 4 0 100-8 4 4 0 000 8zM11.5 8.5L4 16v4h4v-2h2v-2h2l1.5-1.5'};
+const DESC={overview:'',live:'สัญญาณ BUY / SELL และราคาล่าสุดของแต่ละตลาด · Live BUY / SELL and latest price',news:'การเมือง โลก แนวโน้ม และงบการเงินเชิงลึก',history:'ค้นหาและกรองสัญญาณย้อนหลังทั้งหมด · Search and filter past signals',stock:'วิเคราะห์หุ้นรายตัวด้วย AI',user:'ข้อมูลบัญชีของคุณ',analytics:'สถิติผลลัพธ์จากสัญญาณที่ติดตามแล้ว · Outcome statistics',system:'สุขภาพระบบ ฟีดข้อมูล และการเชื่อมต่อ · System health',settings:'ธีม การแจ้งเตือน และข้อมูลบัญชี · Preferences and session',admin:'สร้าง แก้ไข และลบ License Key ของสมาชิก · Create, edit and delete member keys (admin only)'};
 $('#nav').innerHTML=GROUPS.map(([g,ks])=>`<div class="ng"${g==='Admin'?' data-admin hidden':''}>${g}</div>`+ks.map(k=>`<button data-v="${k}"${g==='Admin'?' data-admin hidden':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg><span>${VIEWS.find(x=>x[0]===k)[1]}</span></button>`).join('')).join('');
 $('#thBtn').onclick=()=>setTheme(S.theme==='dark'?'light':'dark');
 function go(v){if(!VIEWS.some(x=>x[0]===v)||(['admin','history','system','analytics'].includes(v)&&S.me?.role!=='admin'))v='overview';S.view=v;$('#pgT').textContent=VIEWS.find(x=>x[0]===v)[1];$('#pgD').textContent=DESC[v]||'';$('#pgH').hidden=(v==='overview');$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
@@ -481,7 +464,7 @@ function drawChart(el,candles,sym){const live=pxOf(sym);const pts=candles.map(c=
 async function drawOv(force){const sym=S.sym,tf=S.cTf,el=$('#wChart');if(!el)return;if(!S.chart[sym+tf])loading(el,'chart');try{const c=await loadChart(sym,tf,force);if(S.view!=='overview'||sym!==S.sym||tf!==S.cTf)return;drawChart(el,c,sym)}catch(e){if(e.message!=='unauthorized')errBox(el,e,()=>drawOv(true))}}
 function paintWin(){if(S.view!=='overview')return;paintTiles()}
 function paintTiles(){if(!S.loaded)return loading($('#wTiles'),'cards');const pk=winPick(S.sym),w=pk&&pk.w,l0=S.win.LIVE?.[S.sym],s=sigOf(S.sym),d=s?s.direction:'WAIT',adm=S.me?.role==='admin';
- const T=[['live','สัญญาณ',S.sym,`<span class="d-${d}">${d}</span>`],['news','News','ค้นหาสินทรัพย์ · ความน่าจะเป็น','วิเคราะห์'],['calc','คำนวณ Lot','จัดการความเสี่ยง',''],['settings','ตั้งค่า','ธีม · การแจ้งเตือน','']];
+ const T=[['live','สัญญาณ',S.sym,`<span class="d-${d}">${d}</span>`],['news','News','ค้นหาสินทรัพย์ · ความน่าจะเป็น','วิเคราะห์'],['stock','วิเคราะห์หุ้น','รายตัว · กฎตายตัว',''],['settings','ตั้งค่า','ธีม · การแจ้งเตือน','']];
  if(adm)T.push(['admin','จัดการ License Key','เฉพาะแอดมิน','']);
  $('#wTiles').innerHTML=T.map(([k,t,sub,v])=>`<button class="tile" data-v="${k}"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg></span><span><b>${t}</b><br><span class="t">${sub}</span></span><span class="tv">${v}</span></button>`).join('');
  $$('#wTiles .tile').forEach(b=>b.onclick=()=>go(b.dataset.v))}
@@ -580,7 +563,7 @@ $('#kForm').onsubmit=async e=>{e.preventDefault();const n=Math.floor(Number($('#
   $('#kNew').innerHTML=`<div class="banner info" style="margin:12px 0 8px">Created ${r.created.length} key(s). Copy them now.</div>`+r.created.map(k=>`<div class="kv"><span class="keycode">${esc(k.key)}</span><button class="btn" data-a="copy" data-k="${esc(k.key)}">Copy</button></div>`).join('')+(r.created.length>1?'<button class="btn" id="kAll" style="margin-top:8px">Copy all</button>':'');
   $$('#kNew [data-a=copy]').forEach(b=>b.onclick=()=>copy(b.dataset.k));const all=$('#kAll');if(all)all.onclick=()=>copy(r.created.map(k=>k.key).join('\n'));
   $('#kName').value='';$('#kNote').value='';S.keys=[...r.created,...(S.keys||[])];paintKeys();loadAudit()}catch(err){toast('error','Create key',err.message)}};
-function render(v){({overview:renderOverview,live:renderLive,news:()=>window.renderIntel?.(),history:renderHistory,analytics:renderAnalytics,system:renderSystem,settings:renderSettings,admin:renderAdmin}[v]||(()=>{}))();paintTop()}
+function render(v){({overview:renderOverview,live:renderLive,news:()=>window.renderIntel?.(),stock:()=>window.renderIntel?.(),user:paintUserPop,history:renderHistory,analytics:renderAnalytics,system:renderSystem,settings:renderSettings,admin:renderAdmin}[v]||(()=>{}))();paintTop()}
 
 let ws=null,retry=0,pingT=null,wdT=null,lastRx=0,stopped=true,okAt=0,renderT=null;
 function notifFor(e){const d=e.data;if(e.channel==='signal'&&e.type==='signal_confirmed')return{kind:'new_signal',level:'info',title:`${d.direction} ${d.symbol} ${d.tf}`,body:'Confirmed signal, entry '+d.entryPrice};
@@ -614,9 +597,9 @@ function paintUserPop(){const m=S.me;if(!m)return;const adm=m.role==='admin';con
  $('#uAv').textContent=(nm.trim()[0]||'?').toUpperCase();
  $('#uPop').innerHTML=`<h4>${esc(nm)}</h4>`+kv('สถานะ · Role',adm?'<b class="warn">Admin</b>':'Member')+kv('หมดอายุ · Expires',m.expires?esc(String(m.expires).slice(0,10)):'ไม่มีวันหมดอายุ · Never')+(adm||!m.key?'':kv('License key','<span class="mono">'+esc(m.key)+'</span>'))+'<button class="btn" id="uOut">Sign out</button>';
  const o=$('#uOut');if(o)o.onclick=()=>{closeUserPop();askSignOut()}}
-function closeUserPop(){const p=$('#uPop'),b=$('#uBtn');if(p)p.hidden=true;if(b)b.setAttribute('aria-expanded','false')}
+function closeUserPop(){const p=$('#uPop'),b=$('#uBtn');if(b)b.setAttribute('aria-expanded','false')}
 function toggleUserPop(){const p=$('#uPop'),b=$('#uBtn');const open=p.hidden;if(open)paintUserPop();p.hidden=!open;b.setAttribute('aria-expanded',String(open))}
-$('#uBtn').onclick=e=>{e.stopPropagation();toggleUserPop()};
+$('#uBtn').onclick=e=>{paintUserPop();go('user')};
 document.addEventListener('click',e=>{if(!e.target.closest('.uwrap'))closeUserPop()});document.addEventListener('keydown',e=>{if(e.key==='Escape')closeUserPop()});
 function paintUser(){const m=S.me;if(!m)return;const adm=m.role==='admin';paintUserPop();$$('#nav [data-admin]').forEach(e=>e.hidden=!adm);$('#tUser').innerHTML=`<span class="badge ${adm?'b-admin':'b-member'}">${adm?'ADMIN':'MEMBER'}</span><span class="hide-s">${esc(m.name||'')}</span>`}
 async function signOut(){stopped=true;try{ws&&ws.close()}catch{}try{await fetch('/api/logout',{method:'POST'})}catch{}location.replace('/login')}
