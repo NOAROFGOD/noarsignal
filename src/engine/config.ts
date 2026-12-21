@@ -13,8 +13,16 @@ const num = (v: Vars, k: string, d: number, min = -Infinity): number => {
   const n = Number(raw); if (!Number.isFinite(n) || n < min) throw new Error(`config ${k} invalid: ${raw}`); return n;
 };
 
+/** Gold-only overrides: XAUUSD_<KEY> wins over <KEY> for XAUUSD; other symbols are untouched. */
+export function varsFor(symbol: string, v: Vars): Vars {
+  if (symbol !== 'XAUUSD') return v;
+  const out: Vars = { ...v };
+  for (const k of ['TP_RR', 'SL_FIXED_DISTANCE', 'MIN_SCORE', 'CHASE_ATR', 'CT_MIN_ZONE_STRENGTH', 'ZONE_MODE']) if (v['XAUUSD_' + k]) out[k] = v['XAUUSD_' + k];
+  return out;
+}
+
 export function parseEngineCfg(v: Vars): EngineCfg {
-  return { ...DEFAULT_CFG, version: STRATEGY_VERSION,
+  return { ...DEFAULT_CFG, version: STRATEGY_VERSION, zoneMode: num(v, 'ZONE_MODE', 0, 0) > 0,
     minScore: num(v, 'MIN_SCORE', DEFAULT_CFG.minScore, 0), zoneCool: Math.floor(num(v, 'COOLDOWN_BARS', DEFAULT_CFG.zoneCool, 0)),
     holdBars: Math.floor(num(v, 'HOLD_BARS', DEFAULT_CFG.holdBars, 1)), ctHoldBars: Math.floor(num(v, 'COUNTER_TREND_MAX_HOLD_BARS', DEFAULT_CFG.ctHoldBars, 1)),
     ctMinZone: num(v, 'CT_MIN_ZONE_STRENGTH', DEFAULT_CFG.ctMinZone, 0), chaseAtr: num(v, 'CHASE_ATR', DEFAULT_CFG.chaseAtr, 0), maxCostR: num(v, 'MAX_COST_R', DEFAULT_CFG.maxCostR, 0) };

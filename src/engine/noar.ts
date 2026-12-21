@@ -45,6 +45,7 @@ export const DEFAULT_CFG = {
   // ---- v7 strategy layer (all of these are OFF in parity mode, see tests/noar-parity.test.ts) ----
   m15Zones: true,        // M15 pivots become zone members (the strategy plays the M15 Supply / Demand / OB / S&R)
   mainTrendGate: true,   // main trend = H4 bias, else H1. Against it: only at a key H4 / H1 zone
+  zoneMode: false, strongZone: 60,   // zone mode: no score gate; zone quality decides run-to-TP2 or close-at-TP1
   ctMinZone: 35,         // counter-trend needs an H1 / H4 zone of at least this strength
   chaseAtr: 1.0,         // never chase: skip when the signal candle closed more than this many ATR beyond the zone edge (0 = off)
   holdBars: 120,         // with-trend signals are closed as MAX_HOLD after this many M5 bars (10 h)
@@ -234,6 +235,17 @@ function zoneState(ctx: Ctx, i: number, q: MZone, j0: number) {
   }
   return { s: swept ? 'SWEPT' : tests >= C.weakTests ? 'WEAKENING' : tests > 0 ? 'TESTED' : 'FRESH', tests };
 }
+/** A good order block is one whose displacement left a fair value gap. A retest may dip into it; a close through it kills it. */
+function obWithFvg(ctx: Ctx, i: number, z: Zone, dir: number): boolean {
+  const C = ctx.cfg, pad = C.pdPad * ctx.atr[i];
+  return ctx.ev.ob.some((o) => {
+    if (o.dir !== dir || o.j > i || i - o.j > C.obLook || o.hi < z.lo - pad || o.lo > z.hi + pad) return false;
+    if (!ctx.ev.fvg.some((f) => f.dir === dir && f.j >= o.j && f.j <= Math.min(i, o.j + 2))) return false;
+    for (let k = o.j + 1; k <= i; k++) if (dir > 0 ? ctx.d[k].c < o.lo : ctx.d[k].c > o.hi) return false;
+    return true;
+  });
+}
+
 function confl(ctx: Ctx, i: number, z: Zone, dir: number) {
   const C = ctx.cfg, a = ctx.atr[i], pad = C.pdPad * a, out = { fvg: 0, ob: 0, pdl: 0 }; const lap = (e: Ev) => e.hi >= z.lo - pad && e.lo <= z.hi + pad;
   for (let m = lastLE(ctx.ev.fvg, i); m >= 0; m--) { const e = ctx.ev.fvg[m]; if (i - e.j > C.fvgLook) break; if (e.dir === dir && (e.fill! < 0 || e.fill! > i) && lap(e)) { out.fvg = 1; break; } }
@@ -337,13 +349,18 @@ function evalDir(ctx: Ctx, i: number, dir: 1 | -1, zones: Zone[], st: St): Decis
     pd: SR ? 0 : pd === 'fav' ? C.wPdFav : pd === 'unf' ? C.wPdUnfav : 0, kz: SR ? 0 : F.ss === 'LON' || F.ss === 'NY' ? C.wKz : 0,
   };
   const score = Object.values(parts).reduce((s, x) => s + x, 0);
-  if (score < C.minScore + (ct ? C.ctExtra : 0)) return { miss: 'lowscore' };
+  if (!C.zoneMode && score < C.minScore + (ct ? C.ctExtra : 0)) return { miss: 'lowscore' };
   const tf: ZoneRef['tf'] = q.z.htf === 2 ? 'H4' : q.z.htf === 1 ? 'H1' : q.z.m15 ? 'M15' : 'M5';
   const setup = strat === 'BRK_RETEST' ? (dir > 0 ? 'Break up then retest' : 'Break down then retest') : q.flip ? (dir > 0 ? 'Retest of flipped support' : 'Retest of flipped resistance') : sweep ? (dir > 0 ? 'Sweep below support then bounce' : 'Sweep above resistance then drop') : (dir > 0 ? 'Bounce from support / demand' : 'Rejection at resistance / supply');
   const back = (v: number) => (dir > 0 ? v : -v);
-  return { dir, entry: back(px), sl: back(sl), tp1: back(tp1), tp2: back(tp2), risk, score, grade: score >= C.gradeAplus ? 'A+' : score >= C.gradeA ? 'A' : 'B', strat, trigger: trigName, trigCode, sweep,
+  // zone mode: strong = with trend, OB backed by an FVG, on an H1/H4 or high-strength zone. Anything else closes fully at TP1.
+  const strong = C.zoneMode && !counter && obWithFvg(ctx, i, q.z, dir) && (q.z.htf >= 1 || q.z.strength >= C.strongZone);
+  if (C.zoneMode && !strong) tp2 = tp1;
+  const dec: Decision = { dir, entry: back(px), sl: back(sl), tp1: back(tp1), tp2: back(tp2), risk, score, grade: score >= C.gradeAplus ? 'A+' : score >= C.gradeA ? 'A' : 'B', strat, trigger: trigName, trigCode, sweep,
     counterTrend: counter, mainTrend: mt, b4: F.b4, b1: F.bias, b15: F.b15, zone: { lo: q.z.lo, hi: q.z.hi, mid: q.z.mid, strength: q.z.strength, touches: q.z.touches, tf, flip: q.flip, life: zl.s, id: q.z.id },
     parts, hold: counter ? C.ctHoldBars : C.holdBars, cost, reg: rgm, setup };
+  if (C.zoneMode) { dec.score = q.z.strength; dec.grade = strong ? 'A' : 'B'; dec.setup += strong ? ' (strong zone: run to TP2)' : ' (scalp: close at TP1)'; }
+  return dec;
 }
 
 export type SignalAt = { status: 'signal'; d: Decision } | { status: string; d?: undefined; why?: string };
@@ -355,7 +372,8 @@ export function signalAt(ctx: Ctx, i: number, st: St): SignalAt {
   for (const dir of [1, -1] as const) {
     const r = evalDir(ctx, i, dir, zones, st); if (!r) continue;
     if ('miss' in r) { why = r.miss; continue; }
-    if (!best || r.score > best.score) best = r;
+    const better = !best || (ctx.cfg.zoneMode ? Number(best.counterTrend) - Number(r.counterTrend) || r.score - best.score : r.score - best.score) > 0;   // zone mode: with-trend first
+    if (better) best = r;
   }
   return best ? { status: 'signal', d: best } : { status: why };
 }

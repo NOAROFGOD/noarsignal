@@ -1,7 +1,7 @@
 import { primarySource, profile } from '../symbols.ts';
 import { TF_SECONDS, type Candle, type Env, type Timeframe } from '../types.ts';
 import { DEFAULT_CFG, type EngineCfg, type SymbolRules } from '../engine/noar.ts';
-import { buildRules, parseEngineCfg } from '../engine/config.ts';
+import { varsFor, buildRules, parseEngineCfg } from '../engine/config.ts';
 import { findGaps, isWeekendClosure, normalizeSymbol } from '../lib/candles.ts';
 import { analyseRange, horizonBars, RECENT_SECONDS, type BarStats, type BtParams, type BtTrade, type Recent } from './sim.ts';
 import { summarize } from './summary.ts';
@@ -31,7 +31,7 @@ export async function startBacktest(env: E, input: StartInput, now = Math.floor(
   const avail = await env.DB.prepare('SELECT MIN(ts) AS a, MAX(ts) AS b, COUNT(*) AS n FROM candles WHERE symbol=? AND tf=\'M5\' AND source=? AND closed=1').bind(symbol, primarySource(symbol)).first<{ a: number | null; b: number | null; n: number }>();
   if (!avail?.a || !avail.b || avail.n < 300) return { ok: false, error: 'not enough stored M5 history to backtest (need at least 300 closed candles)' };
   const lastClose = (await env.DB.prepare('SELECT c FROM candles WHERE symbol=? AND tf=\'M5\' AND source=? AND closed=1 ORDER BY ts DESC LIMIT 1').bind(symbol, primarySource(symbol)).first<{ c: number }>())!.c;
-  const vars = env as unknown as Record<string, string | undefined>;
+  const vars = varsFor(symbol, env as unknown as Record<string, string | undefined>);
   const cfg: EngineCfg = { ...parseEngineCfg(vars) };
   const ov: Record<string, number> = {};
   if (input.overrides != null) {

@@ -69,6 +69,8 @@ MIN_ROOM_TP1 = "1.0"                   # gold: a strong opposing zone closer tha
 CHASE_ATR = "1.0"                      # never chase: skip when the signal candle closed more than 1 ATR beyond the zone
 # BTCUSD / EURUSD: stop = SL_ATR_MULT x M5 ATR(14), kept between MIN and MAX % of the entry price. TP1 / TP2 = 0.5R / 1R of that stop.
 # PLACEHOLDERS (my assumption, not calibrated): check them against real BTC / EUR bars before trading on them.
+# All symbols: no score gate; zone strength decides run-to-TP2 vs close-at-TP1. Delete to go back.
+ZONE_MODE = "1"
 BTCUSD_SL_ATR_MULT = "5"
 BTCUSD_SL_ATR_MIN_PCT = "0.3"
 BTCUSD_SL_ATR_MAX_PCT = "1.5"
