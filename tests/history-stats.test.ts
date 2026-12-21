@@ -30,3 +30,13 @@ test('backtest writes trades to the history; trade count and win rate add up', a
   // a second run replaces the first one (one consistent history)
   const st2 = await startBacktest(env, { symbol: 'XAUUSD', from: c[200].ts, to: c[c.length - 1].ts }); assert.ok(st2.ok); assert.equal(db.count('signals', "origin='BACKTEST'"), 0);
 });
+
+test('instant replay (no job): counts trades and win rate straight from stored candles', async () => {
+  const { c, env } = seeded();
+  const { replayHistory } = await import('../src/backtest/replay.ts');
+  const r = await replayHistory(env, 'XAUUSD', 12000, c[c.length - 1].ts + 60);
+  assert.ok(r.bars >= 5000); const a = r.periods.all; assert.ok(a.total >= 50, `trades ${a.total}`); assert.ok(a.wins > 0 && a.losses > 0);
+  assert.ok(Math.abs(a.winRate! - a.wins / (a.wins + a.losses)) < 1e-12); assert.equal(a.buy.n + a.sell.n, a.resolved);
+  assert.equal(r.daily.reduce((s, d) => s + d.total, 0), Math.min(a.total, r.daily.reduce((s, d) => s + d.total, 0)));
+  const empty = await replayHistory(env, 'BTCUSD'); assert.equal(empty.periods.all.total, 0);
+});

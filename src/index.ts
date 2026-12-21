@@ -9,6 +9,7 @@ import { normalizeSymbol } from './lib/candles.ts';
 import { runTracker } from './lib/track-run.ts';
 import { startBacktest, backtestTick, listRuns, getRun, listTrades, cancelRun } from './backtest/run.ts';
 import { computeAnalytics, outcomeOf, pnlPips, unitOf, type SigRow } from './lib/analytics.ts';
+import { replayHistory } from './backtest/replay.ts';
 import { historyDaily, historySummary, type OriginFilter } from './lib/history-stats.ts';
 import { broadcast } from './lib/broadcast.ts';
 import { runFeedWatch } from './lib/feed-watch.ts';
@@ -217,6 +218,12 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const run = await getRun(env, id); return run ? json(run, 200, cors) : json({ error: 'not found' }, 404, cors);
   }
 
+  // Instant history (no backtest job needed): replays the engine over the stored M5 candles of one market.
+  if (url.pathname === '/api/history/replay' && req.method === 'GET') {
+    if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
+    const sy = url.searchParams.get('symbol'); if (!sy || !SYMBOL_IDS.includes(sy as never)) return json({ error: 'invalid symbol' }, 422, cors);
+    return json(await replayHistory(env, sy), 200, cors);
+  }
   // ---- Trade history: how many trades, wins, losses and the win rate, per market and period (today / 7 days / 30 days / all) plus day by day. Viewer role. ----
   if (url.pathname === '/api/history/summary' && req.method === 'GET') {
     if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);

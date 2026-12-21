@@ -62,3 +62,22 @@ export async function historyDaily(env: Pick<Env, 'DB'>, origin: OriginFilter, s
      GROUP BY day ORDER BY day DESC LIMIT ?`).bind(...(symbol ? [now - days * 86400, symbol, days + 1] : [now - days * 86400, days + 1])).all<{ day: string; total: number; wins: number; losses: number }>()).results;
   return rows.map((r) => ({ day: r.day, total: r.total, wins: r.wins, losses: r.losses, winRate: r.wins + r.losses ? r.wins / (r.wins + r.losses) : null }));
 }
+
+/* ---------- instant replay (like v62): no job, no stored backtest rows ---------- */
+export interface ReplayRow { created_at: number; direction: 'BUY' | 'SELL'; state: string; max_tp: number; entry_ts: number | null; ct: boolean }
+export function tallyRows(symbol: string, rows: ReplayRow[]): HistRow {
+  const isWin = (r: ReplayRow) => r.max_tp >= 1, isLoss = (r: ReplayRow) => r.max_tp === 0 && r.state === 'SL_HIT', res = (r: ReplayRow) => isWin(r) || isLoss(r);
+  const t = (f: (r: ReplayRow) => boolean): Tally => ({ n: rows.filter((r) => f(r) && res(r)).length, w: rows.filter((r) => f(r) && isWin(r)).length });
+  const wins = rows.filter(isWin).length, losses = rows.filter(isLoss).length;
+  return { symbol, total: rows.length, resolved: wins + losses, wins, losses, winRate: wins + losses ? wins / (wins + losses) : null,
+    timeouts: rows.filter((r) => r.max_tp === 0 && ['TP3_HIT', 'INVALIDATED', 'EXPIRED'].includes(r.state) && r.entry_ts != null).length, open: rows.filter((r) => r.max_tp === 0 && ['CONFIRMED', 'ACTIVE'].includes(r.state)).length,
+    buy: t((r) => r.direction === 'BUY'), sell: t((r) => r.direction === 'SELL'), withTrend: t((r) => !r.ct), counterTrend: t((r) => r.ct) };
+}
+export function replayPeriods(symbol: string, rows: ReplayRow[], now: number) {
+  const dayStart = now - (now % 86400), since: Record<string, number> = { today: dayStart, d7: now - 7 * 86400, d30: now - 30 * 86400, all: 0 };
+  const periods = Object.fromEntries(Object.entries(since).map(([k, s]) => [k, tallyRows(symbol, rows.filter((r) => r.created_at >= s))]));
+  const days = new Map<string, { total: number; wins: number; losses: number }>();
+  for (const r of rows) { const d = new Date(r.created_at * 1000).toISOString().slice(0, 10), x = days.get(d) ?? { total: 0, wins: 0, losses: 0 }; x.total++; if (r.max_tp >= 1) x.wins++; else if (r.state === 'SL_HIT') x.losses++; days.set(d, x); }
+  const daily: HistDay[] = [...days].sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 30).map(([day, x]) => ({ day, ...x, winRate: x.wins + x.losses ? x.wins / (x.wins + x.losses) : null }));
+  return { periods, daily };
+}
