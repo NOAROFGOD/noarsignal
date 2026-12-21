@@ -1,51 +1,35 @@
-# NOAR M5 Scalping Strategy v6 (`noar-m5-scalp-v6.0.0`)
+# NOAR strategy v7.1 (`noar-v7.1-m5-topdown`)
 
-Rule-based signal engine. A signal is sent only when every condition below passes. There is no AI reading the chart, no position-size (lot) calculation and no order handling.
-This replaces ALL earlier rules.
+The old rule engine (M15 zone gates, PA/S&D/MTF modules, `signal.ts`) is **deleted**. The engine is now `src/engine/noar.ts`, a TypeScript port of the NOARSignal **v62** engine
+(many trades, score based) with the top-down rules below. `tests/noar-parity.test.ts` proves the port makes the same decision as v62, bar by bar, when the v7 layer is switched off.
 
-## The strategy
-
-- Entry timeframe: M5 scalping. Read the big picture M15 -> H1 -> H4: which trend is it (for example a downtrend)?
-- Higher timeframes (H4 / H1): find the main trend and the nearest important support / resistance.
-- Direction: trade with the trend first (downtrend = mainly SELL).
-- M15: play the Supply / Demand zones, order blocks and support / resistance of M15.
-- Entry: wait for price to run to an M15 zone, wait for a confirmation candle (break through or continue), then enter on M5.
-- Counter-trend: only at a truly important H4 / H1 support / resistance (if it breaks, it is a big move). Short in and out, never held long.
-- Zone quality: judge whether the zone is strong enough, weighting the bigger timeframes.
-- Risk: SL 1,000 points; TP1 500 points (RR 1:0.5); TP2 1,000 points (RR 1:1).
-- Discipline: do not chase price, do not average.
-- Frequency: enter often, with many positions.
-
-## Where each rule lives
-
-| Rule | Implementation |
+## Rules (กลยุทธ์)
+| Rule | Where |
 |---|---|
-| Trend M15 / H1 / H4 | `buildViews` (`mtf.ts`); H4 is aggregated from closed H1 candles |
-| Main trend | `evaluateMtf`: H4 trend, else H1. No clear trend = the M15 zone is traded either way |
-| With the trend | `evaluateMtf`: direction equal to the main trend is allowed |
-| Key H4 / H1 support / resistance | `nearHtfKeyLevel`: unbroken H4 swing, unbroken H1 swing, or an ACTIVE H1 zone on the same side |
-| Counter-trend | only at a key H4 / H1 level; flagged `counterTrend`, auto-closed after `COUNTER_TREND_MAX_HOLD_BARS` M5 bars (36 = 3 h) |
-| M15 zones, OB, S/R | `analyzeZones`, `srZones`, M15 only |
-| Break through or continue | `ZONE_REACTION` (zone holds) and `BREAK_RETEST` (zone broken, flipped, retest entered in the direction of the break) |
-| Confirmation candle | `paConfirmation` on the last closed M5 candle |
-| Zone strength | `zoneStrength`: H4 x3, H1 x2, M15 x1 trend agreement, key level +3 (H4) / +2 (H1), real S/D zone +1, strong departure +1 |
-| SL 1000 / TP1 500 / TP2 1000 | `SL_FIXED_DISTANCE = 10.00` (gold), `TP_RR = 0.5,1` (TP3 = TP2). No stop configured = NO TRADE |
-| No chasing | a close beyond the zone by more than `MARKET_MAX_CTX` becomes a LIMIT at the zone edge |
-| No averaging | `NO_AVERAGING` |
-| Many positions | no stacking limit; only `COOLDOWN_BARS` (3) per zone |
+| Enter on **M5** (closed candle: pin bar / engulfing / reclaim / bounce at a zone) | `evalDir` |
+| Top-down **H4 → H1 → M15** trend (EMA20 + slope per timeframe, built from closed M5 bars) | `biasAt`, `ctxFeat` |
+| Main trend = H4, else H1; none = the zone is traded both ways | `evalDir` (`mt`) |
+| Zones = Supply / Demand / S&R / Order Block / FVG: M5 + **M15** + H1 + H4 pivots clustered, bigger timeframe = more weight, zone life-cycle (tested, weakening, swept, broken…) | `buildZones`, `zoneLife`, `confl` |
+| **With the trend** by default | score `wBiasWith`, `wH4With` |
+| **Counter-trend only at a key H4 / H1 zone** (strength ≥ `CT_MIN_ZONE_STRENGTH`), short hold `COUNTER_TREND_MAX_HOLD_BARS` (36 bars = 3 h) | `counter` gate |
+| Zone strength judged mostly from the bigger timeframes | `wHtf` (+2 H1, +4 H4), `htf*3` priority |
+| **SL 1000 points, TP1 500, TP2 1000** on gold (1 point = 0.01 → 10.00 / 5.00 / 10.00; RR 1 : 0.5 and 1 : 1) | `buildRules` (`points` mode) |
+| BTC / EUR: SL = 5 × M5 ATR clamped to a % of price, same 0.5R / 1R (**placeholders, not calibrated**) | `buildRules` (`atr` mode) |
+| **No chasing**: candle closed > 1 ATR beyond the zone → skipped | `CHASE_ATR` |
+| **No averaging, no hedging** (checked against still-open signals) | `generateSignal` |
+| **Many trades**: `MIN_SCORE 40`, no regime/zone blocks, only a 6-bar cooldown per zone, several positions allowed in the same direction | v62 "many trades" profile |
+| Win = TP1 reached (stop then moves to entry). Loss = original stop. Held too long = TIMEOUT (not counted in win rate) | `tracker.ts`, `analytics.ts` |
 
-## Gate order
+## Data
+Unchanged: BTCUSD and EURUSD from **Binance** (BTCUSDT / EURUSDT), XAUUSD from **Twelve Data**. M15 / H1 / H4 are built from the M5 bars.
 
-`ZONE (M15) -> PA confirmation (M5) -> MTF (trend / key level, zone strength) -> ENTRY + fixed SL -> DISCIPLINE -> TP / RR`.
-Valid BUY and SELL setups of equal strength on the same candle = `STRATEGY_CONFLICT`, NO TRADE.
+## History and win rate (ดูย้อนหลัง)
+* Page **History**: per market and for *today / 7 days / 30 days / all*: number of trades, wins, losses, win rate; BUY vs SELL; with-trend vs counter-trend; day by day. Source selector: LIVE + PAPER, LIVE, PAPER or **BACKTEST**.
+* Backtest: Admin → "โหลดข้อมูลย้อนหลัง" loads M5 history (BTC / EUR free from Binance, gold needs `TWELVEDATA_API_KEY`) and then replays the *same engine and the same tracker* over it. Trades are stored with origin `BACKTEST` and never mixed with live numbers. API: `GET /api/history/summary?origin=BACKTEST`.
+* Old-strategy rows (`noar-m5-scalp-v6*`) stay in the database but are ignored by every statistic and by the discipline checks.
 
-## Removed in v6
-
-Vision AI (Workers AI binding, `MODEL_*`, `/api/analysis/vision`, `ai_status` events, AI chip and card in the UI), position sizing (`ACCOUNT_BALANCE`, `RISK_PCT`, `TICK_*`, `VOLUME_*`, `risk_json`), trailing-stop recommendations,
-the opposing-structure caution and the H1-CHoCH invalidation text. Old DB columns (`ai_model`, `risk_json`, `trailing_json`, tables `ai_analyses`) stay for migration compatibility and are no longer written.
-
-## Check before live use
-
-- Point size: on a feed quoted to 2 decimals, 1,000 points = 10.00 and 500 points = 5.00. Confirm your broker's convention.
-- BTCUSD / EURUSD stops (`*_SL_ATR_*`) are placeholders, not calibrated.
-- With TP1 = 0.5R a full exit at TP1 needs a win rate above 66.7% to break even. Run the backtest and read the win rate.
+## Be honest about the numbers
+* No real market data was available when this was built; tests use synthetic prices, so **no win rate is claimed here**. Run the backtest on your own history first.
+* v62's own README: gold M5, 83 days, 1,211 trades, 48.7 % wins, PF 1.01 (≈ break-even). With TP1 = 0.5R a full exit needs > 66.7 % wins to profit. More trades ≠ more profit.
+* Backtests assume spread/slippage constants and enter at the signal candle's close; the live pipeline does the same, but real fills differ.
+* Replay uses up to ~3,000 M5 bars of context, live uses 2,400, so a few signals can differ slightly.

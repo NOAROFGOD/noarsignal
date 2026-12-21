@@ -26,9 +26,10 @@ export interface Env {
   STALE_CANDLE_SECONDS: string; DISCREPANCY_TOLERANCE: string; TWELVEDATA_DAILY_BUDGET: string;
   TWELVEDATA_API_KEY?: string;
   FEED_POLL_MINUTES?: string;
-  // Signal rules (strategy v6). Empty string = not configured. The stop is fixed (SL_FIXED_DISTANCE for gold, SL_ATR_* / SL_FIXED_PCT for BTC / EUR); there is no structural stop.
-  MIN_RR?: string; MIN_ZONE_STRENGTH?: string; COOLDOWN_BARS?: string; COUNTER_TREND_MAX_HOLD_BARS?: string; TP_RR?: string; SL_FIXED_DISTANCE?: string; SL_FIXED_PCT?: string; SL_ATR_MULT?: string; SL_ATR_MIN_PCT?: string; SL_ATR_MAX_PCT?: string; MARKET_MAX_CTX?: string;
-  SIGNAL_EXPIRY_BARS?: string; PRICE_DIGITS?: string;
+  // Strategy v7.1 (docs/STRATEGY.md). Empty = default. Gold: fixed risk SL_FIXED_DISTANCE (10.00 = 1000 points); BTC / EUR: <SYMBOL>_SL_ATR_*.
+  TP_RR?: string; SL_FIXED_DISTANCE?: string; MIN_SCORE?: string; COOLDOWN_BARS?: string; HOLD_BARS?: string; COUNTER_TREND_MAX_HOLD_BARS?: string; CT_MIN_ZONE_STRENGTH?: string; CHASE_ATR?: string; MAX_COST_R?: string;
+  BTCUSD_SL_ATR_MULT?: string; BTCUSD_SL_ATR_MIN_PCT?: string; BTCUSD_SL_ATR_MAX_PCT?: string; EURUSD_SL_ATR_MULT?: string; EURUSD_SL_ATR_MIN_PCT?: string; EURUSD_SL_ATR_MAX_PCT?: string;
+  
   WS_MAX_CLIENTS?: string; WS_IDLE_SECONDS?: string; WS_PING_SECONDS?: string; FEED_MAX_AGE_SECONDS?: string;
   MAX_TRACK_BARS?: string;
   BACKTEST_BUDGET_MS?: string;

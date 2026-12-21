@@ -4,14 +4,16 @@ import { SYMBOL_IDS, DEFAULT_SYMBOL, SYMBOLS, primarySource, tickKey } from './s
 import { bearer, roleFor, allowed } from './lib/auth.ts';
 import { RateLimiter } from './lib/rate-limit.ts';
 import { login, logout, resolveSession, sessionIdFrom, sessionCookie, sameOrigin, type Me } from './lib/session.ts';
-import { runAnalysis } from './pipeline.ts';
+import { runAnalysis, STRATEGY_PREFIX, STRATEGY_VERSION } from './pipeline.ts';
 import { normalizeSymbol } from './lib/candles.ts';
 import { runTracker } from './lib/track-run.ts';
 import { startBacktest, backtestTick, listRuns, getRun, listTrades, cancelRun } from './backtest/run.ts';
 import { computeAnalytics, outcomeOf, pnlPips, unitOf, type SigRow } from './lib/analytics.ts';
+import { historyDaily, historySummary, type OriginFilter } from './lib/history-stats.ts';
 import { broadcast } from './lib/broadcast.ts';
 import { runFeedWatch } from './lib/feed-watch.ts';
 import { runFeedIngest } from './lib/feed-ingest.ts';
+import { getJob, historyTick, startHistory, stepHistory, MAX_HISTORY_DAYS } from './lib/history.ts';
 import { createKeys, deleteKey, KeyError, listKeys, updateKey } from './lib/keys.ts';
 import { extractLiveToken, originAllowed } from './realtime/protocol.ts';
 import { analyzeSymbol, searchNews, NewsError, normalizeQuery } from './lib/news.ts';
@@ -127,10 +129,30 @@ async function handle(req: Request, env: Env): Promise<Response> {
     return json(out, out.ok ? 200 : 502, cors);
   }
 
+  // Admin-only: load months / years of M5 history (Binance for BTC / EUR, Twelve Data for gold) so the backtest has data. Resumable; the cron advances it every minute.
+  if (url.pathname === '/api/feed/history') {
+    if (!allowed(role, req.method === 'GET' ? 'viewer' : 'admin')) return json({ error: 'unauthorized' }, 401, cors);
+    if (req.method === 'GET') {
+      const symbols = Object.fromEntries(await Promise.all(SYMBOL_IDS.map(async (s) => [s, await getJob(env as never, s)])));
+      return json({ maxDays: MAX_HISTORY_DAYS, jobs: symbols }, 200, cors);
+    }
+    if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405, cors);
+    const body = await readJson(req, 1024); if (!body.ok) return body.res;
+    const b = body.value as { symbol?: unknown; days?: unknown };
+    const symbol = typeof b.symbol === 'string' ? normalizeSymbol(b.symbol) : null;
+    if (!symbol) return json({ error: 'need symbol' }, 422, cors);
+    const st = await startHistory(env as never, symbol, Number(b.days ?? 365));
+    if (!st.ok) return json({ error: st.error }, 422, cors);
+    await audit(env, 'admin', 'history.start', symbol, `days=${b.days ?? 365}`);
+    const job = await stepHistory(env as never, symbol as never);
+    return json({ job }, 202, cors);
+  }
+
   // ---- Phase 10: signals, zones, structure (viewer), manual analysis run (admin) ----
   if (url.pathname === '/api/signals' && req.method === 'GET') {
     if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
-    const q = url.searchParams; const where: string[] = []; const args: unknown[] = [];
+    const q = url.searchParams; const where: string[] = [`strategy_version LIKE '${STRATEGY_PREFIX}%'`]; const args: unknown[] = [];
+    if (!q.get('origin')) where.push("origin<>'BACKTEST'");   // backtest trades only appear when asked for (origin=BACKTEST): they never mix with live / paper
     const pick = (k: string, col: string, ok: string[]) => { const v = q.get(k); if (v) { if (!ok.includes(v)) return false; where.push(`${col}=?`); args.push(v); } return true; };
     if (!pick('state', 'state', ['WAITING', 'CONFIRMED', 'ACTIVE', 'TP1_HIT', 'TP2_HIT', 'TP3_HIT', 'SL_HIT', 'INVALIDATED', 'EXPIRED']) || !(q.get('origin') === 'REAL' ? (where.push("origin IN ('LIVE','PAPER')"), true) : pick('origin', 'origin', ['LIVE', 'PAPER', 'BACKTEST']))
       || !pick('direction', 'direction', ['BUY', 'SELL']) || !pick('tf', 'tf', ['M5', 'M15', 'H1'])) return json({ error: 'invalid filter' }, 422, cors);
@@ -162,24 +184,6 @@ async function handle(req: Request, env: Env): Promise<Response> {
     try { return json(await analyzeSymbol(sym, (u, i) => fetch(u, i)), 200, cors); }
     catch (e) { if (e instanceof NewsError) return json({ error: e.message }, e.status, cors); throw e; }
   }
-
-  if (url.pathname === '/api/zones' && req.method === 'GET') {
-    if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
-    const status = url.searchParams.get('status') ?? 'ACTIVE'; if (!['ACTIVE', 'INVALIDATED', 'EXPIRED'].includes(status)) return json({ error: 'invalid status' }, 422, cors);
-    const zs = normalizeSymbol(url.searchParams.get('symbol') ?? DEFAULT_SYMBOL) ?? DEFAULT_SYMBOL;
-    const rows = await env.DB.prepare('SELECT * FROM zones WHERE status=? AND symbol=? ORDER BY formed_ts DESC LIMIT 200').bind(status, zs).all();
-    return json({ zones: rows.results }, 200, cors);
-  }
-  if (url.pathname === '/api/structure' && req.method === 'GET') {
-    if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
-    const tf = url.searchParams.get('tf'); if (tf && !['M5', 'M15', 'H1'].includes(tf)) return json({ error: 'invalid tf' }, 422, cors);
-    const limit = Math.min(Math.max(Math.floor(Number(url.searchParams.get('limit') ?? 100)) || 100, 1), 500);
-    const ss = normalizeSymbol(url.searchParams.get('symbol') ?? DEFAULT_SYMBOL) ?? DEFAULT_SYMBOL;
-    const rows = await env.DB.prepare(`SELECT * FROM structure_points WHERE symbol=? ${tf ? 'AND tf=?' : ''} ORDER BY ts DESC LIMIT ?`).bind(...(tf ? [ss, tf, limit] : [ss, limit])).all();
-    return json({ points: rows.results }, 200, cors);
-  }
-
-
 
   // ---- Phase 14: historical backtests. Results live in their own tables and are never merged with LIVE/PAPER numbers. ----
   if (url.pathname === '/api/backtest/runs' && req.method === 'GET') {
@@ -213,6 +217,16 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const run = await getRun(env, id); return run ? json(run, 200, cors) : json({ error: 'not found' }, 404, cors);
   }
 
+  // ---- Trade history: how many trades, wins, losses and the win rate, per market and period (today / 7 days / 30 days / all) plus day by day. Viewer role. ----
+  if (url.pathname === '/api/history/summary' && req.method === 'GET') {
+    if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
+    const og = (url.searchParams.get('origin') ?? 'REAL') as OriginFilter; if (!['REAL', 'LIVE', 'PAPER', 'BACKTEST'].includes(og)) return json({ error: 'invalid origin' }, 422, cors);
+    const sy = url.searchParams.get('symbol'); if (sy && !SYMBOL_IDS.includes(sy as never)) return json({ error: 'invalid symbol' }, 422, cors);
+    const now = Math.floor(Date.now() / 1000);
+    return json({ generatedAt: now, origin: og, strategyVersion: STRATEGY_VERSION, periods: await historySummary(env, og, [...SYMBOL_IDS], now), daily: await historyDaily(env, og, sy, 30, now),
+      note: 'Win = a take-profit was reached; loss = stopped at the original stop; timeouts and still-open trades are excluded from the win rate. LIVE + PAPER and BACKTEST are separate populations.' }, 200, cors);
+  }
+
   // ---- Phase 13: server-side analytics (viewer). Each origin is computed on its own; they are never merged. ----
   if (url.pathname === '/api/analytics' && req.method === 'GET') {
     if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
@@ -222,10 +236,12 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const asym = q.get('symbol') ? normalizeSymbol(q.get('symbol')!) : null; if (q.get('symbol') && !asym) return json({ error: 'invalid symbol' }, 422, cors);
     const out: Record<string, unknown> = {};
     for (const o of org ? [org] : ['LIVE', 'PAPER', 'BACKTEST']) {
-      const rows = await env.DB.prepare(`SELECT s.id,s.symbol,s.tf,s.direction,s.entry_type,s.entry_high,s.sl,s.tp1,s.rr,s.state,s.max_tp,s.entry_ts,s.created_at,z.pattern,z.side
-        FROM signals s LEFT JOIN zones z ON z.id=s.zone_id WHERE s.origin=? AND s.created_at>=? AND s.created_at<=? ${asym ? 'AND s.symbol=?' : ''} ORDER BY s.created_at LIMIT 5000`).bind(...(asym ? [o, from, to, asym] : [o, from, to])).all<SigRow>();
+      const rows = (await env.DB.prepare(`SELECT s.id,s.symbol,s.tf,s.direction,s.entry_type,s.entry_high,s.sl,s.tp1,s.rr,s.state,s.max_tp,s.entry_ts,s.created_at,
+          json_extract(s.details_json,'$.strat') AS pattern, CASE WHEN COALESCE(json_extract(s.details_json,'$.counterTrend'),0)=1 THEN 'COUNTER-TREND' ELSE 'WITH-TREND' END AS side${o === 'BACKTEST' ? ",json_extract(s.details_json,'$.r') AS r" : ''}
+        FROM signals s WHERE s.origin=? AND s.strategy_version LIKE '${STRATEGY_PREFIX}%' AND s.created_at>=? AND s.created_at<=? ${asym ? 'AND s.symbol=?' : ''} ORDER BY s.created_at LIMIT 60000`).bind(...(asym ? [o, from, to, asym] : [o, from, to])).all<SigRow>()).results
+        .map((r) => { if (r.r == null) delete r.r; return r; });
       const amb = await env.DB.prepare('SELECT DISTINCT e.signal_id FROM signal_events e JOIN signals s ON s.id=e.signal_id WHERE s.origin=? AND e.note=\'AMBIGUOUS_SL_TP_SAME_BAR\'').bind(o).all<{ signal_id: string }>();
-      out[o] = computeAnalytics(rows.results, new Set(amb.results.map((r) => r.signal_id)));
+      out[o] = computeAnalytics(rows, new Set(amb.results.map((r) => r.signal_id)));
     }
     return json({ generatedAt: Math.floor(Date.now() / 1000), note: 'LIVE, PAPER and BACKTEST are separate populations and are never combined.', byOrigin: out }, 200, cors);
   }
@@ -254,8 +270,8 @@ async function handle(req: Request, env: Env): Promise<Response> {
       q('SELECT ts, ok, detail FROM provider_health WHERE provider=\'feed\' ORDER BY ts DESC LIMIT 1'),
       q('SELECT MAX(ts) AS ts FROM candles WHERE tf=\'M5\' AND source=\'yahoo\''), q('SELECT MAX(ts) AS ts FROM candles WHERE tf=\'M15\' AND source=\'yahoo\''), q('SELECT MAX(ts) AS ts FROM candles WHERE tf=\'H1\' AND source=\'yahoo\''),
       q('SELECT candle_ts, reason_code, reason_text, created_at FROM no_trade_log ORDER BY created_at DESC LIMIT 1'),
-      q('SELECT id, direction, created_at FROM signals WHERE origin=\'LIVE\' ORDER BY created_at DESC LIMIT 1'),
-      q('SELECT version FROM strategy_versions WHERE status=\'ACTIVE\' ORDER BY created_at DESC LIMIT 1'),
+      q(`SELECT id, direction, created_at FROM signals WHERE origin='LIVE' AND strategy_version LIKE '${STRATEGY_PREFIX}%' ORDER BY created_at DESC LIMIT 1`),
+      q(`SELECT version FROM strategy_versions WHERE status='ACTIVE' AND version LIKE '${STRATEGY_PREFIX}%' ORDER BY created_at DESC LIMIT 1`),
       q('SELECT value_json, updated_at FROM settings WHERE key=\'feed.last_tick\''),
     ]);
     // Per symbol: newest closed M5 and latest tick, so the dashboard can show each market's own freshness (the top-level lastCandle/lastTick stay gold's).
@@ -266,8 +282,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
       return [s, { digits: SYMBOLS[s].digits, source: primarySource(s), market: SYMBOLS[s].market, lastM5: c?.ts ?? null, lastNoTrade: nt, lastTick: t ? { ...(JSON.parse(String(t.value_json)) as object), updatedAt: t.updated_at } : null }];
     })));
     const pj = (v: unknown) => { try { return typeof v === 'string' ? JSON.parse(v) : null; } catch { return null; } };
-    const cfg = { minRR: env.MIN_RR ?? null, tpRR: env.TP_RR ?? null, slFixed: env.SL_FIXED_DISTANCE || null,
-      expiryBars: env.SIGNAL_EXPIRY_BARS ?? null, priceDigits: Number(env.PRICE_DIGITS ?? 2) || 2,
+    const cfg = { strategy: STRATEGY_VERSION, tpRR: env.TP_RR ?? null, slFixed: env.SL_FIXED_DISTANCE || null, minScore: env.MIN_SCORE ?? null, cooldownBars: env.COOLDOWN_BARS ?? null, holdBars: env.HOLD_BARS ?? null, counterTrendMaxHoldBars: env.COUNTER_TREND_MAX_HOLD_BARS ?? null,
       staleCandleSeconds: Number(env.STALE_CANDLE_SECONDS), feedMaxAgeSeconds: Number(env.FEED_MAX_AGE_SECONDS ?? 100), discrepancyTolerance: Number(env.DISCREPANCY_TOLERANCE) || null };
     return json({ serverTime: now,
       d1: { ok: d1.ok, latencyMs: d1Ms, error: d1.error ?? null }, hub: hub.ok ? hub.value : null, stream: stream.ok ? stream.value : { error: stream.error }, symbols,
@@ -338,6 +353,7 @@ export default {
     try { await runFeedIngest(env); } catch (e) { console.error('feed ingest failed', e); }
     try { await runFeedWatch(env); } catch (e) { console.error('feed watch failed', e); }
     try { await runTracker(env); } catch (e) { console.error('tracker failed', e); }
+    try { await historyTick(env as never); } catch (e) { console.error('history failed', e); }
     try { await backtestTick(env as unknown as Parameters<typeof backtestTick>[0]); } catch (e) { console.error('backtest tick failed', e); }
   },
   async queue(batch: MessageBatch<AnalysisJob>, env: Env): Promise<void> {

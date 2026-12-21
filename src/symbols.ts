@@ -36,14 +36,5 @@ export const nextTryKey = (symbol: string): string => (symbol === 'XAUUSD' ? 'fe
 export const binanceStreamName = (symbol: string): string => profile(symbol).binanceSymbol.toLowerCase();
 export const symbolFromBinance = (binanceSymbol: string): SymbolId | null => SYMBOL_IDS.find((s) => SYMBOLS[s].binanceSymbol === binanceSymbol.toUpperCase() && SYMBOLS[s].primarySource === 'binance') ?? null;
 
-/** Per-symbol view of the env: digits come from the profile (gold keeps PRICE_DIGITS), the fixed / volatility stop from `<SYMBOL>_SL_FIXED_DISTANCE`, `_SL_FIXED_PCT`, `_SL_ATR_*` (gold keeps the unprefixed ones). */
-export function symbolEnv<T extends object>(env: T, symbol: string): T {
-  if (symbol === 'XAUUSD') return env;
-  const e = env as unknown as Record<string, string | undefined>;
-  const out: Record<string, string | undefined> = { ...e, PRICE_DIGITS: String(profile(symbol).digits),
-    SL_FIXED_DISTANCE: e[`${symbol}_SL_FIXED_DISTANCE`] ?? '', SL_FIXED_PCT: e[`${symbol}_SL_FIXED_PCT`] ?? '',
-    SL_ATR_MULT: e[`${symbol}_SL_ATR_MULT`] ?? '', SL_ATR_MIN_PCT: e[`${symbol}_SL_ATR_MIN_PCT`] ?? '', SL_ATR_MAX_PCT: e[`${symbol}_SL_ATR_MAX_PCT`] ?? '' };   // gold's fixed stop must never apply to BTC / EUR
-  return out as unknown as T;
-}
 
 export const TFS: Timeframe[] = ['M5', 'M15', 'H1'];

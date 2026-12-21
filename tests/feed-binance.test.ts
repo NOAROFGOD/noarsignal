@@ -4,12 +4,12 @@ import { parseStreamMessage } from '../src/lib/binance-stream.ts';
 import { binanceSpot, parseKlines } from '../src/providers/binance.ts';
 import { ProviderManager } from '../src/providers/manager.ts';
 import { ingestClosedBars, runFeedIngest, type FeedEnv } from '../src/lib/feed-ingest.ts';
-import { symbolEnv, profile, tickKey, symbolFromBinance } from '../src/symbols.ts';
+import { profile, tickKey, symbolFromBinance } from '../src/symbols.ts';
 import { normalizeSymbol, isWeekendClosure } from '../src/lib/candles.ts';
-import { parseSignalConfig } from '../src/engine/signal.ts';
+import { buildRules } from '../src/engine/config.ts';
 import { HubCore } from '../src/realtime/hub-core.ts';
 import { runAnalysis } from '../src/pipeline.ts';
-import { realScenario, realScenarioM15, htfUptrend } from './signal-fixtures.ts';
+import { synth } from './synth.ts';
 import { FakeStorage, FakeHubSocket } from './rt-helpers.ts';
 import { D1Shim } from './d1-shim.ts';
 import type { Candle, Env } from '../src/types.ts';
@@ -45,11 +45,10 @@ test('symbol table: names, digits, tick keys; gold contract figures never size a
   assert.equal(profile('EURUSD').digits, 5); assert.equal(profile('BTCUSD').market, '24x7');
   assert.equal(tickKey('XAUUSD'), 'feed.last_tick'); assert.equal(tickKey('BTCUSD'), 'feed.last_tick.BTCUSD');
   assert.equal(symbolFromBinance('EURUSDT'), 'EURUSD'); assert.equal(symbolFromBinance('XAUUSDT'), null, 'the gold perp is a cross-check, not a streamed primary');
-  const gold = { PRICE_DIGITS: '2', SL_FIXED_DISTANCE: '10.00', EURUSD_SL_FIXED_PCT: '0.4' };
-  assert.equal(symbolEnv(gold, 'XAUUSD'), gold, 'gold is untouched');
-  const eur = symbolEnv(gold, 'EURUSD');
-  assert.equal(parseSignalConfig(eur).digits, 5); assert.equal(parseSignalConfig(eur).slFixedPct, 0.4, 'own stop, not gold\'s'); assert.equal(parseSignalConfig(eur).slFixedDistance, null, 'gold\'s fixed 10.00 never applies to EURUSD');
-  assert.equal(parseSignalConfig(symbolEnv(gold, 'BTCUSD')).slFixedDistance, null); assert.equal(parseSignalConfig(symbolEnv(gold, 'BTCUSD')).slFixedPct, null, 'BTCUSD with no stop of its own produces NO TRADE, never gold\'s stop');
+  const gold = { SL_FIXED_DISTANCE: '10.00', TP_RR: '0.5,1' };
+  const g = buildRules('XAUUSD', gold, 3700); assert.equal(g.risk.mode, 'points'); assert.equal((g.risk as { slDist: number }).slDist, 10); assert.equal((g.risk as { tp1Dist: number }).tp1Dist, 5); assert.equal((g.risk as { tp2Dist: number }).tp2Dist, 10);
+  const eur = buildRules('EURUSD', gold, 1.1), btc = buildRules('BTCUSD', gold, 90000);
+  assert.equal(eur.risk.mode, 'atr', 'EUR has its own volatility stop, never gold\'s fixed 10.00'); assert.equal(eur.digits, 5); assert.equal(btc.risk.mode, 'atr'); assert.equal(btc.kind, 'crypto'); assert.equal(g.kind, 'fx');
 });
 
 test('24x7 symbols are never treated as weekend closures', () => {
@@ -127,14 +126,15 @@ test('hub: BTC and EUR ticks have independent ordering, and a new client gets th
   const ms = hello.latestMarkets.map((e) => e.mseq); assert.deepEqual(ms, [...ms].sort((x, y) => x - y));
 });
 
-test('pipeline: BTCUSD analysis reads source=binance only (a yahoo row for the same symbol is ignored) and its zones carry the BTCUSD prefix', async () => {
-  const db = new D1Shim(); const m5 = realScenario('signal'); const asOf = m5[m5.length - 1].ts + 300;
+test('pipeline: BTCUSD analysis reads source=binance only (a yahoo row for the same symbol is ignored) and its signals carry the BTCUSD prefix', async () => {
+  const db = new D1Shim(); const m5 = synth(2600, { seed: 3, start: 90000, vol: 60, symbol: 'BTCUSD' });
   const seed = (cs: Candle[], source: string, symbol: string) => { for (const c of cs) db.raw.prepare('INSERT INTO candles(symbol,tf,ts,o,h,l,c,v,source,closed,received_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(symbol, c.tf, c.ts, c.o, c.h, c.l, c.c, null, source, 1, 0); };
-  seed(m5, 'binance', 'BTCUSD'); seed(realScenarioM15('signal'), 'binance', 'BTCUSD'); seed(htfUptrend('H1', asOf), 'binance', 'BTCUSD');
-  db.raw.prepare('INSERT INTO settings(key,value_json,updated_at) VALUES(?,?,0)').run(tickKey('BTCUSD'), JSON.stringify({ spread: 0.2, sentAt: asOf }));
-  const env = { DB: db, STALE_CANDLE_SECONDS: '90', BTCUSD_SL_FIXED_DISTANCE: '3', LIVE_HUB: { idFromName: () => 'x', get: () => ({ fetch: async () => new Response('{}') }) } } as unknown as Env;
-  const run = await runAnalysis(env, { symbol: 'BTCUSD', tf: 'M5', candleTs: m5[m5.length - 1].ts }, { skipWallClock: true, origin: 'PAPER' });
-  assert.equal(run.result.kind, 'SIGNAL'); const row = db.raw.prepare('SELECT symbol, zone_id FROM signals').get() as { symbol: string; zone_id: string };
+  seed(m5, 'binance', 'BTCUSD');
+  const env = { DB: db, STALE_CANDLE_SECONDS: '90', MIN_SCORE: '30', LIVE_HUB: { idFromName: () => 'x', get: () => ({ fetch: async () => new Response('{}') }) } } as unknown as Env;
+  let signal: { kind: string } | null = null;
+  for (let k = m5.length - 1; k > m5.length - 700 && !signal; k--) { const r = await runAnalysis(env, { symbol: 'BTCUSD', tf: 'M5', candleTs: m5[k].ts }, { skipWallClock: true, origin: 'PAPER' }); if (r.result.kind === 'SIGNAL') signal = r.result; }
+  assert.ok(signal, 'a trending-and-ranging synthetic month produces at least one BTCUSD signal');
+  const row = db.raw.prepare('SELECT symbol, zone_id FROM signals').get() as { symbol: string; zone_id: string };
   assert.equal(row.symbol, 'BTCUSD'); assert.ok(row.zone_id.startsWith('BTCUSD:'));
   const gold = await runAnalysis(env, { symbol: 'XAUUSD', tf: 'M5', candleTs: m5[m5.length - 1].ts }, { skipWallClock: true, origin: 'PAPER' });
   assert.equal(gold.result.kind, 'NO_TRADE'); assert.equal((gold.result as { code: string }).code, 'MISSING_CANDLE', 'gold has no yahoo bars here, and binance rows are not substituted');
