@@ -202,6 +202,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
 .upop[hidden]{display:none}
 .upop{background:#14122b}[data-theme=light] .upop{background:#fff}
 .upop h4{margin:0 0 8px;font-size:15px}.upop .kv{padding:7px 0}.upop .btn{width:100%;margin-top:10px}
+#wSym,#lSym,#wTf{display:none}#v-calc label{display:grid;gap:4px}
 </style>
 </head>
 <body>
@@ -214,7 +215,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
  <div class="scrim" id="scrim"></div>
  <aside id="side">
   <nav aria-label="Main navigation" id="nav"></nav>
-  <div class="sidefoot">Signals only. NOAR-AI never places, modifies or closes orders.<br>Shortcut: press 1–8 to switch pages.<button class="btn" id="sideOut">Sign out</button></div>
+  <div class="sidefoot">Signals only. NOAR-AI never places, modifies or closes orders.<button class="btn" id="sideOut">Sign out</button></div>
  </aside>
  <div id="col">
  <header id="top" role="banner">
@@ -269,9 +270,16 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
    <section class="view" id="v-live"><div class="sigwrap">
     <div class="selrow"><select id="lSym" class="bigsel" aria-label="เลือกตลาด · Market"></select><span class="chip"><i class="dot" id="lDot"></i><span id="lLt">—</span></span></div>
     <div id="lBig"></div>
-    <p class="note">BTCUSD และ EURUSD วิ่งสดจาก Binance (คู่ USDT อัปเดตประมาณทุก 1 วินาที ราคาอาจต่างจากโบรกเกอร์เล็กน้อย) · สัญญาณจะเป็น BUY / SELL ก็ต่อเมื่อระบบยืนยันแล้วเท่านั้น</p></div>
+    <p class="note">BTCUSD วิ่งสดจาก Binance (คู่ USDT อัปเดตประมาณทุก 1 วินาที ราคาอาจต่างจากโบรกเกอร์เล็กน้อย) · สัญญาณจะเป็น BUY / SELL ก็ต่อเมื่อระบบยืนยันแล้วเท่านั้น</p></div>
    </section>
 
+   <section class="view" id="v-calc"><div class="card"><h3>คำนวณขนาดไม้ BTCUSD</h3>
+ <form class="grid" style="gap:10px" onsubmit="return false" oninput="const v=i=>Number(this.querySelector(i).value),m=v('#cBal')*v('#cRisk')/100,d=v('#cSl');this.querySelector('output').textContent=m>0&&d>0?'ขาดทุนสูงสุด '+m.toFixed(2)+' USD · ขนาดไม้ '+(Math.floor(m/d*10000)/10000).toFixed(4)+' BTC':'กรอกให้ครบทุกช่อง'">
+  <label>เงินทุน (USD)<input id="cBal" type="number" inputmode="decimal" min="0"></label>
+  <label>ความเสี่ยงต่อไม้ (%)<input id="cRisk" type="number" inputmode="decimal" min="0" value="1"></label>
+  <label>ระยะจากราคาเข้าถึง SL (USD)<input id="cSl" type="number" inputmode="decimal" min="0"></label>
+  <output class="mono">กรอกให้ครบทุกช่อง</output></form>
+ <p class="note">ยังไม่รวม spread และค่าธรรมเนียม ขนาด 1 lot ของแต่ละโบรกเกอร์อาจไม่เท่ากัน</p></div></section>
    <section class="view" id="v-news">
     <div class="card"><h3>เจาะงบบริษัท</h3><div class="nbar"><input type="search" id="iQ" placeholder="AAPL, NVDA, PTT.BK, AOT.BK" aria-label="สัญลักษณ์หุ้น" maxlength="20" autocomplete="off"><button class="btn pri" id="iGo">ดูงบ</button></div></div>
     <div id="iCo"></div>
@@ -305,7 +313,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
     <div class="card"><h3>Session</h3><div id="sSess"></div><button class="btn" id="sOut" style="margin-top:10px">Sign out</button></div>
    </div></section>
 
-   <section class="view" id="v-admin"><div style="display:flex;gap:10px;margin-bottom:12px"><button type="button" class="btn" onclick="go('history')">Signal History</button><button type="button" class="btn" onclick="go('system')">System Monitor</button></div>
+   <section class="view" id="v-admin"><div style="display:flex;gap:10px;margin-bottom:12px"><button type="button" class="btn" onclick="go('history')">Signal History</button><button type="button" class="btn" onclick="go('system')">System Monitor</button><button type="button" class="btn" onclick="go('analytics')">Analytics</button></div>
     <div class="grid g3" id="kStats"></div>
     <div class="grid g2" style="margin-top:16px">
      <div class="card"><h3>Create license key</h3>
@@ -343,7 +351,7 @@ const SYMS=['BTCUSD'];
 const S={me:null,ready:false,sym:(()=>{const v=lsGet('noar.sym','BTCUSD');return SYMS.includes(v)?v:'BTCUSD'})(),ticks:{},theme:pick(lsGet('noar.theme','dark'),['dark','light'],'dark'),
  prefs:prefsInit(),candles:{},signals:[],sigAll:{},last:{},prev:{},status:null,tick:null,ws:'connecting',seq:null,instance:null,view:'overview',hOldest:null,loadErr:[]};
 const NOTIFY=[['new_signal','New confirmed signal'],['entry_reached','Entry reached'],['tp1','TP1 reached'],['tp2','TP2 reached'],['tp3','TP3 reached'],['sl_hit','SL hit'],['invalidated','Signal invalidated'],['feed_disconnected','Data feed disconnected']];
-const VIEWS=[['overview','Welcome'],['live','Signal System'],['news','News'],['history','Signal History'],['analytics','Analytics'],['system','System Monitor'],['settings','Settings'],['admin','Admin']];
+const VIEWS=[['overview','Welcome'],['live','Signal System'],['news','News'],['history','Signal History'],['analytics','Analytics'],['system','System Monitor'],['settings','Settings'],['admin','Admin'],['calc','คำนวณ Lot']];
 const digits=()=>S.status?.symbols?.[S.sym]?.digits??S.status?.config?.priceDigits??2; const fx=n=>n==null||!isFinite(n)?'—':Number(n).toFixed(digits());
 const ago=ts=>{if(!ts)return '—';const d=Math.max(0,Math.floor(Date.now()/1000-ts));return d<90?d+'s':d<5400?Math.floor(d/60)+'m':d<172800?Math.floor(d/3600)+'h':Math.floor(d/86400)+'d'};
 const tstr=ts=>ts?new Date(ts*1000).toISOString().replace('T',' ').slice(0,16)+'Z':'—';
@@ -364,12 +372,12 @@ const errBox=(el,e,retry)=>{el.innerHTML=`<div class="state err">Could not load:
 
 function setTheme(t){S.theme=t;lsSet('noar.theme',t);document.documentElement.dataset.theme=t}
 setTheme(S.theme);
-const GROUPS=[['Trading',['overview','live','news']],['Records',['analytics']],['System',['settings']],['Admin',['admin']]];
-const ICON={overview:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',live:'M3 12h4l3-8 4 16 3-8h4',news:'M4 5h13a2 2 0 012 2v12H6a2 2 0 01-2-2V5zM19 9h2v8a2 2 0 01-2 2M8 9h7M8 13h7M8 17h4',history:'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z',analytics:'M5 20V10M12 20V4M19 20v-7',system:'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',settings:'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4',admin:'M14 10a4 4 0 100-8 4 4 0 000 8zM11.5 8.5L4 16v4h4v-2h2v-2h2l1.5-1.5'};
-const DESC={overview:'',live:'สัญญาณ BUY / SELL และราคาล่าสุดของแต่ละตลาด · Live BUY / SELL and latest price',news:'การเมือง โลก แนวโน้ม และงบการเงินเชิงลึก',history:'ค้นหาและกรองสัญญาณย้อนหลังทั้งหมด · Search and filter past signals',analytics:'สถิติผลลัพธ์จากสัญญาณที่ติดตามแล้ว · Outcome statistics',system:'สุขภาพระบบ ฟีดข้อมูล และการเชื่อมต่อ · System health',settings:'ธีม การแจ้งเตือน และข้อมูลบัญชี · Preferences and session',admin:'สร้าง แก้ไข และลบ License Key ของสมาชิก · Create, edit and delete member keys (admin only)'};
+const GROUPS=[['Trading',['overview','live','news','calc']],['System',['settings']],['Admin',['admin']]];
+const ICON={calc:'M6 3h12v18H6zM9 7h6M9 12h1M14 12h1M9 16h1M14 16h1',overview:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',live:'M3 12h4l3-8 4 16 3-8h4',news:'M4 5h13a2 2 0 012 2v12H6a2 2 0 01-2-2V5zM19 9h2v8a2 2 0 01-2 2M8 9h7M8 13h7M8 17h4',history:'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z',analytics:'M5 20V10M12 20V4M19 20v-7',system:'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',settings:'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4',admin:'M14 10a4 4 0 100-8 4 4 0 000 8zM11.5 8.5L4 16v4h4v-2h2v-2h2l1.5-1.5'};
+const DESC={overview:'',live:'สัญญาณ BUY / SELL และราคาล่าสุดของแต่ละตลาด · Live BUY / SELL and latest price',news:'การเมือง โลก แนวโน้ม และงบการเงินเชิงลึก',history:'ค้นหาและกรองสัญญาณย้อนหลังทั้งหมด · Search and filter past signals',calc:'คำนวณขนาดไม้จากเงินทุนและความเสี่ยงที่รับได้',analytics:'สถิติผลลัพธ์จากสัญญาณที่ติดตามแล้ว · Outcome statistics',system:'สุขภาพระบบ ฟีดข้อมูล และการเชื่อมต่อ · System health',settings:'ธีม การแจ้งเตือน และข้อมูลบัญชี · Preferences and session',admin:'สร้าง แก้ไข และลบ License Key ของสมาชิก · Create, edit and delete member keys (admin only)'};
 $('#nav').innerHTML=GROUPS.map(([g,ks])=>`<div class="ng"${g==='Admin'?' data-admin hidden':''}>${g}</div>`+ks.map(k=>`<button data-v="${k}"${g==='Admin'?' data-admin hidden':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg><span>${VIEWS.find(x=>x[0]===k)[1]}</span></button>`).join('')).join('');
 $('#thBtn').onclick=()=>setTheme(S.theme==='dark'?'light':'dark');
-function go(v){if(!VIEWS.some(x=>x[0]===v)||(['admin','history','system'].includes(v)&&S.me?.role!=='admin'))v='overview';S.view=v;$('#pgT').textContent=VIEWS.find(x=>x[0]===v)[1];$('#pgD').textContent=DESC[v]||'';$('#pgH').hidden=(v==='overview');$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
+function go(v){if(!VIEWS.some(x=>x[0]===v)||(['admin','history','system','analytics'].includes(v)&&S.me?.role!=='admin'))v='overview';S.view=v;$('#pgT').textContent=VIEWS.find(x=>x[0]===v)[1];$('#pgD').textContent=DESC[v]||'';$('#pgH').hidden=(v==='overview');$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
  $$('#nav button').forEach(b=>{if(b.dataset.v===v){b.setAttribute('aria-current','page');b.scrollIntoView?.({inline:'center',block:'nearest'})}else b.removeAttribute('aria-current')});
  if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);render(v);$('#main').scrollTop=0}
 const menu=o=>{$('#app').classList.toggle('menu-open',o)};$('#menuBtn').onclick=()=>menu(true);$('#scrim').onclick=()=>menu(false);
@@ -473,14 +481,14 @@ function drawChart(el,candles,sym){const live=pxOf(sym);const pts=candles.map(c=
 async function drawOv(force){const sym=S.sym,tf=S.cTf,el=$('#wChart');if(!el)return;if(!S.chart[sym+tf])loading(el,'chart');try{const c=await loadChart(sym,tf,force);if(S.view!=='overview'||sym!==S.sym||tf!==S.cTf)return;drawChart(el,c,sym)}catch(e){if(e.message!=='unauthorized')errBox(el,e,()=>drawOv(true))}}
 function paintWin(){if(S.view!=='overview')return;paintTiles()}
 function paintTiles(){if(!S.loaded)return loading($('#wTiles'),'cards');const pk=winPick(S.sym),w=pk&&pk.w,l0=S.win.LIVE?.[S.sym],s=sigOf(S.sym),d=s?s.direction:'WAIT',adm=S.me?.role==='admin';
- const T=[['live','สัญญาณ',S.sym,`<span class="d-${d}">${d}</span>`],['news','News','ค้นหาสินทรัพย์ · ความน่าจะเป็น','วิเคราะห์'],['analytics','สถิติ & Win rate',S.sym,w&&w.resolved?(w.winRate*100).toFixed(1)+'%'+(pk.o==='LIVE'?'':ORG_TH[pk.o]):(l0&&l0.total?l0.total+' สัญญาณ':'รอไม้แรก')],['settings','ตั้งค่า','ธีม · การแจ้งเตือน','']];
+ const T=[['live','สัญญาณ',S.sym,`<span class="d-${d}">${d}</span>`],['news','News','ค้นหาสินทรัพย์ · ความน่าจะเป็น','วิเคราะห์'],['calc','คำนวณ Lot','จัดการความเสี่ยง',''],['settings','ตั้งค่า','ธีม · การแจ้งเตือน','']];
  if(adm)T.push(['admin','จัดการ License Key','เฉพาะแอดมิน','']);
  $('#wTiles').innerHTML=T.map(([k,t,sub,v])=>`<button class="tile" data-v="${k}"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg></span><span><b>${t}</b><br><span class="t">${sub}</span></span><span class="tv">${v}</span></button>`).join('');
  $$('#wTiles .tile').forEach(b=>b.onclick=()=>go(b.dataset.v))}
 function renderOverview(){banners();const m=S.me||{};$('#wHi').textContent=greet()+(m.name?', '+m.name:'');
  $('#wSym').innerHTML=SYMS.map(x=>`<option${x===S.sym?' selected':''}>${x}</option>`).join('');$('#wSym').onchange=e=>setSym(e.target.value);
- seg($('#wTf'),['M5','H1'],()=>S.cTf,v=>{S.cTf=v;lsSet('noar.ctf',v);drawOv(true)});$('#wPx').setAttribute('data-px',S.sym);
- const s=sigOf(S.sym),d=s?s.direction:'WAIT';$('#wFoot').innerHTML=`<span class="chip"><i class="dot" data-lv="${S.sym}"></i><span data-lt="${S.sym}">—</span></span><span>อัปเดต <b class="mono" data-at="${S.sym}">—</b></span><span>สัญญาณตอนนี้ <b class="d-${d}">${d}</b></span><span class="mut">${S.cTf==='M5'?'M5 ย้อนหลัง ~8 ชม.':'H1 ย้อนหลัง ~4 วัน'} · ปลายเส้น = ราคาสด</span>`;
+ S.cTf='M5';seg($('#wTf'),['M5','H1'],()=>S.cTf,v=>{S.cTf=v;lsSet('noar.ctf',v);drawOv(true)});$('#wPx').setAttribute('data-px',S.sym);
+ const s=sigOf(S.sym),d=s?s.direction:'WAIT';$('#wFoot').innerHTML=`<span class="chip"><i class="dot" data-lv="${S.sym}"></i><span data-lt="${S.sym}">—</span></span><span>อัปเดต <b class="mono" data-at="${S.sym}">—</b></span><span>สัญญาณตอนนี้ <b class="d-${d}">${d}</b></span>`;
  paintTiles();paintWin();paintLive();drawOv();loadAllWin().then(paintWin).catch(()=>{})}
 function bindDetail(root){$$('[data-detail]',root).forEach(b=>b.onclick=()=>showSignal(b.dataset.detail))}
 async function showSignal(id){modal(skel());try{const r=await api('/api/signals/'+encodeURIComponent(id));if($('#dlg').open===false)return;const s=r.signal;const fx=n=>fxs(s.symbol||S.sym,n);
