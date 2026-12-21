@@ -16,3 +16,8 @@ test('zone mode: weak zones close at TP1, only with-trend zones run to TP2', () 
 test('zone mode applies to BTC and EUR too', () => {
   for (const sym of ['XAUUSD', 'BTCUSD', 'EURUSD']) assert.equal(parseEngineCfg(varsFor(sym, { ZONE_MODE: '1' })).zoneMode, true);
 });
+
+test('extra entry filters are off unless switched on', () => {
+  assert.equal(parseEngineCfg({}).skipBounce, false); assert.equal(parseEngineCfg({}).skipCtReversal, false);
+  assert.equal(parseEngineCfg({ SKIP_BOUNCE: '1' }).skipBounce, true); assert.equal(parseEngineCfg({ SKIP_CT_REVERSAL: '1' }).skipCtReversal, true);
+});

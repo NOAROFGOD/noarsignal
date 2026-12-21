@@ -45,6 +45,7 @@ export const DEFAULT_CFG = {
   // ---- v7 strategy layer (all of these are OFF in parity mode, see tests/noar-parity.test.ts) ----
   m15Zones: true,        // M15 pivots become zone members (the strategy plays the M15 Supply / Demand / OB / S&R)
   mainTrendGate: true,   // main trend = H4 bias, else H1. Against it: only at a key H4 / H1 zone
+  skipBounce: false, skipCtReversal: false,   // extra entry filters
   zoneMode: false, strongZone: 60,   // zone mode: no score gate; zone quality decides run-to-TP2 or close-at-TP1
   ctMinZone: 35,         // counter-trend needs an H1 / H4 zone of at least this strength
   chaseAtr: 1.0,         // never chase: skip when the signal candle closed more than this many ATR beyond the zone edge (0 = off)
@@ -305,7 +306,7 @@ function evalDir(ctx: Ctx, i: number, dir: 1 | -1, zones: Zone[], st: St): Decis
   const engulf = bull && p1.c < p1.o && cur.c >= p1.o && body >= 0.25 * a;
   const reclaim = bull && p1.c <= q.hi && cur.c > q.hi && body >= 0.25 * a;
   const bounce = bull && body >= 0.2 * a && cur.l <= q.hi && cur.c >= q.mid;
-  if (!(pin || engulf || reclaim || bounce)) return { miss: 'trigger' };
+  if (!(pin || engulf || reclaim || (bounce && !C.skipBounce))) return { miss: 'trigger' };
   const trigName = engulf ? 'Engulfing' : pin ? 'Pin bar' : reclaim ? 'Reclaim' : 'Bounce';
   const F = ctxFeat(ctx, i);
   const mt = F.b4 !== 0 ? F.b4 : F.bias;                                    // MAIN trend: H4, else H1 (0 = no clear trend: the M15 zone is traded either way)
@@ -352,6 +353,7 @@ function evalDir(ctx: Ctx, i: number, dir: 1 | -1, zones: Zone[], st: St): Decis
   if (!C.zoneMode && score < C.minScore + (ct ? C.ctExtra : 0)) return { miss: 'lowscore' };
   const tf: ZoneRef['tf'] = q.z.htf === 2 ? 'H4' : q.z.htf === 1 ? 'H1' : q.z.m15 ? 'M15' : 'M5';
   const setup = strat === 'BRK_RETEST' ? (dir > 0 ? 'Break up then retest' : 'Break down then retest') : q.flip ? (dir > 0 ? 'Retest of flipped support' : 'Retest of flipped resistance') : sweep ? (dir > 0 ? 'Sweep below support then bounce' : 'Sweep above resistance then drop') : (dir > 0 ? 'Bounce from support / demand' : 'Rejection at resistance / supply');
+  if (C.skipCtReversal && counter && strat === 'REVERSAL') return { miss: 'counter' };
   const back = (v: number) => (dir > 0 ? v : -v);
   // zone mode: strong = with trend, OB backed by an FVG, on an H1/H4 or high-strength zone. Anything else closes fully at TP1.
   const strong = C.zoneMode && !counter && obWithFvg(ctx, i, q.z, dir) && (q.z.htf >= 1 || q.z.strength >= C.strongZone);

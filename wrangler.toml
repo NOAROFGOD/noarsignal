@@ -71,6 +71,9 @@ CHASE_ATR = "1.0"                      # never chase: skip when the signal candl
 # PLACEHOLDERS (my assumption, not calibrated): check them against real BTC / EUR bars before trading on them.
 # All symbols: no score gate; zone strength decides run-to-TP2 vs close-at-TP1. Delete to go back.
 ZONE_MODE = "1"
+# Extra entry filters. Set one to "0", deploy and backtest again to see what it does.
+SKIP_CT_REVERSAL = "1"   # no counter-trend reversals (weakest group in your gold stats)
+SKIP_BOUNCE = "1"        # entry candle must be engulfing, pin bar or reclaim; a plain bounce is not enough
 BTCUSD_SL_ATR_MULT = "5"
 BTCUSD_SL_ATR_MIN_PCT = "0.3"
 BTCUSD_SL_ATR_MAX_PCT = "1.5"
