@@ -24,13 +24,13 @@ export const SYMBOLS: Record<SymbolId, SymbolProfile> = {
   BTCUSD: { id: 'BTCUSD', digits: 2, primarySource: 'binance', binanceSymbol: 'BTCUSDT', market: '24x7', graceSeconds: 1, stream: true, btSpread: 2, btSlippage: 1 },
   EURUSD: { id: 'EURUSD', digits: 5, primarySource: 'binance', binanceSymbol: 'EURUSDT', market: '24x7', graceSeconds: 1, stream: true, btSpread: 0.0001, btSlippage: 0.00005 },
 };
-export const SYMBOL_IDS = Object.keys(SYMBOLS) as SymbolId[];
-export const DEFAULT_SYMBOL: SymbolId = 'XAUUSD';
+export const SYMBOL_IDS = ['BTCUSD'];   // active markets; the other profiles only describe old stored rows
+export const DEFAULT_SYMBOL: SymbolId = 'BTCUSD';
 export const STREAMED = SYMBOL_IDS.filter((s) => SYMBOLS[s].stream);
 
-export const profile = (symbol: string): SymbolProfile => SYMBOLS[symbol as SymbolId] ?? SYMBOLS[DEFAULT_SYMBOL];
+export const profile = (symbol: string): SymbolProfile => SYMBOLS[symbol as SymbolId] ?? SYMBOLS.BTCUSD;
 export const primarySource = (symbol: string): string => profile(symbol).primarySource;
-export const isSymbol = (s: string): s is SymbolId => s in SYMBOLS;
+export const isSymbol = (s: string): s is SymbolId => SYMBOL_IDS.includes(s as SymbolId);
 /** settings key holding the latest tick (XAUUSD keeps the original key so existing rows and tests keep working). */
 export const tickKey = (symbol: string): string => (symbol === 'XAUUSD' ? 'feed.last_tick' : `feed.last_tick.${symbol}`);
 export const nextTryKey = (symbol: string): string => (symbol === 'XAUUSD' ? 'feed.next_try' : `feed.next_try.${symbol}`);

@@ -200,6 +200,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
 .ubtn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .upop{position:absolute;right:0;top:46px;min-width:260px;max-width:calc(100vw - 24px);padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--bg2);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px);box-shadow:0 12px 40px rgba(0,0,0,.45);z-index:60}
 .upop[hidden]{display:none}
+.upop{background:#14122b}[data-theme=light] .upop{background:#fff}
 .upop h4{margin:0 0 8px;font-size:15px}.upop .kv{padding:7px 0}.upop .btn{width:100%;margin-top:10px}
 </style>
 </head>
@@ -230,7 +231,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
    </div>
   </div>
   <div class="tp-old" hidden aria-hidden="true">
-   <select id="symSel" aria-label="Market" title="Switch market"><option>XAUUSD</option><option>BTCUSD</option><option>EURUSD</option></select>
+   <select id="symSel" aria-label="Market" title="Switch market"><option>BTCUSD</option></select>
    <span><span class="px" id="tPx">—</span> <span id="tChg" class="mono mut" title="Change vs the H1 candle about 24h ago (market feed data)">—</span></span>
   <div class="tp-s">
    <span class="chip" id="tMkt" title="Open when a fresh price/candle has arrived from the market feed">Market —</span>
@@ -268,7 +269,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
    <section class="view" id="v-live"><div class="sigwrap">
     <div class="selrow"><select id="lSym" class="bigsel" aria-label="เลือกตลาด · Market"></select><span class="chip"><i class="dot" id="lDot"></i><span id="lLt">—</span></span></div>
     <div id="lBig"></div>
-    <p class="note">BTCUSD และ EURUSD วิ่งสดจาก Binance (คู่ USDT อัปเดตประมาณทุก 1 วินาที ราคาอาจต่างจากโบรกเกอร์เล็กน้อย) · XAUUSD อัปเดตตามฟีดข้อมูลเดิม · สัญญาณจะเป็น BUY / SELL ก็ต่อเมื่อระบบยืนยันแล้วเท่านั้น</p></div>
+    <p class="note">BTCUSD และ EURUSD วิ่งสดจาก Binance (คู่ USDT อัปเดตประมาณทุก 1 วินาที ราคาอาจต่างจากโบรกเกอร์เล็กน้อย) · สัญญาณจะเป็น BUY / SELL ก็ต่อเมื่อระบบยืนยันแล้วเท่านั้น</p></div>
    </section>
 
    <section class="view" id="v-news">
@@ -281,7 +282,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
     <div class="hsum" id="hSum"></div>
     <div class="filters">
      <input type="search" id="hQ" placeholder="Search id / text" aria-label="Search">
-     <select id="hSym" aria-label="Market"><option value="">ทุกตลาด · All markets</option><option>XAUUSD</option><option>BTCUSD</option><option>EURUSD</option></select>
+     <select id="hSym" aria-label="Market"><option value="">ทุกตลาด · All markets</option><option>BTCUSD</option></select>
      <select id="hDir" aria-label="Direction"><option value="">BUY + SELL</option><option>BUY</option><option>SELL</option></select>
      <select id="hTf" aria-label="Timeframe"><option value="">All TF</option><option>M5</option><option>M15</option><option>H1</option></select>
      <select id="hOut" aria-label="Outcome"><option value="">All outcomes</option><option value="WIN">Win (TP hit)</option><option value="LOSS">Loss (SL hit)</option><option value="OPEN">Open</option><option value="VOID">Invalidated / expired</option></select>
@@ -291,7 +292,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
     </div><div id="hTable"></div></div></section>
 
    <section class="view" id="v-analytics"><div class="banner" id="aNote"></div>
-    <div class="filters"><select id="aSym" aria-label="Market"><option value="ALL">ทุกตลาด · All markets</option><option>XAUUSD</option><option>BTCUSD</option><option>EURUSD</option></select><select id="aOrg" aria-label="Origin"><option>LIVE</option><option>PAPER</option><option>BACKTEST</option></select><input type="date" id="aFrom" aria-label="From date"><input type="date" id="aTo" aria-label="To date"></div>
+    <div class="filters"><select id="aSym" aria-label="Market"><option value="ALL">ทุกตลาด · All markets</option><option>BTCUSD</option></select><select id="aOrg" aria-label="Origin"><option>LIVE</option><option>PAPER</option><option>BACKTEST</option></select><input type="date" id="aFrom" aria-label="From date"><input type="date" id="aTo" aria-label="To date"></div>
     <div id="aBody"></div></section>
 
 
@@ -304,7 +305,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
     <div class="card"><h3>Session</h3><div id="sSess"></div><button class="btn" id="sOut" style="margin-top:10px">Sign out</button></div>
    </div></section>
 
-   <section class="view" id="v-admin">
+   <section class="view" id="v-admin"><div style="display:flex;gap:10px;margin-bottom:12px"><button type="button" class="btn" onclick="go('history')">Signal History</button><button type="button" class="btn" onclick="go('system')">System Monitor</button></div>
     <div class="grid g3" id="kStats"></div>
     <div class="grid g2" style="margin-top:16px">
      <div class="card"><h3>Create license key</h3>
@@ -315,7 +316,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
        <label class="fld"><span>Note (optional)</span><input type="text" id="kNote" maxlength="120" autocomplete="off"></label>
        <button class="btn pri">Create key</button>
       </form><div id="kNew"></div></div>
-     <div class="card"><h3>โหลดข้อมูลย้อนหลัง · History + Backtest</h3><p class="mut" style="margin-top:0">ดึงแท่ง M5 ย้อนหลังเป็นเดือน/ปี แล้วระบบรัน Backtest ให้อัตโนมัติเมื่อโหลดครบ (ทุกตลาดดึงจาก Binance ฟรี: ทอง = PAXG (PAXGUSDT) ย้อนหลังได้เป็นปี · BTC / EUR ถ้า Binance ถูกบล็อกจะใช้ Bitstamp แทนอัตโนมัติ) Win rate จะขึ้นในหน้า Signal System และ History เมื่อ Backtest เสร็จ</p><div class="filters"><select id="hhSym" aria-label="Market"><option>BTCUSD</option><option>EURUSD</option><option>XAUUSD</option></select><select id="hhDays" aria-label="Days"><option value="30">30 วัน</option><option value="90">90 วัน</option><option value="180">180 วัน</option><option value="365" selected>1 ปี</option><option value="730">2 ปี</option></select></div><button class="btn" id="hhGo" style="margin-top:8px">เริ่มโหลดข้อมูลย้อนหลัง</button><div id="hhSt" style="margin-top:10px"></div></div>
+     <div class="card"><h3>โหลดข้อมูลย้อนหลัง · History + Backtest</h3><p class="mut" style="margin-top:0">ดึงแท่ง M5 ย้อนหลังเป็นเดือน/ปี แล้วระบบรัน Backtest ให้อัตโนมัติเมื่อโหลดครบ (ทุกตลาดดึงจาก Binance ฟรี: ทอง = PAXG (PAXGUSDT) ย้อนหลังได้เป็นปี · BTC / EUR ถ้า Binance ถูกบล็อกจะใช้ Bitstamp แทนอัตโนมัติ) Win rate จะขึ้นในหน้า Signal System และ History เมื่อ Backtest เสร็จ</p><div class="filters"><select id="hhSym" aria-label="Market"><option>BTCUSD</option></select><select id="hhDays" aria-label="Days"><option value="30">30 วัน</option><option value="90">90 วัน</option><option value="180">180 วัน</option><option value="365" selected>1 ปี</option><option value="730">2 ปี</option></select></div><button class="btn" id="hhGo" style="margin-top:8px">เริ่มโหลดข้อมูลย้อนหลัง</button><div id="hhSt" style="margin-top:10px"></div></div>
       <div class="card"><h3>Recent admin activity</h3><div id="kAudit"></div></div>
     </div>
     <div class="card" style="margin-top:16px"><h3>License keys</h3>
@@ -338,15 +339,15 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const lsGet=(k,d)=>{try{return localStorage.getItem(k)??d}catch{return d}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
 const pick=(v,ok,d)=>ok.includes(v)?v:d;   // a stale/corrupt saved value must never break start-up
 const prefsInit=()=>{try{const p=JSON.parse(lsGet('noar.prefs','{}'));return p&&typeof p==='object'&&!Array.isArray(p)?p:{}}catch{return {}}};
-const SYMS=['XAUUSD','BTCUSD','EURUSD'];
-const S={me:null,ready:false,sym:(()=>{const v=lsGet('noar.sym','XAUUSD');return SYMS.includes(v)?v:'XAUUSD'})(),ticks:{},theme:pick(lsGet('noar.theme','dark'),['dark','light'],'dark'),
+const SYMS=['BTCUSD'];
+const S={me:null,ready:false,sym:(()=>{const v=lsGet('noar.sym','BTCUSD');return SYMS.includes(v)?v:'BTCUSD'})(),ticks:{},theme:pick(lsGet('noar.theme','dark'),['dark','light'],'dark'),
  prefs:prefsInit(),candles:{},signals:[],sigAll:{},last:{},prev:{},status:null,tick:null,ws:'connecting',seq:null,instance:null,view:'overview',hOldest:null,loadErr:[]};
 const NOTIFY=[['new_signal','New confirmed signal'],['entry_reached','Entry reached'],['tp1','TP1 reached'],['tp2','TP2 reached'],['tp3','TP3 reached'],['sl_hit','SL hit'],['invalidated','Signal invalidated'],['feed_disconnected','Data feed disconnected']];
-const VIEWS=[['overview','Welcome'],['live','Signal System'],['news','News'],['history','Signal History'],['analytics','Analytics'],['system','System Monitor'],['settings','Settings'],['admin','Admin Keys']];
+const VIEWS=[['overview','Welcome'],['live','Signal System'],['news','News'],['history','Signal History'],['analytics','Analytics'],['system','System Monitor'],['settings','Settings'],['admin','Admin']];
 const digits=()=>S.status?.symbols?.[S.sym]?.digits??S.status?.config?.priceDigits??2; const fx=n=>n==null||!isFinite(n)?'—':Number(n).toFixed(digits());
 const ago=ts=>{if(!ts)return '—';const d=Math.max(0,Math.floor(Date.now()/1000-ts));return d<90?d+'s':d<5400?Math.floor(d/60)+'m':d<172800?Math.floor(d/3600)+'h':Math.floor(d/86400)+'d'};
 const tstr=ts=>ts?new Date(ts*1000).toISOString().replace('T',' ').slice(0,16)+'Z':'—';
-const STREAMED={XAUUSD:true,BTCUSD:true,EURUSD:true},DIG={XAUUSD:2,BTCUSD:2,EURUSD:5},ACTIVE_ST=['CONFIRMED','WAITING','ACTIVE','TP1_HIT','TP2_HIT'];
+const STREAMED={BTCUSD:true},DIG={XAUUSD:2,BTCUSD:2,EURUSD:5},ACTIVE_ST=['CONFIRMED','WAITING','ACTIVE','TP1_HIT','TP2_HIT'];
 const fxs=(sym,n)=>n==null||!isFinite(n)?'—':Number(n).toFixed(S.status?.symbols?.[sym]?.digits??DIG[sym]??2);
 const hms=ts=>new Date(ts*1000).toLocaleTimeString('en-GB',{hour12:false});
 const agoTh=ts=>{const d=Math.max(0,Math.floor(Date.now()/1000-ts));return d<60?d+' วินาทีที่แล้ว':d<3600?Math.floor(d/60)+' นาทีที่แล้ว':d<86400?Math.floor(d/3600)+' ชม.ที่แล้ว':Math.floor(d/86400)+' วันที่แล้ว'};
@@ -363,12 +364,12 @@ const errBox=(el,e,retry)=>{el.innerHTML=`<div class="state err">Could not load:
 
 function setTheme(t){S.theme=t;lsSet('noar.theme',t);document.documentElement.dataset.theme=t}
 setTheme(S.theme);
-const GROUPS=[['Trading',['overview','live','news']],['Records',['history','analytics']],['System',['system','settings']],['Admin',['admin']]];
+const GROUPS=[['Trading',['overview','live','news']],['Records',['analytics']],['System',['settings']],['Admin',['admin']]];
 const ICON={overview:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',live:'M3 12h4l3-8 4 16 3-8h4',news:'M4 5h13a2 2 0 012 2v12H6a2 2 0 01-2-2V5zM19 9h2v8a2 2 0 01-2 2M8 9h7M8 13h7M8 17h4',history:'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z',analytics:'M5 20V10M12 20V4M19 20v-7',system:'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',settings:'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4',admin:'M14 10a4 4 0 100-8 4 4 0 000 8zM11.5 8.5L4 16v4h4v-2h2v-2h2l1.5-1.5'};
 const DESC={overview:'',live:'สัญญาณ BUY / SELL และราคาล่าสุดของแต่ละตลาด · Live BUY / SELL and latest price',news:'การเมือง โลก แนวโน้ม และงบการเงินเชิงลึก',history:'ค้นหาและกรองสัญญาณย้อนหลังทั้งหมด · Search and filter past signals',analytics:'สถิติผลลัพธ์จากสัญญาณที่ติดตามแล้ว · Outcome statistics',system:'สุขภาพระบบ ฟีดข้อมูล และการเชื่อมต่อ · System health',settings:'ธีม การแจ้งเตือน และข้อมูลบัญชี · Preferences and session',admin:'สร้าง แก้ไข และลบ License Key ของสมาชิก · Create, edit and delete member keys (admin only)'};
 $('#nav').innerHTML=GROUPS.map(([g,ks])=>`<div class="ng"${g==='Admin'?' data-admin hidden':''}>${g}</div>`+ks.map(k=>`<button data-v="${k}"${g==='Admin'?' data-admin hidden':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg><span>${VIEWS.find(x=>x[0]===k)[1]}</span></button>`).join('')).join('');
 $('#thBtn').onclick=()=>setTheme(S.theme==='dark'?'light':'dark');
-function go(v){if(!VIEWS.some(x=>x[0]===v)||(v==='admin'&&S.me?.role!=='admin'))v='overview';S.view=v;$('#pgT').textContent=VIEWS.find(x=>x[0]===v)[1];$('#pgD').textContent=DESC[v]||'';$('#pgH').hidden=(v==='overview');$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
+function go(v){if(!VIEWS.some(x=>x[0]===v)||(['admin','history','system'].includes(v)&&S.me?.role!=='admin'))v='overview';S.view=v;$('#pgT').textContent=VIEWS.find(x=>x[0]===v)[1];$('#pgD').textContent=DESC[v]||'';$('#pgH').hidden=(v==='overview');$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
  $$('#nav button').forEach(b=>{if(b.dataset.v===v){b.setAttribute('aria-current','page');b.scrollIntoView?.({inline:'center',block:'nearest'})}else b.removeAttribute('aria-current')});
  if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);render(v);$('#main').scrollTop=0}
 const menu=o=>{$('#app').classList.toggle('menu-open',o)};$('#menuBtn').onclick=()=>menu(true);$('#scrim').onclick=()=>menu(false);
@@ -451,16 +452,16 @@ function paintLive(fl){for(const sym of SYMS){const p=pxOf(sym),[c,t]=liveOf(sym
   $$('[data-lv="'+sym+'"]').forEach(e=>e.className='dot '+c);$$('[data-lt="'+sym+'"]').forEach(e=>e.textContent=t);S.prev[sym]=p?p.v:null}}
 const greet=()=>{const h=new Date().getHours();return h<5?'สวัสดีตอนดึก':h<12?'สวัสดีตอนเช้า':h<17?'สวัสดีตอนบ่าย':'สวัสดีตอนเย็น'};
 async function loadChart(sym,tf,force){const k=sym+tf,c=S.chart[k];if(!force&&c&&Date.now()-c.at<25000)return c.candles;const r=await api('/api/market/candles?tf='+tf+'&symbol='+sym+'&limit=96');S.chart[k]={at:Date.now(),candles:r.candles};return r.candles}
-function drawChart(el,candles,sym){const live=pxOf(sym);const pts=candles.map(c=>({t:c.ts+(c.closed?300:0),v:c.c}));if(live&&(!pts.length||live.at>pts.at(-1).t))pts.push({t:live.at,v:live.v});
+function drawChart(el,candles,sym){const live=pxOf(sym);const pts=candles.map(c=>({t:c.ts+(c.closed?300:0),v:c.c,o:c.o,h:c.h,l:c.l}));if(live&&(!pts.length||live.at>pts.at(-1).t))pts.push({t:live.at,v:live.v,o:live.v,h:live.v,l:live.v});
  if(pts.length<2){el.innerHTML='<div class="state">ยังไม่มีข้อมูลกราฟของตลาดนี้ · No chart data yet</div>';$('#wChg').textContent='';return}
- const W=600,H=210,pl=4,pr=4,pt=12,pb=22,vs=pts.map(p=>p.v),mn0=Math.min(...vs),mx0=Math.max(...vs),pad=(mx0-mn0||mx0*.001||1)*.12,mn=mn0-pad,mx=mx0+pad;
+ const W=600,H=210,pl=4,pr=4,pt=12,pb=22,vs=pts.map(p=>p.v),mn0=Math.min(...pts.map(p=>p.l)),mx0=Math.max(...pts.map(p=>p.h)),pad=(mx0-mn0||mx0*.001||1)*.12,mn=mn0-pad,mx=mx0+pad;
  const X=i=>pl+i/(pts.length-1)*(W-pl-pr),Y=v=>pt+(1-(v-mn)/(mx-mn))*(H-pt-pb);
  const up=pts.at(-1).v>=pts[0].v,col=up?'var(--buy)':'var(--sell)',line=pts.map((p,i)=>(i?'L':'M')+X(i).toFixed(1)+' '+Y(p.v).toFixed(1)).join(' ');
  const chg=pts.at(-1).v-pts[0].v,pc=chg/pts[0].v*100;$('#wChg').innerHTML=`<span class="${up?'buy':'sell'}">${f1(chg,sym==='EURUSD'?5:2)} (${f1(pc,2)}%)</span>`;
  const tl=t=>S.cTf==='H1'?new Date(t*1000).toLocaleDateString('en-GB',{day:'2-digit',month:'short'}):new Date(t*1000).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${sym} price chart"><defs><linearGradient id="cg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${col}" stop-opacity=".35"/><stop offset="1" stop-color="${col}" stop-opacity="0"/></linearGradient></defs>
  <line x1="0" x2="${W}" y1="${Y(mx0)}" y2="${Y(mx0)}" stroke="var(--line)" stroke-dasharray="3 5"/><line x1="0" x2="${W}" y1="${Y(mn0)}" y2="${Y(mn0)}" stroke="var(--line)" stroke-dasharray="3 5"/>
- <path d="${line} L${X(pts.length-1)} ${H-pb} L${X(0)} ${H-pb} Z" fill="url(#cg)"/><path d="${line}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>
+ ${pts.map((p,i)=>{const c=p.v>=p.o?'var(--buy)':'var(--sell)',x=X(i).toFixed(1),w=Math.max(1,(W-8)/pts.length*.65);return `<line x1="${x}" x2="${x}" y1="${Y(p.h)}" y2="${Y(p.l)}" stroke="${c}"/><rect x="${x-w/2}" y="${Y(Math.max(p.o,p.v))}" width="${w}" height="${Math.max(1,Math.abs(Y(p.o)-Y(p.v)))}" fill="${c}"/>`}).join('')}
  <text x="${W-2}" y="${Y(mx0)-4}" text-anchor="end" font-size="11" fill="var(--mut)">${fxs(sym,mx0)}</text><text x="${W-2}" y="${Y(mn0)+13}" text-anchor="end" font-size="11" fill="var(--mut)">${fxs(sym,mn0)}</text>
  <text x="${pl}" y="${H-5}" font-size="11" fill="var(--mut)">${tl(pts[0].t)}</text><text x="${W-pr}" y="${H-5}" text-anchor="end" font-size="11" fill="var(--mut)">ตอนนี้</text>
  <line id="cx" y1="${pt}" y2="${H-pb}" stroke="var(--mut)" stroke-opacity=".5" style="display:none"/><circle id="cd" r="5" fill="${col}" stroke="var(--bg)" stroke-width="2" style="display:none"/><circle cx="${X(pts.length-1)}" cy="${Y(pts.at(-1).v)}" r="4.5" fill="${col}"/></svg><div class="ctip" id="ctip"></div>`;
@@ -472,7 +473,7 @@ function drawChart(el,candles,sym){const live=pxOf(sym);const pts=candles.map(c=
 async function drawOv(force){const sym=S.sym,tf=S.cTf,el=$('#wChart');if(!el)return;if(!S.chart[sym+tf])loading(el,'chart');try{const c=await loadChart(sym,tf,force);if(S.view!=='overview'||sym!==S.sym||tf!==S.cTf)return;drawChart(el,c,sym)}catch(e){if(e.message!=='unauthorized')errBox(el,e,()=>drawOv(true))}}
 function paintWin(){if(S.view!=='overview')return;paintTiles()}
 function paintTiles(){if(!S.loaded)return loading($('#wTiles'),'cards');const pk=winPick(S.sym),w=pk&&pk.w,l0=S.win.LIVE?.[S.sym],s=sigOf(S.sym),d=s?s.direction:'WAIT',adm=S.me?.role==='admin';
- const T=[['live','สัญญาณ',S.sym,`<span class="d-${d}">${d}</span>`],['news','News','ค้นหาสินทรัพย์ · ความน่าจะเป็น','วิเคราะห์'],['history','ประวัติสัญญาณ','ทุกตลาด · กรองได้','ดูย้อนหลัง'],['analytics','สถิติ & Win rate',S.sym,w&&w.resolved?(w.winRate*100).toFixed(1)+'%'+(pk.o==='LIVE'?'':ORG_TH[pk.o]):(l0&&l0.total?l0.total+' สัญญาณ':'รอไม้แรก')],['system','สถานะระบบ','ฟีด · AI · การเชื่อมต่อ',$('#tFeed')?.textContent||'—'],['settings','ตั้งค่า','ธีม · การแจ้งเตือน','']];
+ const T=[['live','สัญญาณ',S.sym,`<span class="d-${d}">${d}</span>`],['news','News','ค้นหาสินทรัพย์ · ความน่าจะเป็น','วิเคราะห์'],['analytics','สถิติ & Win rate',S.sym,w&&w.resolved?(w.winRate*100).toFixed(1)+'%'+(pk.o==='LIVE'?'':ORG_TH[pk.o]):(l0&&l0.total?l0.total+' สัญญาณ':'รอไม้แรก')],['settings','ตั้งค่า','ธีม · การแจ้งเตือน','']];
  if(adm)T.push(['admin','จัดการ License Key','เฉพาะแอดมิน','']);
  $('#wTiles').innerHTML=T.map(([k,t,sub,v])=>`<button class="tile" data-v="${k}"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg></span><span><b>${t}</b><br><span class="t">${sub}</span></span><span class="tv">${v}</span></button>`).join('');
  $$('#wTiles .tile').forEach(b=>b.onclick=()=>go(b.dataset.v))}
@@ -539,7 +540,7 @@ function renderSystem(){const el=$('#sysGrid');if(!S.status){loading(el,'cards')
  ['Data feed',kv('Last M5 candle',ago(st.lastCandle.M5)+' ago')+kv('Last M15 candle',ago(st.lastCandle.M15)+' ago')+kv('Last H1 candle',ago(st.lastCandle.H1)+' ago')+kv('Last tick',st.lastTick?.sentAt?ago(st.lastTick.sentAt)+' ago':'—')+kv('Feed latency','Gold: live from the Binance socket, bars backfilled every minute (Binance → Coinbase → Kraken if Binance is blocked)')],
  ['Storage',kv('D1',ok(st.d1.ok,st.d1.ok?'OK · '+st.d1.latencyMs+' ms':esc(st.d1.error||'error')))],
  ['Live hub',h?kv('WebSocket clients',h.clients??'—')+kv('Market subscribers',h.marketSubscribers??'—')+kv('Head seq',h.seq??'—'):'<div class="state err">Hub unreachable</div>'],
- ['Binance feeds (XAUUSD = PAXG / BTCUSD / EURUSD)',(()=>{const sm=st.stream;if(!sm||sm.error)return '<div class="state err">Price stream unreachable'+(sm?.error?': '+esc(sm.error):'')+'</div>';return kv('Connection',ok(sm.connected,sm.connected?'connected · '+esc(sm.host||''):'disconnected'))+kv('Bars / ticks received',sm.closedBars+' / '+sm.ticks)+(sm.lastError?kv('Last error','<span class="sell">'+esc(sm.lastError)+'</span>'):'')+['XAUUSD','BTCUSD','EURUSD'].map(s=>kv(s+' last M5',(st.symbols?.[s]?.lastM5?ago(st.symbols[s].lastM5)+' ago':'no candles')+(fd?.symbols?.[s]&&fd.symbols[s]!=='ok'?' · <span class="mut">'+esc(fd.symbols[s])+'</span>':''))).join('')+(S.me?.role==='admin'?'<div style="margin-top:10px"><button class="btn" id="feedRefresh">Refresh feed now</button></div>':'')})()],
+ ['Binance feeds (BTCUSD)',(()=>{const sm=st.stream;if(!sm||sm.error)return '<div class="state err">Price stream unreachable'+(sm?.error?': '+esc(sm.error):'')+'</div>';return kv('Connection',ok(sm.connected,sm.connected?'connected · '+esc(sm.host||''):'disconnected'))+kv('Bars / ticks received',sm.closedBars+' / '+sm.ticks)+(sm.lastError?kv('Last error','<span class="sell">'+esc(sm.lastError)+'</span>'):'')+['BTCUSD'].map(s=>kv(s+' last M5',(st.symbols?.[s]?.lastM5?ago(st.symbols[s].lastM5)+' ago':'no candles')+(fd?.symbols?.[s]&&fd.symbols[s]!=='ok'?' · <span class="mut">'+esc(fd.symbols[s])+'</span>':''))).join('')+(S.me?.role==='admin'?'<div style="margin-top:10px"><button class="btn" id="feedRefresh">Refresh feed now</button></div>':'')})()],
  ['This browser',kv('WebSocket',S.ws)+kv('Event cursor',S.seq??'—')+kv('API errors','Not aggregated; failures show as toasts/banners')]].map(([t,b])=>`<div class="card"><h3>${t}</h3>${b}</div>`).join('');const fr=$('#feedRefresh');if(fr)fr.onclick=async()=>{fr.disabled=true;try{const x=await fetch('/api/feed/refresh',{method:'POST'});const j=await x.json().catch(()=>({}));const errs=[...(j.errors||[]),...Object.entries(j.symbols||{}).flatMap(([k,v])=>(v.errors||[]).map(e=>e))];toast(x.ok?'success':'error','Feed refresh',x.ok?'Done. Reloading data…':(errs[0]||('HTTP '+x.status)));await loadStatus();loadAll()}catch(e){toast('error','Feed refresh',e.message)}finally{fr.disabled=false}}}
 function renderSettings(){seg($('#sTheme'),['dark','light'],()=>S.theme,setTheme);
  {const m=S.me;$('#sSess').innerHTML=m?kv('Role',m.role==='admin'?'<b class="warn">Admin</b>':'Member')+(m.name&&m.role!=='admin'?kv('Name',esc(m.name)):'')+(m.role==='admin'?'':kv('License key','<span class="mono">'+esc(m.key)+'</span>'))+(m.activated?kv('First used',esc(String(m.activated).slice(0,10))):'')+kv('Expires',m.expires?esc(String(m.expires).slice(0,10)):'Never'):''}

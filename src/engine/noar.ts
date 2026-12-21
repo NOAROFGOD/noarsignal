@@ -48,7 +48,7 @@ export const DEFAULT_CFG = {
   confirmEntry: false,   // wait one more closed candle that breaks the trigger candle before entering
   skipBounce: false, skipCtReversal: false,   // extra entry filters
   zoneMode: false, strongZone: 60,   // zone mode: no score gate; zone quality decides run-to-TP2 or close-at-TP1
-  ctMinZone: 35,         // counter-trend needs an H1 / H4 zone of at least this strength
+  ctMinZone: 60,         // counter-trend needs an H4 zone, or an H1 zone with a liquidity sweep, of at least this strength
   chaseAtr: 1.0,         // never chase: skip when the signal candle closed more than this many ATR beyond the zone edge (0 = off)
   holdBars: 120,         // with-trend signals are closed as MAX_HOLD after this many M5 bars (10 h)
   ctHoldBars: 36,        // counter-trend: short in and out (3 h)
@@ -316,7 +316,7 @@ function evalDir(ctx: Ctx, i: number, dir: 1 | -1, zones: Zone[], st: St): Decis
   if (C.chaseAtr > 0 && px - q.hi > C.chaseAtr * a) return { miss: 'chase' };
   // main-trend gate: against the main trend only at a KEY H4 / H1 zone that is strong enough
   const counter = C.mainTrendGate && mtRel < 0;
-  if (counter && !(q.z.htf >= 1 && q.z.strength >= C.ctMinZone)) return { miss: 'counter' };
+  if (counter && !(q.z.strength >= C.ctMinZone && (q.z.htf >= 2 || (q.z.htf === 1 && cur.l < q.lo)))) return { miss: 'counter' };
   const sweep = cur.l < q.lo, R = ctx.rules.risk;
   let sl: number, risk: number, tp1: number, tp2: number, minRoomAbs: number;
   if (R.mode === 'points') { risk = R.slDist; sl = px - risk; tp1 = px + R.tp1Dist; tp2 = px + R.tp2Dist; minRoomAbs = R.minRoom; }
