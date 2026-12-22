@@ -2,7 +2,6 @@
 <html lang="th" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<script data-gate>fetch('/api/me').then(r=>{if(r.status===503||r.status===403)location.replace('/login?closed=1')}).catch(()=>{})</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NOAR-AI</title>
 <meta name="color-scheme" content="dark light">
@@ -257,8 +256,8 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 <canvas id="snow" aria-hidden="true"></canvas>
-<div id="boot" role="status"><div class="card"><div style="margin:6px 0 16px;padding-top:12px"><span class="nl" style="--nls:34px" role="img" aria-label="NOAR-AI"><span class="nl-n"><svg class="hat" viewBox="0 0 44 40" aria-hidden="true"><path d="M5 28C5 13 14 4 25 5c8 1 13 7 15 15l1 8z" fill="#e5233f"/><path d="M25 5c8 1 13 7 15 15l1 8h-9c0-10-3-18-7-23z" fill="#9c0f27" opacity=".38"/><path d="M9 24C10 15 16 8 24 7" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="2" stroke-linecap="round"/><rect x="2" y="26" width="42" height="10" rx="5" fill="#fff"/><rect x="2" y="32" width="42" height="4" rx="2" fill="#dfe3f2" opacity=".8"/><circle cx="40.5" cy="21" r="4.6" fill="#fff"/><circle cx="39" cy="19.8" r="1.6" fill="#dfe3f2" opacity=".8"/></svg>N</span><span class="nl-t">OAR</span><span class="nl-d">-</span><span class="nl-a">AI</span></span></div><div id="bootMsg" class="mut">Checking your session…</div>
-<div id="bootAct" hidden style="margin-top:12px;display:flex;gap:8px;justify-content:center"><button class="btn pri" id="bootRetry">ลองใหม่</button><a class="btn" href="/login">Sign in</a></div></div></div>
+<div id="boot" role="status"><div class="card"><div style="margin:6px 0 16px;padding-top:12px"><span class="nl" style="--nls:34px" role="img" aria-label="NOAR-AI"><span class="nl-n"><svg class="hat" viewBox="0 0 44 40" aria-hidden="true"><path d="M5 28C5 13 14 4 25 5c8 1 13 7 15 15l1 8z" fill="#e5233f"/><path d="M25 5c8 1 13 7 15 15l1 8h-9c0-10-3-18-7-23z" fill="#9c0f27" opacity=".38"/><path d="M9 24C10 15 16 8 24 7" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="2" stroke-linecap="round"/><rect x="2" y="26" width="42" height="10" rx="5" fill="#fff"/><rect x="2" y="32" width="42" height="4" rx="2" fill="#dfe3f2" opacity=".8"/><circle cx="40.5" cy="21" r="4.6" fill="#fff"/><circle cx="39" cy="19.8" r="1.6" fill="#dfe3f2" opacity=".8"/></svg>N</span><span class="nl-t">OAR</span><span class="nl-d">-</span><span class="nl-a">AI</span></span></div><div id="bootMsg" class="mut">กำลังตรวจสอบ…</div>
+<div id="bootAct" hidden style="margin-top:12px;display:flex;gap:8px;justify-content:center"><button class="btn pri" id="bootRetry">ลองใหม่</button><a class="btn" href="/login">เข้าสู่ระบบ</a></div></div></div>
 
 <div id="app">
  <div class="scrim" id="scrim"></div>
@@ -477,7 +476,7 @@ function bigCard(sym){if(!S.loaded)return `<div class="card">${skel()}${skel('ch
  return `<article class="mk s-${dir} big sig1" data-sym="${sym}"><div class="mk-h"><b>${sym}</b>${s?`<span class="chip">${esc(s.tf)} · ${hms(s.created_at)} · ${s.state.replace('_',' ')}</span>`:''}</div>
  <div class="dir d-${dir}">${dir}</div><div class="dsub">${s?'สัญญาณยืนยันแล้ว':'ยังไม่มีสัญญาณยืนยัน · NO TRADE'}</div>
  <div class="mk-px mono" data-px="${sym}">—</div><div class="mk-up">อัปเดตเมื่อ <b class="mono" data-at="${sym}">—</b> <span data-ago="${sym}"></span></div>${body}${lastTxt}<div class="lastsig" id="lWin">${winLine(sym)}</div></article>`}
-function paintLive(fl){return;for(const sym of SYMS){const p=pxOf(sym),[c,t]=liveOf(sym,p),prev=S.prev[sym];
+function paintLive(fl){for(const sym of SYMS){const p=pxOf(sym),[c,t]=liveOf(sym,p),prev=S.prev[sym];
   $$('[data-px="'+sym+'"]').forEach(e=>{e.textContent=p?fxs(sym,p.v):'—';if(fl===sym&&p&&prev!=null&&p.v!==prev){e.classList.remove('up','dn');void e.offsetWidth;e.classList.add(p.v>prev?'up':'dn')}});
   $$('[data-at="'+sym+'"]').forEach(e=>e.textContent=p?hms(p.at):'—');$$('[data-ago="'+sym+'"]').forEach(e=>e.textContent=p?'· '+agoTh(p.at):'');
   $$('[data-lv="'+sym+'"]').forEach(e=>e.className='dot '+c);$$('[data-lt="'+sym+'"]').forEach(e=>e.textContent=t);S.prev[sym]=p?p.v:null}}
@@ -640,11 +639,13 @@ function paintUser(){const m=S.me;if(!m)return;const adm=m.role==='admin';paintU
 async function signOut(){stopped=true;try{ws&&ws.close()}catch{}try{await fetch('/api/logout',{method:'POST'})}catch{}location.replace('/login')}
 async function askSignOut(){if(await confirmDlg('Sign out of NOAR-AI?'))signOut()}
 function start(){stopped=false;retry=0;S.hsFail=0;S.seq=null;S.instance=null;go(location.hash.slice(1)||'overview');loadAll();wsConnect()}
-async function boot(){const bm=$('#bootMsg'),ba=$('#bootAct');ba.hidden=true;bm.textContent='Checking your session…';
- let r;try{r=await fetch('/api/me')}catch{bm.textContent='Could not reach the server.';ba.hidden=false;return}
+async function boot(){const bm=$('#bootMsg'),ba=$('#bootAct');ba.hidden=true;bm.textContent='กำลังตรวจสอบ…';
+ let r;try{r=await fetch('/api/me')}catch{bm.textContent='เชื่อมต่อเซิร์ฟเวอร์ไม่ได้';ba.hidden=false;return}
  if(r.status===401)return toLogin(false);
- if(!r.ok){bm.textContent='Server error (HTTP '+r.status+').';ba.hidden=false;return}
- try{S.me=await r.json()}catch{bm.textContent='Unexpected response from the server.';ba.hidden=false;return}
+ if(r.status===503||r.status===403)return location.replace('/login?closed=1');
+ if(r.status===429){bm.textContent='ระบบกำลังยุ่ง จะลองใหม่ให้อัตโนมัติ';setTimeout(boot,15000);ba.hidden=false;return}
+ if(!r.ok){bm.textContent='เซิร์ฟเวอร์ขัดข้อง (HTTP '+r.status+')';ba.hidden=false;return}
+ try{S.me=await r.json()}catch{bm.textContent='เซิร์ฟเวอร์ตอบกลับผิดปกติ';ba.hidden=false;return}
  S.ready=true;$('#boot').hidden=true;paintUser();start()}
 $('#bootRetry').onclick=boot;$('#tOut').onclick=askSignOut;$('#sideOut').onclick=askSignOut;
 boot();

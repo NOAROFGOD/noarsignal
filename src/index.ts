@@ -27,7 +27,7 @@ import type { AnalysisJob, Env, Role } from './types.ts';
 
 export { LiveHub, PriceStream };
 
-const limiter = new RateLimiter(120, 60_000);
+const limiter = new RateLimiter(300, 60_000);
 const newsLimiter = new RateLimiter(30, 60_000);   // News page: each lookup costs two upstream requests, so 30 / minute / IP (per isolate)
 const loginLimiter = new RateLimiter(8, 60_000);   // key guessing: 8 tries / minute / IP (per isolate)
 
@@ -71,7 +71,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
   if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
 
   const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
-  if (url.pathname !== '/api/login' && !limiter.allow(ip)) return json({ error: 'มีการเรียกใช้ถี่เกินไป กรุณารอ 1 นาที' }, 429, { ...cors, 'retry-after': '30' });
+  if (!['/api/login', '/api/me', '/api/site'].includes(url.pathname) && !limiter.allow(ip)) return json({ error: 'มีการเรียกใช้ถี่เกินไป กรุณารอ 1 นาที' }, 429, { ...cors, 'retry-after': '30' });
 
   const secure = url.protocol === 'https:';
   if (url.pathname === '/api/login') {

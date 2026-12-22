@@ -2,37 +2,38 @@
   const q = (s) => document.querySelector(s), all = (s) => [...document.querySelectorAll(s)];
   const post = (p, b) => api('/api/admin/' + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) });
   const css = document.createElement('style');
-  css.textContent = `.xhi{font-size:22px;margin:0 0 14px}#v-overview,#v-admin{max-width:920px}
+  css.textContent = `.xhi{font-size:16px;font-weight:500;color:var(--mut);text-align:center;margin:0}#v-overview,#v-admin{max-width:920px}
 .xhero{border-radius:28px;padding:22px;background:radial-gradient(120% 90% at 0 0,var(--accs),transparent 70%),var(--panel);border:1px solid var(--line)}.xbig{display:block;font-size:clamp(34px,11vw,56px);font-weight:800;letter-spacing:-.03em}
 .xtabs{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:12px 0}.xtabs button{flex:none;border:1px solid var(--line);background:none;color:var(--mut);border-radius:99px;padding:8px 15px}.xtabs [aria-pressed=true]{background:var(--acc);color:#12101f;font-weight:700}
 .xg{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:12px 0}.xg .card b{display:block;font-size:24px}
 .xc{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;scrollbar-width:none;margin:12px 0}.xc>*{flex:0 0 78%;scroll-snap-align:start}
 .xf{display:grid;gap:10px}.xf input,.xf select,.xf textarea{background:var(--panel2);color:var(--tx);border:1px solid var(--line2);border-radius:12px;padding:11px;font:inherit;min-width:0}`;
+  css.textContent += `
+.xmini{border:1px solid var(--line2);border-radius:20px;background:var(--panel);padding:12px 16px}.xmini small{display:block;color:var(--mut)}.xmini b{font-size:26px}.xw{max-width:360px;margin:0 auto;min-height:calc(100dvh - 190px);display:flex;flex-direction:column;justify-content:center;gap:12px;text-align:center}.xw h2{font-size:24px;margin:0 0 8px}.xw h2 span{display:block;font-size:.55em;font-weight:500;color:var(--mut)}
+.xlive{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line2);border-radius:24px;background:var(--panel);padding:18px 8px}.xlive small{display:block;color:var(--mut)}.xlive b{font-size:clamp(20px,6vw,30px)}
+.xh{margin:28px 0 0}.xgo{display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--tx)}
+main .card{border-radius:22px;border-color:var(--line2);background:var(--panel);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+main .btn,#dlg .btn,#cdlg .btn{border-radius:14px;min-height:44px}.btn.pri{background:linear-gradient(120deg,#6f55f6,#4a86ee);color:#fff;border:0}.xtabs [aria-pressed=true]{background:linear-gradient(120deg,#6f55f6,#4a86ee);color:#fff}
+main input,main select,main textarea{border-radius:14px}.pagehead h1{font-size:26px}`;
   document.head.append(css);
-  let site = {}, data, range = 0;
-  const sign = (n) => (n > 0 ? '+' : '') + Math.round(n).toLocaleString();
+  let site = {};
 
   async function dash() {
-    const el = q('#xDash');
-    try { data = await api('/api/performance'); } catch { el.innerHTML = '<div class="card">โหลดผลงานไม่สำเร็จ</div>'; return; }
-    draw();
-  }
-  function draw() {
-    const el = q('#xDash'), from = range ? new Date(Date.now() - range * 864e5).toISOString().slice(0, 10) : '';
-    const days = data.days.filter((d) => d.d >= from), u = esc(data.unit);
-    let t = 0, peak = 0, dd = 0, n = 0, w = 0; const months = {};
-    const v = [0, ...days.map((d) => { t += d.p; n += d.n; w += d.w; peak = Math.max(peak, t); dd = Math.max(dd, peak - t); months[d.d.slice(0, 7)] = (months[d.d.slice(0, 7)] || 0) + d.p; return t; })];
-    const lo = Math.min(...v), span = Math.max(...v) - lo || 1, y = (x) => (190 - (x - lo) / span * 180).toFixed(1);
-    const pts = v.map((x, i) => `${(i / Math.max(1, v.length - 1) * 600).toFixed(1)},${y(x)}`).join(' '), col = t >= 0 ? 'var(--buy)' : 'var(--sell)';
-    const mname = (m) => new Date(m + '-15').toLocaleDateString('th-TH', { month: 'short', year: '2-digit' });
-    el.innerHTML = `<div class="xhero"><span class="mut">ผลสะสม BTCUSD ${days.length ? 'ตั้งแต่ ' + new Date(days[0].d).toLocaleDateString('th-TH', { dateStyle: 'medium' }) : ''}</span><b class="xbig" style="color:${col}">${sign(t)}</b><span class="mut">${u}</span>
-${days.length ? `<svg viewBox="0 0 600 200" preserveAspectRatio="none" style="width:100%;height:210px" role="img" aria-label="กราฟผลสะสม"><polygon points="0,${y(0)} ${pts} 600,${y(0)}" fill="${col}" opacity=".14"/><line x1="0" x2="600" y1="${y(0)}" y2="${y(0)}" stroke="var(--line2)"/><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>` : '<p>ยังไม่มีไม้ที่ปิดแล้ว</p>'}
-<div class="xtabs">${[[30, '30 วัน'], [90, '90 วัน'], [0, 'ทั้งหมด']].map(([r, l]) => `<button data-r="${r}" aria-pressed="${r === range}">${l}</button>`).join('')}</div></div>
-<div class="xg">${[['อัตราชนะ', n ? Math.round(w / n * 100) + '%' : '—'], ['ไม้ที่ปิดแล้ว', n], ['ย่อตัวสูงสุด', Math.round(dd).toLocaleString()], ['กำไรสูงสุดสะสม', Math.round(peak).toLocaleString()]].map(([l, x]) => `<div class="card"><span class="mut">${l}</span><b>${x}</b></div>`).join('')}</div>
-<div class="xc">${Object.entries(months).reverse().map(([m, p]) => `<div class="card"><span class="mut">${mname(m)}</span><b class="xbig ${p >= 0 ? 'buy' : 'sell'}" style="font-size:30px">${sign(p)}</b></div>`).join('')}</div>
-<div class="xc">${[['ครบทุกแผน', 'มีจุดเข้า SL และ TP'], ['คัดหลายชั้น', 'ดูภาพใหญ่ก่อนเข้าไม้'], ['โปร่งใส', 'แสดงทั้งกำไรและขาดทุน']].map(([h, p]) => `<div class="card" style="background:var(--accs)"><h3>${h}</h3>${p}</div>`).join('')}</div>
-<button class="btn pri" style="width:100%" onclick="go('live')">ดูสัญญาณตอนนี้</button><p class="mut">ผลจากราคาสัญญาณ ยังไม่หักค่าธรรมเนียม ผลในอดีตไม่รับประกันอนาคต</p>`;
-    el.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => { range = +b.dataset.r; draw(); });
+    const p = pxOf('BTCUSD');
+    q('#xDash').innerHTML = `<section class="xw"><h2>ยินดีต้อนรับสู่ NOAR-AI</h2>
+<div class="xmini"><small>BTCUSD ราคาสด</small><b class="mono" data-px="BTCUSD">${p ? fxs('BTCUSD', p.v) : '—'}</b></div>
+<div class="xmini" id="xPerf"><small>กำไรระบบสัญญาณ</small><b>—</b></div>
+<button class="btn pri" onclick="go('live')">เริ่มใช้งาน</button></section>`;
+    refreshPx();
+    const box = q('#xPerf');
+    try {
+      const d = await api('/api/performance');
+      let t = 0; const v = [0, ...d.days.map((x) => (t += x.p))];
+      const lo = Math.min(...v), span = Math.max(...v) - lo || 1;
+      const pts = v.map((x, i) => `${(i / Math.max(1, v.length - 1) * 300).toFixed(1)},${(46 - (x - lo) / span * 42).toFixed(1)}`).join(' ');
+      const col = t >= 0 ? 'var(--buy)' : 'var(--sell)';
+      box.innerHTML = `<small>กำไรระบบสัญญาณสะสม</small><b class="mono" style="color:${col}">${t > 0 ? '+' : ''}${Math.round(t).toLocaleString()} <small style="display:inline">${esc(d.unit)}</small></b>${d.days.length ? `<svg viewBox="0 0 300 50" preserveAspectRatio="none" style="width:100%;height:50px" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>` : ''}<small>ผลในอดีตไม่รับประกันอนาคต</small>`;
+    } catch { box.innerHTML = '<small>โหลดกำไรไม่สำเร็จ</small>'; }
   }
 
   const TABS = { mode: 'สถานะเว็บ', note: 'ประกาศ', users: 'ผู้ใช้', key: 'สร้างคีย์', ip: 'แบน IP', link: 'ลิงก์', hist: 'ข้อมูลย้อนหลัง', log: 'บันทึก' };
