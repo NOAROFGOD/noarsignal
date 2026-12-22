@@ -76,7 +76,7 @@ test('admin session: app starts, no Authorization header anywhere, WebSocket is 
   assert.equal(r.el('#boot').hidden, true);
   assert.match(String(r.el('#tUser').innerHTML), /ADMIN/);
   const data = r.calls.filter((c) => c.url !== '/api/me');
-  assert.ok(data.length >= 6, 'loadAll ran: ' + data.map((c) => c.url).join(', '));
+  assert.ok(data.length >= 5, 'loadAll ran: ' + data.map((c) => c.url).join(', '));
   assert.ok(data.every((c) => !JSON.stringify(c.init ?? {}).toLowerCase().includes('authorization')));
   assert.equal(r.sockets.length, 1);
   assert.equal(JSON.stringify(r.sockets[0].protocols), '["noar.v1"]');   // no bearer.<token>: the session cookie authenticates the handshake

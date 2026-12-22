@@ -100,10 +100,15 @@ async function login(){
       document.getElementById('who').textContent=d.name||'ผู้ใช้';
       document.getElementById('welcome').classList.add('on');
       setTimeout(()=>location.replace('/'),2000);return}
+    if(d.closed){closed(d.closed,d.error);go.disabled=false;go.textContent='เข้าสู่ระบบ';return}
     show(d.error||'คีย์ไม่ถูกต้อง ตรวจสอบแล้วลองอีกครั้ง');
   }catch(e){show('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง')}
   go.disabled=false;go.textContent='เข้าสู่ระบบ';
 }
+function closed(m,t){const d=document.createElement('dialog');d.style.cssText='background:#12101f;color:#fff;border:1px solid #ffffff2b;border-radius:20px;padding:28px;text-align:center;width:min(300px,84vw)';
+  d.innerHTML='<h2 style="margin:0 0 8px"></h2><p style="opacity:.7"></p><form method="dialog"><button style="width:100%;padding:12px;border:0;border-radius:12px;background:#b8adff;color:#12101f;font-weight:700">ตกลง</button></form>';
+  d.querySelector('h2').textContent=m==='ip'?'IP ถูกระงับ':m==='closed'?'ปิดให้บริการ':'กำลังปิดปรับปรุง';d.querySelector('p').textContent=t||'';document.body.append(d);d.onclose=()=>d.remove();d.showModal()}
+if(new URLSearchParams(location.search).get('closed'))fetch('/api/site').then(r=>r.json()).then(s=>{if(s.mode!=='open')closed(s.mode,s.notice)}).catch(()=>{});
 document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();login()});
 const eye=document.getElementById('eye');
 eye.addEventListener('click',()=>{const on=key.type==='password';key.type=on?'text':'password';eye.textContent=on?'ซ่อน':'แสดง';eye.setAttribute('aria-pressed',on);eye.setAttribute('aria-label',on?'ซ่อนคีย์':'แสดงคีย์');key.focus()});

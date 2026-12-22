@@ -81,6 +81,11 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const body = await readJson(req, 1024); if (!body.ok) return body.res;
     const r = await login(env, String((body.value as { key?: unknown } | null)?.key ?? ''));
     if (!r.ok) return json({ ok: false, error: r.error }, r.status, cors);
+    if (r.me.role !== 'admin') {
+      const s = await getSite(env);
+      const closed = s.ips.includes(ip) ? 'ip' : s.mode !== 'open' ? s.mode : null;
+      if (closed) { await logout(env, r.sid); return json({ ok: false, closed, error: s.notice }, 503, cors); }
+    }
     await audit(env, r.me.role, 'login', r.me.key, `ip=${ip}`).catch(() => {});
     return json({ ok: true, role: r.me.role, name: r.me.name, expires: r.me.expires }, 200, { ...cors, 'set-cookie': sessionCookie(r.sid, r.maxAge, secure) });
   }
@@ -113,7 +118,20 @@ async function handle(req: Request, env: Env): Promise<Response> {
   if (role !== 'admin') {
     const s = await getSite(env);
     if (s.ips.includes(ip)) return json({ error: 'IP นี้ถูกระงับ' }, 403, cors);
-    if (s.mode !== 'open' && url.pathname !== '/api/site' && url.pathname !== '/api/me') return json({ error: 'site_closed' }, 503, cors);
+    if (s.mode !== 'open' && url.pathname !== '/api/site') return json({ error: 'site_closed' }, 503, cors);
+  }
+
+  // Long-term totals for the dashboard: daily sums only, no signal details, so every signed-in member may see them.
+  if (url.pathname === '/api/performance' && req.method === 'GET') {
+    if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
+    const rows = (await env.DB.prepare("SELECT * FROM signals WHERE origin IN ('LIVE','PAPER') AND symbol='BTCUSD' ORDER BY created_at").all<SigRow>()).results;
+    const days: Record<string, { d: string; p: number; n: number; w: number }> = {};
+    for (const r of rows) {
+      const p = r.state ? pnlPips(r) : null; if (p === null) continue;
+      const d = new Date((r.created_at + 25200) * 1000).toISOString().slice(0, 10);   // Thai time
+      const x = (days[d] ??= { d, p: 0, n: 0, w: 0 }); x.p += p; x.n++; if (p > 0) x.w++;
+    }
+    return json({ unit: unitOf('BTCUSD').unit, days: Object.values(days) }, 200, cors);
   }
 
   // Signal data is Pro only. Enforced here so a normal key gets nothing, whatever the page does. (Script bearer tokens have no plan and keep access.)
