@@ -78,8 +78,8 @@ ${days.length ? `<svg viewBox="0 0 600 200" preserveAspectRatio="none" style="wi
 
   const page = (id, title, url) => { q(id).innerHTML = `<div class="card"><h3>${title}</h3>${url ? `<a class="btn pri" href="${esc(url)}" target="_blank" rel="noopener">เปิด</a>` : '<p class="mut">เร็ว ๆ นี้</p>'}</div>`; };
   async function load() {
-    try { site = await (await fetch('/api/site')).json(); } catch { return; }
-    if (site.mode !== 'open' && S.me?.role !== 'admin') return location.replace('/login?closed=1');
+    try { const r = await fetch('/api/site'); if (!r.ok) return; site = await r.json(); } catch { return; }   // an error reply must never count as "closed"
+    if (['maintenance', 'closed'].includes(site.mode) && S.me?.role !== 'admin') return location.replace('/login?closed=1');
     q('#xBar')?.remove();
     if (site.notice) q('#main').insertAdjacentHTML('afterbegin', `<div id="xBar" class="card" role="status" style="max-width:920px;margin:0 auto 12px;border-color:var(--acc)">${esc(site.notice)}</div>`);
   }

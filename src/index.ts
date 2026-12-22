@@ -71,7 +71,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
   if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req);
 
   const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
-  if (!limiter.allow(ip)) return json({ error: 'rate limited' }, 429, { ...cors, 'retry-after': '30' });
+  if (url.pathname !== '/api/login' && !limiter.allow(ip)) return json({ error: 'มีการเรียกใช้ถี่เกินไป กรุณารอ 1 นาที' }, 429, { ...cors, 'retry-after': '30' });
 
   const secure = url.protocol === 'https:';
   if (url.pathname === '/api/login') {
