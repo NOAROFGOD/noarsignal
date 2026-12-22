@@ -21,26 +21,7 @@ main input,main select,main textarea{border-radius:14px}.pagehead h1{font-size:2
   document.head.append(css);
   let site = {};
 
-  async function dash() {
-    const p = pxOf('BTCUSD');
-    const tile = (k, h, t, dark) => `<article class="xt${dark ? ' dk' : ''}"><h3>${h}</h3><p>${t}</p><button class="btn pri" onclick="go('${k}')">ดูเพิ่มเติม</button></article>`;
-    q('#xDash').innerHTML = `<header class="xhero2"><h2>ลงทุนอย่างเข้าใจ<br>ในที่เดียว</h2><p>สัญญาณ บทวิเคราะห์ ข่าว และความรู้</p><button class="btn pri" onclick="go('live')">เริ่มใช้งาน</button></header>
-<div class="xpair"><div class="xmini"><small>BTCUSD ราคาสด</small><b class="mono" data-px="BTCUSD">${p ? fxs('BTCUSD', p.v) : '—'}</b></div><div class="xmini" id="xPerf"><small>ผลสะสมของระบบ</small><b>—</b></div></div>
-${tile('stock', 'วิเคราะห์หุ้น', 'กราฟ งบการเงิน และข่าวรายตัว', 1)}${tile('news', 'ข่าวโลก', 'เข้าใจสิ่งที่ขยับตลาด')}<div class="xpair">${tile('tv', 'อินดิเคเตอร์', 'เครื่องมือบน TradingView')}${tile('ebook', 'อีบุ๊ก', 'เรียนรู้ตามจังหวะของคุณ')}</div>${tile('live', 'สัญญาณ', 'มีจุดเข้า SL และ TP', 1)}
-<p class="mut" style="text-align:center;font-size:12px">การลงทุนมีความเสี่ยง ผลในอดีตไม่รับประกันอนาคต</p>`;
-    refreshPx();
-    const box = q('#xPerf');
-    try {
-      const d = await api('/api/performance');
-      let t = 0; const v = [0, ...d.days.map((x) => (t += x.p))];
-      const lo = Math.min(...v), span = Math.max(...v) - lo || 1;
-      const pts = v.map((x, i) => `${(i / Math.max(1, v.length - 1) * 300).toFixed(1)},${(46 - (x - lo) / span * 42).toFixed(1)}`).join(' ');
-      const col = t >= 0 ? 'var(--buy)' : 'var(--sell)';
-      box.innerHTML = `<small>ผลสะสมของระบบ</small><b class="mono" style="color:${col}">${t > 0 ? '+' : ''}${Math.round(t).toLocaleString()} <small style="display:inline">${esc(d.unit)}</small></b>${d.days.length ? `<svg viewBox="0 0 300 50" preserveAspectRatio="none" style="width:100%;height:50px" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>` : ''}`;
-    } catch { box.innerHTML = '<small>โหลดกำไรไม่สำเร็จ</small>'; }
-  }
-
-  const TABS = { sys: 'ระบบหลังบ้าน', mode: 'สถานะเว็บ', note: 'ประกาศ', users: 'ผู้ใช้', key: 'สร้างคีย์', ip: 'แบน IP', link: 'ลิงก์', hist: 'ข้อมูลย้อนหลัง', log: 'บันทึก' };
+  const TABS = { sys: 'ระบบหลังบ้าน', mode: 'สถานะเว็บ', note: 'ประกาศ', users: 'ผู้ใช้', key: 'สร้างคีย์', ip: 'แบน IP', link: 'ลิงก์', hist: 'ข้อมูลย้อนหลัง', log: 'บันทึก', ebook: 'อีบุ๊ก' };
   function shell() {
     const root = q('#v-admin'); if (q('#xTabs')) return;
     const keep = ['#kForm', '#hhGo', '#kAudit'].map((s) => q(s).closest('.card'));
@@ -55,6 +36,7 @@ ${tile('stock', 'วิเคราะห์หุ้น', 'กราฟ งบ�
     q('#xTabs').onclick = (e) => { const t = e.target.dataset.t; if (!t) return; all('#xTabs button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === t)); Object.keys(TABS).forEach((k) => { q('#x-' + k).hidden = k !== t; }); if (t === 'users') admin(); };
     q('#xFind').oninput = (e) => all('#xUsers details').forEach((d) => { d.hidden = !d.textContent.toLowerCase().includes(e.target.value.toLowerCase()); });
     root.onclick = act;
+    xEbAdmin(q('#x-ebook'));
   }
   async function act(e) {
     const b = e.target.closest('[data-a]'); if (!b) return;
@@ -97,7 +79,7 @@ ${tile('stock', 'วิเคราะห์หุ้น', 'กราฟ งบ�
     q('#xBar')?.remove();
     if (site.notice) q('#main').insertAdjacentHTML('afterbegin', `<div id="xBar" class="card" role="status" style="max-width:920px;margin:0 auto 12px;border-color:var(--acc)">${esc(site.notice)}</div>`);
   }
-  const show = (v) => { if (v === 'overview') dash(); if (v === 'tv') page('#v-tv', 'อินดิเคเตอร์ TradingView', site.tvUrl); if (v === 'ebook') page('#v-ebook', 'อีบุ๊ก', site.ebookUrl); if (v === 'admin') admin().catch((e) => toast('bad', 'โหลดไม่สำเร็จ', e.message)); };
+  const show = (v) => { if (v === 'overview') xDash(); if (v === 'tv') page('#v-tv', 'อินดิเคเตอร์ TradingView', site.tvUrl); if (v === 'ebook') xEbooks(site).catch((e) => toast('bad', 'โหลดอีบุ๊กไม่สำเร็จ', e.message)); if (v === 'admin') admin().catch((e) => toast('bad', 'โหลดไม่สำเร็จ', e.message)); };
   const base = go; go = (v) => { base(v); show(S.view); };
   const start = async () => { if (!S.ready) return setTimeout(start, 300); await load(); show(S.view); setInterval(load, 60000); };
   start();

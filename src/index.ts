@@ -3,7 +3,7 @@ import { chartData } from './lib/chart.ts';
 import { LiveHub } from './live-hub.ts';
 import { PriceStream } from './price-stream.ts';
 import { SYMBOL_IDS, DEFAULT_SYMBOL, SYMBOLS, primarySource, tickKey } from './symbols.ts';
-import { getSite, saveSite } from './lib/control.ts';
+import { getSite, saveSite, getEbooks, saveEbooks } from './lib/control.ts';
 import { setBan } from './lib/keys.ts';
 import { bearer, roleFor, allowed } from './lib/auth.ts';
 import { RateLimiter } from './lib/rate-limit.ts';
@@ -378,6 +378,17 @@ async function handle(req: Request, env: Env): Promise<Response> {
     return json({ inserted: out.inserted, strategyVersion: out.strategyVersion, result: out.result }, 200, cors);
   }
 
+  if (url.pathname === '/api/ebooks' && req.method === 'GET') return json(role ? await getEbooks(env) : [], 200, cors);
+  if (url.pathname === '/api/quotes' && req.method === 'GET') {
+    const all = await Promise.all(['NVDA', 'TSLA', 'AAPL'].map(async (symbol) => {
+      try {
+        const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?range=1d&interval=5m`, { headers: { 'user-agent': 'Mozilla/5.0' }, cf: { cacheTtl: 10 } } as RequestInit);
+        const x = ((await r.json()) as any).chart.result[0];
+        return { symbol, price: x.meta.regularMarketPrice, prev: x.meta.chartPreviousClose, time: x.meta.regularMarketTime, points: (x.indicators.quote[0].close ?? []).filter((v: number | null) => v != null) };
+      } catch { return null; }
+    }));
+    return json(all.filter(Boolean), 200, cors);
+  }
   if (url.pathname === '/api/site' && req.method === 'GET') { const s = await getSite(env); return json({ mode: s.mode, notice: s.notice, tvUrl: role ? s.tvUrl : '', ebookUrl: role ? s.ebookUrl : '' }, 200, cors); }
 
   // ---- Admin: license keys + activity (admin only; same-origin is already enforced above for cookie sessions) ----
@@ -392,6 +403,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
       }
       if (act === 'site' && req.method === 'GET') return json(await getSite(env), 200, cors);
       if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405, cors);
+      if (act === 'ebooks') { const r = await readJson(req, 2_000_000); if (!r.ok) return r.res; return json(await saveEbooks(env, (r.value as { list?: unknown })?.list), 200, cors); }
       const body = await readJson(req, 2048); if (!body.ok) return body.res;
       const b = (body.value ?? {}) as Record<string, unknown>;
       if (act === 'site') { const s = await saveSite(env, b, ip); await audit(env, 'admin', 'site.update', s.mode, JSON.stringify(b).slice(0, 120)); return json(s, 200, cors); }

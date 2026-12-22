@@ -18,3 +18,14 @@ export async function saveSite(env: Env, b: Record<string, unknown>, myIp: strin
   await env.KEYS!.put('site:control', JSON.stringify(s));
   return s;
 }
+
+export interface Ebook { title: string; url: string; cover: string }
+export async function getEbooks(env: Env): Promise<Ebook[]> {
+  try { return JSON.parse((await env.KEYS?.get('site:ebooks')) || '[]'); } catch { return []; }
+}
+export async function saveEbooks(env: Env, list: unknown): Promise<Ebook[]> {
+  const out = (Array.isArray(list) ? list : []).slice(0, 30).map((b) => ({ title: String(b?.title ?? '').trim().slice(0, 100), url: link(b?.url),
+    cover: /^data:image\/jpeg;base64,[A-Za-z0-9+/=]{1,200000}$/.test(String(b?.cover)) ? String(b.cover) : link(b?.cover) })).filter((b) => b.title && b.url);
+  await env.KEYS!.put('site:ebooks', JSON.stringify(out));
+  return out;
+}

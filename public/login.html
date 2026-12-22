@@ -57,6 +57,7 @@ footer{padding:14px 20px calc(18px + env(safe-area-inset-bottom));text-align:cen
 </style>
 <link rel="stylesheet" href="/theme.css">
 <style>html,html body{background:#000!important;color:#f5f5f7}*:has(>#f){background:#1d1d1f!important;border:0!important;box-shadow:none!important;border-radius:28px!important}#go{background:#0071e3!important;box-shadow:none!important;border-radius:980px!important;color:#fff}#inp{background:#2c2c2e;border-radius:14px}</style>
+<link rel="stylesheet" href="/xmas.css">
 </head>
 <body>
 <canvas id="snow" aria-hidden="true"></canvas>
@@ -107,8 +108,8 @@ async function login(){
   }catch(e){show('เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง')}
   go.disabled=false;go.textContent='เข้าสู่ระบบ';
 }
-function closed(m,t){const d=document.createElement('dialog');d.style.cssText='background:#12101f;color:#fff;border:1px solid #ffffff2b;border-radius:20px;padding:28px;text-align:center;width:min(300px,84vw)';
-  d.innerHTML='<h2 style="margin:0 0 8px"></h2><p style="opacity:.7"></p><form method="dialog"><button style="width:100%;padding:12px;border:0;border-radius:12px;background:#b8adff;color:#12101f;font-weight:700">ตกลง</button></form>';
+function closed(m,t){const d=document.createElement('dialog');d.className='xm';
+  d.innerHTML='<h2></h2><p></p><form method="dialog"><button>ตกลง</button></form>';
   d.querySelector('h2').textContent=m==='ip'?'IP ถูกระงับ':m==='closed'?'ปิดให้บริการ':'กำลังปิดปรับปรุง';d.querySelector('p').textContent=t||'';document.body.append(d);d.onclose=()=>d.remove();d.showModal()}
 if(new URLSearchParams(location.search).get('closed'))fetch('/api/site').then(r=>r.json()).then(s=>{if(s.mode!=='open')closed(s.mode,s.notice)}).catch(()=>{});
 document.getElementById('f').addEventListener('submit',e=>{e.preventDefault();login()});
