@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NOAR-AI</title>
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#0b0e14">
+<meta name="theme-color" content="#000000">
 <style>
 :root{--bg:#070b13;--bg2:#0b111c;--panel:#0f1624;--panel2:#131c2d;--line:#1b2536;--line2:#27344a;--tx:#e9edf4;--mut:#8591a6;--acc:#c9a24b;--accs:rgba(201,162,75,.12);--buy:#21b27c;--sell:#ee4a5e;--warn:#e3b13b;--info:#5b9dff;--r:12px;--rs:8px;--f:"Inter",system-ui,-apple-system,"Segoe UI","Noto Sans Thai",Roboto,sans-serif;--m:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;--sup:rgba(238,74,94,.15);--dem:rgba(33,178,124,.15)}
 [data-theme=light]{--bg:#f2f4f8;--bg2:#fff;--panel:#fff;--panel2:#f6f8fb;--line:#e2e7ef;--line2:#cfd7e3;--tx:#131a27;--mut:#5a667b;--acc:#9a7416;--accs:rgba(154,116,22,.1);--buy:#0d9461;--sell:#d12b43;--warn:#a87800;--info:#2260e0;--sup:rgba(209,43,67,.1);--dem:rgba(13,148,97,.1)}
@@ -254,6 +254,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
 </style>
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/xmas.css">
+<style>#sideOut{display:block;width:100%;margin-top:10px}.sidefoot #uBtn{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;border-radius:12px;padding:6px 10px}.sidefoot #uBtn b{font-weight:500}#v-settings .kv{min-height:44px;align-items:center}</style>
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -265,7 +266,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
  <div class="scrim" id="scrim"></div>
  <aside id="side">
   <nav aria-label="Main navigation" id="nav"></nav>
-  <div class="sidefoot">ส่งสัญญาณเท่านั้น ไม่เปิดหรือปิดออเดอร์แทน<button class="btn" id="sideOut">ออกจากระบบ</button></div>
+  <div class="sidefoot">ส่งสัญญาณเท่านั้น ไม่เปิดหรือปิดออเดอร์แทน<button class="ubtn" id="uBtn" aria-haspopup="true" aria-expanded="false" aria-label="ผู้ใช้งาน · Account" title="ข้อมูลผู้ใช้งาน"><span id="uAv">?</span><b>บัญชีของฉัน</b></button><button class="btn" id="sideOut">ออกจากระบบ</button></div>
  </aside>
  <div id="col">
  <header id="top" role="banner">
@@ -275,10 +276,6 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
   </div>
   <span class="sp"></span>
   <div class="tp-r2">
-   <button class="btn" id="thBtn" title="Toggle dark / light theme" aria-label="Toggle theme">◐</button>
-   <div class="uwrap">
-    <button class="ubtn" id="uBtn" aria-haspopup="true" aria-expanded="false" aria-label="ผู้ใช้งาน · Account" title="ข้อมูลผู้ใช้งาน"><span id="uAv">?</span></button>
-   </div>
   </div>
   <div class="tp-old" hidden aria-hidden="true">
    <select id="symSel" aria-label="Market" title="Switch market"><option>BTCUSD</option></select>
@@ -330,10 +327,8 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
   <section class="view" id="v-system"><div class="grid g3" id="sysGrid"></div></section>
 
    <section class="view" id="v-settings"><div class="grid g2">
-    <div class="card"><h3>Appearance</h3><div class="kv"><span>Theme</span><span class="seg" id="sTheme"></span></div></div>
-    <div class="card"><h3>Notifications (this browser)</h3><div id="sNotif"></div></div>
-    <div class="card"><h3>Server configuration (read-only)</h3><p class="mut" style="margin-top:0">These values are set in <span class="mono">wrangler.toml</span> / secrets and deployed. They cannot be edited from the browser: a member session must not be able to change strategy or credentials.</p><div id="sCfg"></div></div>
-    <div class="card"><h3>Session</h3><div id="sSess"></div><button class="btn" id="sOut" style="margin-top:10px">ออกจากระบบ</button></div>
+    <div class="card"><h3>การแจ้งเตือน</h3><p class="mut">เลือกเรื่องที่อยากให้แจ้งเตือนบนเครื่องนี้</p><div id="sNotif"></div></div>
+    <div class="card"><h3>บัญชี</h3><p class="mut">ดูแพ็กเกจและวันหมดอายุ</p><button class="btn" onclick="go('user')">ดูบัญชีของฉัน</button></div>
    </div></section>
 
    <section class="view" id="v-admin"><div id="xAdmin"></div><div style="display:flex;gap:10px;margin-bottom:12px"><button type="button" class="btn" onclick="go('history')">ประวัติสัญญาณ</button><button type="button" class="btn" onclick="go('system')">สถานะระบบ</button><button type="button" class="btn" onclick="go('analytics')">สถิติ</button></div>
@@ -359,6 +354,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
 <dialog id="cdlg"><div id="cdBody"></div><div style="margin-top:14px;text-align:right;display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="cdNo">ยกเลิก</button><button class="btn pri" id="cdYes">ยืนยัน</button></div></dialog>
 
 <script src="/snow.js" defer></script>
+<script src="/anim.js" defer></script>
 <script src="/intel.js" defer></script>
 <script src="/stock.js" defer></script>
 <script src="/xmas.js" defer></script>
@@ -395,13 +391,12 @@ const loading=(el,kind)=>{el.innerHTML=skel(kind)};
 const errBox=(el,e,retry)=>{el.innerHTML=`<div class="state err">โหลดไม่สำเร็จ: ${esc(e.message)}<br><button class="btn" style="margin-top:8px">ลองใหม่</button></div>`;$('button',el).onclick=retry};
 
 function setTheme(t){S.theme=t;lsSet('noar.look',t);document.documentElement.dataset.theme=t}
-setTheme(S.theme);
+setTheme('dark');
 const GROUPS=[['เทรด',['overview','live','news','stock']],['คลังความรู้',['tv','ebook']],['ระบบ',['settings']],['Admin',['admin']]];
 const ICON={tv:'M3 17l5-6 4 3 8-9M3 21h18',ebook:'M4 5a3 3 0 013-2h13v15H7a3 3 0 00-3 3zM4 21V5',stock:'M4 19h16M6 15l4-5 3 3 5-7',user:'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0',overview:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',live:'M3 12h4l3-8 4 16 3-8h4',news:'M4 5h13a2 2 0 012 2v12H6a2 2 0 01-2-2V5zM19 9h2v8a2 2 0 01-2 2M8 9h7M8 13h7M8 17h4',history:'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z',analytics:'M5 20V10M12 20V4M19 20v-7',system:'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',settings:'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4',admin:'M14 10a4 4 0 100-8 4 4 0 000 8zM11.5 8.5L4 16v4h4v-2h2v-2h2l1.5-1.5'};
 const DESC={overview:'',live:'สัญญาณ BUY / SELL และราคาล่าสุดของแต่ละตลาด · Live BUY / SELL and latest price',news:'การเมือง โลก แนวโน้ม และงบการเงินเชิงลึก',history:'ค้นหาและกรองสัญญาณย้อนหลังทั้งหมด · Search and filter past signals',stock:'กราฟ เทคนิค งบการเงิน และข่าวของหุ้นรายตัว',user:'ข้อมูลบัญชีของคุณ',analytics:'สถิติผลลัพธ์จากสัญญาณที่ติดตามแล้ว · Outcome statistics',system:'สุขภาพระบบ ฟีดข้อมูล และการเชื่อมต่อ · System health',settings:'ธีม การแจ้งเตือน และข้อมูลบัญชี · Preferences and session',admin:'สร้าง แก้ไข และลบ License Key ของสมาชิก · Create, edit and delete member keys (admin only)'};
 $('#nav').innerHTML=GROUPS.map(([g,ks])=>`<div class="ng"${g==='Admin'?' data-admin hidden':''}>${g==='Admin'?'ผู้ดูแล':g}</div>`+ks.map(k=>`<button data-v="${k}"${g==='Admin'?' data-admin hidden':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg><span>${VIEWS.find(x=>x[0]===k)[1]}</span></button>`).join('')).join('');
-$('#thBtn').onclick=()=>setTheme(S.theme==='dark'?'light':'dark');
-function go(v){if(!VIEWS.some(x=>x[0]===v)||(['admin','history','system','analytics'].includes(v)&&S.me?.role!=='admin'))v='overview';S.view=v;$('#pgT').textContent=VIEWS.find(x=>x[0]===v)[1];$('#pgD').textContent='';$('#pgH').hidden=(v==='overview');$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
+function go(v){if(!VIEWS.some(x=>x[0]===v)||(['admin','history','system','analytics'].includes(v)&&S.me?.role!=='admin'))v='overview';S.view=v;$('#pgT').textContent=VIEWS.find(x=>x[0]===v)[1];$('#pgD').textContent='';$('#pgH').hidden=(v==='overview'||v==='tv');menu(false);$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
  $$('#nav button').forEach(b=>{if(b.dataset.v===v){b.setAttribute('aria-current','page');b.scrollIntoView?.({inline:'center',block:'nearest'})}else b.removeAttribute('aria-current')});
  if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);render(v);$('#main').scrollTop=0}
 const menu=o=>{$('#app').classList.toggle('menu-open',o)};$('#menuBtn').onclick=()=>menu(true);$('#scrim').onclick=()=>menu(false);
@@ -449,7 +444,7 @@ function sigCard(s,ctx){if(!s)return `<div class="state">No signal on this marke
  ${ctx?`<button class="btn" style="margin-top:10px" data-detail="${esc(s.id)}">Full details</button>`:''}<p class="mut" style="font-size:12px;margin-bottom:0">Signal only. NOAR-AI never places, modifies or closes orders.</p>`}
 const noData=(el,msg)=>{el.innerHTML=`<div class="state">${msg}</div>`};
 const latestLive=()=>S.signals.find(s=>s.origin==='LIVE')||null;
-function banners(){let b='';if(S.ws==='offline')b='<div class="banner">ออฟไลน์ — ข้อมูลอาจไม่ล่าสุด · You are offline.</div>';else if(S.ws==='reconnecting')b='<div class="banner">กำลังเชื่อมต่อสตรีมสดใหม่… ยังแสดงข้อมูลล่าสุดจากเซิร์ฟเวอร์ · Reconnecting to the live stream.</div>';else if(S.ws==='unauthorized')b='<div class="banner">Live stream rejected the session (or this origin is not in ALLOWED_ORIGINS).</div>';
+function banners(){let b='';if(S.ws==='offline')b='<div class="banner">ออฟไลน์ — ข้อมูลอาจไม่ล่าสุด · You are offline.</div>';else if(S.ws==='reconnecting')b='<div class="banner">กำลังเชื่อมต่อสตรีมสดใหม่… ยังแสดงข้อมูลล่าสุดจากเซิร์ฟเวอร์ · Reconnecting to the live stream.</div>';else if(S.ws==='unauthorized')b='<div class="banner">เชื่อมต่อข้อมูลสดไม่ได้ ลองเข้าสู่ระบบใหม่อีกครั้ง</div>';
  if(S.loadErr.length)b+=`<div class="banner">โหลดข้อมูลบางส่วนไม่สำเร็จ: ${esc(S.loadErr.join('; '))} <button class="btn" id="rl">Reload</button></div>`;
  S._bk=S.ws+'|'+S.loadErr.join();$('#staleBanner').innerHTML=b;if($('#rl'))$('#rl').onclick=loadAll}
 function bannerSync(){if(S._bk!==S.ws+'|'+S.loadErr.join())banners()}
@@ -572,12 +567,9 @@ function renderSystem(){const el=$('#sysGrid');if(!S.status){loading(el,'cards')
  ['Live hub',h?kv('WebSocket clients',h.clients??'—')+kv('Market subscribers',h.marketSubscribers??'—')+kv('Head seq',h.seq??'—'):'<div class="state err">Hub unreachable</div>'],
  ['Binance feeds (BTCUSD)',(()=>{const sm=st.stream;if(!sm||sm.error)return '<div class="state err">Price stream unreachable'+(sm?.error?': '+esc(sm.error):'')+'</div>';return kv('Connection',ok(sm.connected,sm.connected?'connected · '+esc(sm.host||''):'disconnected'))+kv('Bars / ticks received',sm.closedBars+' / '+sm.ticks)+(sm.lastError?kv('Last error','<span class="sell">'+esc(sm.lastError)+'</span>'):'')+['BTCUSD'].map(s=>kv(s+' last M5',(st.symbols?.[s]?.lastM5?ago(st.symbols[s].lastM5)+' ago':'no candles')+(fd?.symbols?.[s]&&fd.symbols[s]!=='ok'?' · <span class="mut">'+esc(fd.symbols[s])+'</span>':''))).join('')+(S.me?.role==='admin'?'<div style="margin-top:10px"><button class="btn" id="feedRefresh">Refresh feed now</button></div>':'')})()],
  ['This browser',kv('WebSocket',S.ws)+kv('Event cursor',S.seq??'—')+kv('API errors','Not aggregated; failures show as toasts/banners')]].map(([t,b])=>`<div class="card"><h3>${t}</h3>${b}</div>`).join('');const fr=$('#feedRefresh');if(fr)fr.onclick=async()=>{fr.disabled=true;try{const x=await fetch('/api/feed/refresh',{method:'POST'});const j=await x.json().catch(()=>({}));const errs=[...(j.errors||[]),...Object.entries(j.symbols||{}).flatMap(([k,v])=>(v.errors||[]).map(e=>e))];toast(x.ok?'success':'error','Feed refresh',x.ok?'Done. Reloading data…':(errs[0]||('HTTP '+x.status)));await loadStatus();loadAll()}catch(e){toast('error','Feed refresh',e.message)}finally{fr.disabled=false}}}
-function renderSettings(){seg($('#sTheme'),['dark','light'],()=>S.theme,setTheme);
- {const m=S.me;$('#sSess').innerHTML=m?kv('Role',m.role==='admin'?'<b class="warn">Admin</b>':'Member')+(m.name&&m.role!=='admin'?kv('Name',esc(m.name)):'')+(m.role==='admin'?'':kv('License key','<span class="mono">'+esc(m.key)+'</span>'))+(m.activated?kv('First used',esc(String(m.activated).slice(0,10))):'')+kv('Expires',m.expires?esc(String(m.expires).slice(0,10)):'Never'):''}
- $('#sNotif').innerHTML=NOTIFY.map(([k,l])=>`<label class="kv"><span>${l}</span><input type="checkbox" data-k="${k}" ${S.prefs[k]!==false?'checked':''}></label>`).join('')+`<div style="margin-top:8px"><button class="btn" id="nTest">Send test toast</button></div>`;
- $$('#sNotif input').forEach(i=>i.onchange=()=>{S.prefs[i.dataset.k]=i.checked;lsSet('noar.prefs',JSON.stringify(S.prefs))});$('#nTest').onclick=()=>toast('info','Test notification','Toasts are working.');
- const c=S.status?.config;$('#sCfg').innerHTML=c?[['Market',S.sym],['Timeframes','M5 entry · M15 zones · H1 / H4 trend'],['Strategy',c.strategy],['TP multiples (TP1 / TP2)',c.tpRR],['Stop loss (gold, fixed)',c.slFixed?c.slFixed+' (1000 points)':'—'],['Min setup score',c.minScore],['Zone cooldown (M5 bars)',c.cooldownBars],['Max hold with-trend / counter-trend (M5 bars)',(c.holdBars||'—')+' / '+(c.counterTrendMaxHoldBars||'—')],['Data providers','Binance spot only · gold = PAXGUSDT (PAXG), BTC / EUR = BTCUSDT / EURUSDT'],['Feed watchdog','Market-data job must report within '+c.feedMaxAgeSeconds+' s']].map(([a,b])=>kv(a,esc(b))).join('')+'<div class="mut" style="margin-top:6px">Credentials are never sent to the browser.</div>':'<div class="state">Loading…</div>'}
-$('#sOut').onclick=askSignOut;
+function renderSettings(){const adm=S.me?.role==='admin';
+ $('#sNotif').innerHTML=NOTIFY.filter(([k])=>adm||!/feed|system|disconnect/.test(k)).map(([k,l])=>`<label class="kv"><span>${l}</span><input type="checkbox" data-k="${k}" ${S.prefs[k]!==false?'checked':''}></label>`).join('');
+ $$('#sNotif input').forEach(i=>i.onchange=()=>{S.prefs[i.dataset.k]=i.checked;lsSet('noar.prefs',JSON.stringify(S.prefs))});}
 
 const KST={ACTIVE:'b-win',UNUSED:'b-st',EXPIRED:'b-loss'},dshort=s=>s?String(s).slice(0,10):'—';
 async function post(path,body){const r=await fetch(path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});let j=null;try{j=await r.json()}catch{}if(r.status===401){toLogin(true);throw new Error('unauthorized')}if(!r.ok)throw new Error(j?.error||('HTTP '+r.status));return j}
@@ -617,7 +609,7 @@ function wsConnect(){if(locked()||stopped||!S.ready)return;clearTimeout(S._rt);S
   if(m.kind==='resync_required'){S.instance=m.instance;S.seq=m.seq;toast('warning','Live stream','Missed events could not be replayed; reloading data.');loadAll();return}
   if(m.kind==='event')onEvent(m)};
  sock.onclose=()=>{clearInterval(pingT);clearInterval(wdT);if(stopped||sock!==ws)return;if(S.ws!=='unauthorized')S.ws=navigator.onLine?'reconnecting':'offline';if(!opened){S.hsFail=(S.hsFail||0)+1;if(S.hsFail>=3){probe();return}}paintTop();schedule()};sock.onerror=()=>{}}
-async function probe(){try{await api('/api/system/status');S.ws='unauthorized';stopped=true;paintTop();toast('error','Live stream','Handshake rejected. Check ALLOWED_ORIGINS in wrangler.toml, then sign in again.')}catch(e){if(e.message!=='unauthorized'){S.hsFail=0;schedule()}}}
+async function probe(){try{await api('/api/system/status');S.ws='unauthorized';stopped=true;paintTop();toast('error','Live stream','เชื่อมต่อข้อมูลสดไม่ได้ ลองเข้าสู่ระบบใหม่อีกครั้ง')}catch(e){if(e.message!=='unauthorized'){S.hsFail=0;schedule()}}}
 function schedule(){if(stopped)return;if(Date.now()-okAt>5000)retry++;else retry=0;const cap=Math.min(30000,500*2**Math.min(retry,6));S._rt=setTimeout(wsConnect,cap/2+Math.random()*cap/2)}
 addEventListener('offline',()=>{S.ws='offline';paintTop()});addEventListener('online',()=>{if(!stopped){clearTimeout(S._rt);retry=0;wsConnect()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!stopped&&(!ws||ws.readyState>1)){clearTimeout(S._rt);wsConnect()}});
@@ -632,8 +624,7 @@ async function onEvent(m){if(m.channel==='market'){if(m.type==='tick'){S.ticks[m
 
 function paintUserPop(){const m=S.me;if(!m)return;const adm=m.role==='admin';const nm=m.name||(adm?'Admin':'Member');
  $('#uAv').textContent=(nm.trim()[0]||'?').toUpperCase();
- $('#uPop').innerHTML=`<h4>${esc(nm)}</h4>`+kv('สถานะ · Role',adm?'<b class="warn">Admin</b>':m.plan==='pro'?'Pro':'Member')+kv('หมดอายุ · Expires',m.expires?esc(String(m.expires).slice(0,10)):'ไม่มีวันหมดอายุ · Never')+(adm||!m.key?'':kv('License key','<span class="mono">'+esc(m.key)+'</span>'))+'<button class="btn" id="uOut">ออกจากระบบ</button>';
- const o=$('#uOut');if(o)o.onclick=()=>{closeUserPop();askSignOut()}}
+ $('#uPop').innerHTML=`<h4>${esc(nm)}</h4>`+kv('สถานะ · Role',adm?'<b class="warn">Admin</b>':m.plan==='pro'?'Pro':'Member')+kv('หมดอายุ · Expires',m.expires?esc(String(m.expires).slice(0,10)):'ไม่มีวันหมดอายุ · Never')+(adm||!m.key?'':kv('License key','<span class="mono">'+esc(m.key)+'</span>'));}
 function closeUserPop(){const p=$('#uPop'),b=$('#uBtn');if(b)b.setAttribute('aria-expanded','false')}
 function toggleUserPop(){const p=$('#uPop'),b=$('#uBtn');const open=p.hidden;if(open)paintUserPop();p.hidden=!open;b.setAttribute('aria-expanded',String(open))}
 $('#uBtn').onclick=e=>{paintUserPop();go('user')};

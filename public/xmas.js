@@ -17,11 +17,21 @@
     catch { if ($('#xChart') && !data.length) $('#xChart').textContent = 'โหลดราคาหุ้นไม่สำเร็จ จะลองใหม่อัตโนมัติ'; }
   }
   window.xDash = () => {
-    const ban = (t, d, v) => `<article class="xban"><h3>${t}</h3><p>${d}</p><button class="btn pri" onclick="go('${v}')">เปิดดู</button></article>`;
-    $('#xDash').innerHTML = `<div class="xrow">${ban('สุขสันต์วันคริสต์มาส', 'ลงทุนอย่างเข้าใจในที่เดียว', 'stock')}${ban('คลังอีบุ๊ก', 'อ่านและเรียนรู้ช่วงวันหยุด', 'ebook')}${ban('ข่าวโลก', 'เข้าใจสิ่งที่ขยับตลาด', 'news')}</div><h3>หุ้นกระแสแรง</h3><div class="xrow" id="xStk"></div><div class="card" id="xChart">กำลังโหลดราคา…</div>`;
+    const icons = { tv: 'M4 4v16h16M7 15l4-5 3 3 5-6', ebook: 'M12 6c-2-2-5-2-8-1v13c3-1 6-1 8 1 2-2 5-2 8-1V5c-3-1-6-1-8 1zM12 6v13', live: 'M3 12h4l3-8 4 16 3-8h4', news: 'M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-3 2M7 9h7M7 13h7M7 16h4' };
+    const ban = (t, d, v) => `<article class="xban"><h3><svg class="xico" viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[v]}"/></svg>${t}</h3><p>${d}</p><button class="btn pri" onclick="go('${v}')">เปิดดู</button></article>`;
+    $('#xDash').innerHTML = `<div class="xrow" id="xRev" aria-label="รีวิวระบบ">${ban('Indicator', 'อินดิเคเตอร์บน TradingView ช่วยดูแนวโน้มและจังหวะ', 'tv')}${ban('eBook', 'คลังอีบุ๊กสำหรับอ่านและเรียนรู้การลงทุน', 'ebook')}${ban('Signal', 'สัญญาณ BUY / SELL พร้อมราคาล่าสุดของแต่ละตลาด', 'live')}${ban('News', 'ข่าวโลกและเรื่องที่มีผลต่อตลาด', 'news')}</div><h3>หุ้นกระแสแรง</h3><div class="xrow" id="xStk"></div><div class="card" id="xChart">กำลังโหลดราคา…</div>`;
     $('#xStk').onclick = (e) => { const b = e.target.closest('[data-s]'); if (b) { pick = b.dataset.s; paint(); } };
     paint(); quotes();
   };
+  let hold = 0;
+  ['pointerdown', 'touchstart', 'touchmove', 'wheel'].forEach((e) => document.addEventListener(e, (ev) => { if (ev.target.closest?.('#xRev')) hold = Date.now() + 8000; }, { passive: true }));
+  setInterval(() => {
+    const r = $('#xRev');
+    if (!r?.offsetParent || document.hidden || Date.now() < hold || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const step = r.children[1].offsetLeft - r.children[0].offsetLeft;
+    const end = r.scrollLeft >= r.scrollWidth - r.clientWidth - 4;
+    r.scrollTo({ left: end ? 0 : r.scrollLeft + step, behavior: 'smooth' });
+  }, 3500);
   setInterval(() => { if (!document.hidden && $('#xStk')?.offsetParent) quotes(); }, 15000);
   window.xEbooks = async (site) => {
     const list = await api('/api/ebooks');

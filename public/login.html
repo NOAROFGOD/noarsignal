@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NOAR-AI | เข้าสู่ระบบ</title>
-<meta name="theme-color" content="#05060c">
+<meta name="theme-color" content="#000000">
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -89,6 +89,7 @@ footer{padding:14px 20px calc(18px + env(safe-area-inset-bottom));text-align:cen
  <div><div class="hi">Welcome</div><div class="who" id="who"></div><div class="ln"><i></i></div><div class="go">กำลังเข้าสู่ระบบ…</div></div>
 </div>
 <script src="/snow.js" defer></script>
+<script src="/anim.js" defer></script>
 <script>
 const key=document.getElementById('key'),go=document.getElementById('go'),msg=document.getElementById('msg'),inp=document.getElementById('inp');
 function show(t,ok){msg.textContent=t;msg.className='msg'+(ok?' ok':'');inp.classList.toggle('err',!ok&&!!t)}
