@@ -3,6 +3,8 @@ import { chartData } from './lib/chart.ts';
 import { LiveHub } from './live-hub.ts';
 import { PriceStream } from './price-stream.ts';
 import { SYMBOL_IDS, DEFAULT_SYMBOL, SYMBOLS, primarySource, tickKey } from './symbols.ts';
+import { getSite, saveSite } from './lib/control.ts';
+import { setBan } from './lib/keys.ts';
 import { bearer, roleFor, allowed } from './lib/auth.ts';
 import { RateLimiter } from './lib/rate-limit.ts';
 import { login, logout, resolveSession, sessionIdFrom, sessionCookie, sameOrigin, type Me } from './lib/session.ts';
@@ -79,7 +81,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     const body = await readJson(req, 1024); if (!body.ok) return body.res;
     const r = await login(env, String((body.value as { key?: unknown } | null)?.key ?? ''));
     if (!r.ok) return json({ ok: false, error: r.error }, r.status, cors);
-    await audit(env, r.me.role, 'login', r.me.key).catch(() => {});
+    await audit(env, r.me.role, 'login', r.me.key, `ip=${ip}`).catch(() => {});
     return json({ ok: true, role: r.me.role, name: r.me.name, expires: r.me.expires }, 200, { ...cors, 'set-cookie': sessionCookie(r.sid, r.maxAge, secure) });
   }
   if (url.pathname === '/api/logout') {
@@ -105,6 +107,13 @@ async function handle(req: Request, env: Env): Promise<Response> {
   if (url.pathname === '/api/me' && req.method === 'GET') {
     if (!role) return json({ error: 'unauthorized' }, 401, cors);
     return json(me ?? { role, name: 'API token', key: null, activated: null, expires: null }, 200, cors);
+  }
+
+  // IP ban and site closure. Admin is exempt so nobody can lock themselves out.
+  if (role !== 'admin') {
+    const s = await getSite(env);
+    if (s.ips.includes(ip)) return json({ error: 'IP นี้ถูกระงับ' }, 403, cors);
+    if (s.mode !== 'open' && url.pathname !== '/api/site' && url.pathname !== '/api/me') return json({ error: 'site_closed' }, 503, cors);
   }
 
   // Signal data is Pro only. Enforced here so a normal key gets nothing, whatever the page does. (Script bearer tokens have no plan and keep access.)
@@ -351,6 +360,8 @@ async function handle(req: Request, env: Env): Promise<Response> {
     return json({ inserted: out.inserted, strategyVersion: out.strategyVersion, result: out.result }, 200, cors);
   }
 
+  if (url.pathname === '/api/site' && req.method === 'GET') { const s = await getSite(env); return json({ mode: s.mode, notice: s.notice, tvUrl: role ? s.tvUrl : '', ebookUrl: role ? s.ebookUrl : '' }, 200, cors); }
+
   // ---- Admin: license keys + activity (admin only; same-origin is already enforced above for cookie sessions) ----
   if (url.pathname.startsWith('/api/admin/')) {
     if (!allowed(role, 'admin')) return json({ error: 'unauthorized' }, 401, cors);
@@ -361,9 +372,12 @@ async function handle(req: Request, env: Env): Promise<Response> {
         const r = await env.DB.prepare('SELECT actor,action,target,detail,ts FROM audit_log ORDER BY ts DESC LIMIT 50').all();
         return json({ rows: r.results }, 200, cors);
       }
+      if (act === 'site' && req.method === 'GET') return json(await getSite(env), 200, cors);
       if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405, cors);
       const body = await readJson(req, 2048); if (!body.ok) return body.res;
       const b = (body.value ?? {}) as Record<string, unknown>;
+      if (act === 'site') { const s = await saveSite(env, b, ip); await audit(env, 'admin', 'site.update', s.mode, JSON.stringify(b).slice(0, 120)); return json(s, 200, cors); }
+      if (act === 'keys/ban') { const k = await setBan(env, b.key, b.banned === true); await audit(env, 'admin', b.banned === true ? 'key.ban' : 'key.unban', mask(k)); return json({ ok: true }, 200, cors); }
       if (act === 'keys') {
         const created = await createKeys(env, b);
         await audit(env, 'admin', 'key.create', created.map((k) => mask(k.key)).join(','), `count=${created.length} name=${String(b.name ?? '').slice(0, 40)}`);

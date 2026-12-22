@@ -87,7 +87,7 @@ test('member session shows MEMBER and the Welcome page greets by name', async ()
   assert.match(String(r.el('#tUser').innerHTML), /MEMBER/);
   assert.match(String(r.el('#tUser').innerHTML), /Somchai/);
   assert.match(String(r.el('#wHi').textContent), /Somchai/);
-  assert.equal(vm.runInContext("VIEWS.map((v) => v[0]).join()", r.ctx), 'overview,live,news,history,analytics,system,settings,admin,stock,user', 'Signal System is the 2nd page, News the 3rd; removed pages are gone');
+  assert.equal(vm.runInContext("VIEWS.map((v) => v[0]).join()", r.ctx), 'overview,live,news,history,analytics,system,settings,admin,stock,user,tv,ebook', 'Signal System is the 2nd page, News the 3rd; removed pages are gone');
 });
 
 test('Signal System: one big card per selected market: BUY/SELL (or WAIT) + live price + update time, no chart', async () => {

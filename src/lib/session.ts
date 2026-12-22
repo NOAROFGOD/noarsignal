@@ -58,6 +58,7 @@ export async function login(env: Env, raw: string): Promise<LoginResult> {
   if (key.length > 64) return { ok: false, status: 401, error: 'คีย์ไม่ถูกต้อง' };
   const { value, metadata } = await kv.getWithMetadata<KeyMeta>('key:' + key);
   if (value === null) return { ok: false, status: 401, error: 'คีย์ไม่ถูกต้อง' };
+  if ((metadata as { banned?: boolean } | null)?.banned) return { ok: false, status: 403, error: 'บัญชีนี้ถูกแบน' };
   const exp = metadata?.expires ? Date.parse(metadata.expires) : null;
   if (exp && exp <= Date.now()) return { ok: false, status: 403, error: 'License Key หมดอายุแล้ว' };
 
@@ -86,6 +87,7 @@ async function load(env: Env, sid: string, now: number): Promise<Me | null> {
   const { value, metadata } = await kv.getWithMetadata<KeyMeta>('key:' + s.key);
   if (value === null) return null;                                   // key deleted -> kicked out
   const m = metadata ?? {};
+  if ((m as { banned?: boolean }).banned) return null;
   if (m.expires && Date.parse(m.expires) <= now) return null;
   return { plan: m.plan === 'pro' ? 'pro' : 'normal', role: 'viewer', name: String(m.name || m.note || s.name || '').slice(0, 40), key: mask(s.key), activated: m.activated || m.created || null, expires: m.expires || null };
 }

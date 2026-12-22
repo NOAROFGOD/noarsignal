@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="th" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -167,7 +167,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
 #snow{position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none;opacity:.75}
 
 /* ===== Apple-style layer ===== */
-.wl-hero{padding:8px 2px 18px}.wl-k{font-size:12px;letter-spacing:.22em;color:var(--mut);font-weight:600;text-transform:uppercase}.wl-hero h1{margin:6px 0 4px;font-size:clamp(30px,6vw,46px);line-height:1.08;letter-spacing:-.03em;font-weight:700}.wl-sub{margin:0;color:var(--mut);font-size:16px}
+
 .bigsel{appearance:none;-webkit-appearance:none;font-weight:700;font-size:17px;padding:10px 40px 10px 16px;border-radius:99px;border:1px solid var(--line2);background:var(--panel2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 15px center;min-width:150px}
 .chartcard{padding:18px 18px 12px;border-radius:26px}.cc-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 .cc-px{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:14px 0 2px}.cc-px .pxb{font:700 clamp(30px,7vw,44px) var(--m);letter-spacing:-.02em}.cc-px .chg{font:600 14px var(--m)}
@@ -206,19 +206,64 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
 .mk-clock>div{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;border-bottom:1px solid var(--line)}.mk-clock small{color:var(--mut)}.mk-clock span:nth-child(even){text-align:right}.mk-clock .on{color:var(--buy);font-weight:700}
 .ntabs{display:flex;gap:18px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line);margin-bottom:4px}.ntabs button{flex:none;background:none;border:0;border-bottom:3px solid transparent;padding:10px 0;color:var(--mut);font:inherit;font-size:14px}.ntabs button[aria-pressed=true]{color:var(--tx);border-color:var(--acc);font-weight:700}.ntabs i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--warn);margin-left:5px;vertical-align:top}
 .nlist .ni{display:block;padding:14px 0;border-bottom:1px solid var(--line);color:var(--tx);text-decoration:none}.nlist .ni:last-child{border:0}.ni b{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:15px;font-weight:500;line-height:1.6}.ni small{display:block;margin-top:4px;color:var(--mut)}.nlist .ni.lead{margin:12px 0 2px;padding:16px;border:0;border-left:4px solid var(--acc);border-radius:12px;background:var(--panel2)}.ni.lead b{font-size:19px;font-weight:700}.more{width:100%;margin-top:10px;padding:10px;border:1px solid var(--line2);border-radius:12px;background:none;color:var(--tx);font:inherit}
+
+/* ===== Overview · Atelier ===== */
+.th{letter-spacing:.04em!important;text-transform:none!important}
+#v-overview{max-width:1120px;margin:0 auto;padding-bottom:40px}
+.at-mast{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:4px 2px 14px;border-bottom:1px solid var(--line)}
+.at-k{font-size:11px;letter-spacing:.34em;color:var(--acc);font-weight:600;text-transform:uppercase}
+.at-date{font-size:12px;color:var(--mut);letter-spacing:.04em}
+.at-hi{margin:clamp(28px,5vw,60px) 2px clamp(24px,4.5vw,52px);font-size:clamp(32px,5.2vw,62px);font-weight:300;letter-spacing:-.035em;line-height:1.08}
+.at-lbl{font-size:10.5px;letter-spacing:.28em;text-transform:uppercase;color:var(--mut);font-weight:600}
+.at-stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,5vw,80px);align-items:center;padding:clamp(22px,3.4vw,44px) 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.at-dial{position:relative;width:100%;max-width:460px;aspect-ratio:1;justify-self:center}
+.at-dial svg{width:100%;height:100%;display:block;overflow:visible}
+.at-dial .trk{fill:none;stroke:var(--line2);stroke-width:.6}
+.at-dial .seg{fill:none;stroke-width:5;stroke-linecap:round;opacity:.32}.at-dial .seg.on{opacity:1}
+.at-dial .t{stroke:var(--line2);stroke-width:.8}.at-dial .T{stroke:var(--mut);stroke-width:1.2}
+.at-dial .n{fill:var(--mut);font-size:9px;letter-spacing:.1em;text-anchor:middle;font-family:var(--m)}
+.at-dial .needle{stroke:var(--acc);stroke-width:1;opacity:.85}.at-dial .pin{fill:var(--acc)}
+.at-time{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none;transform:translateY(-1%)}
+.at-time b{font-size:clamp(26px,3.6vw,42px);font-weight:300;letter-spacing:-.02em;line-height:1}
+.at-time span{margin-top:6px;font-size:9.5px;letter-spacing:.26em;color:var(--mut);text-transform:uppercase}
+.at-px{margin:8px 0 6px;font-size:clamp(38px,5.6vw,78px);font-weight:300;letter-spacing:-.045em;line-height:1.02;white-space:nowrap}
+.at-px.up{color:var(--buy)}.at-px.dn{color:var(--sell)}.at-px{transition:color .6s}
+.at-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;font-size:12px;color:var(--mut)}
+.at-sig{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-top:clamp(20px,3vw,34px);padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.at-sig b{font-size:clamp(20px,2.4vw,28px);font-weight:300;letter-spacing:.5em;margin-right:-.5em}
+.at-sig .d-LOCK{color:var(--mut)}
+.at-mk{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:2px}
+.at-mk li{display:grid;grid-template-columns:8px 1fr auto;align-items:center;gap:10px;padding:7px 0;font-size:12.5px;color:var(--mut)}
+.at-mk li i{width:6px;height:6px;border-radius:50%;opacity:.4}.at-mk li.o{color:var(--tx)}.at-mk li.o i{opacity:1;box-shadow:0 0 8px currentColor}
+.at-mk li em{font-style:normal;font-size:11.5px;color:var(--mut)}
+.at-news{padding:clamp(26px,4vw,48px) 0 6px}
+.at-news .nlist{margin-top:6px}
+.at-news .more{width:auto;margin-top:16px;padding:9px 22px;border-radius:999px;border-color:var(--line2);font-size:12px;letter-spacing:.08em}
+.at-ix{margin:clamp(22px,4vw,44px) 2px 10px}
+#v-overview .tiles{display:block;counter-reset:ix;border-top:1px solid var(--line)}
+#v-overview .tile{counter-increment:ix;display:grid;grid-template-columns:44px minmax(0,1fr) auto 26px;align-items:center;gap:14px;width:100%;min-height:0;padding:20px 4px;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;transition:padding .25s ease,background .25s ease}
+#v-overview .tile::before{content:counter(ix,decimal-leading-zero);font:300 12px var(--m);color:var(--acc);letter-spacing:.12em}
+#v-overview .tile::after{content:"\2192";color:var(--acc);opacity:0;transform:translateX(-8px);transition:opacity .25s,transform .25s;text-align:right}
+#v-overview .tile .ti{display:none}
+#v-overview .tile b{font-size:clamp(17px,2.1vw,24px);font-weight:300;letter-spacing:-.01em}
+#v-overview .tile .tv{font-size:12px;letter-spacing:.1em;color:var(--mut)}
+#v-overview .tile:hover{padding-left:16px;background:linear-gradient(90deg,var(--accs),transparent 60%);transform:none}
+#v-overview .tile:hover::after{opacity:1;transform:none}
+@media (max-width:820px){.at-stage{grid-template-columns:1fr}.at-dial{max-width:340px}.at-date{display:none}#v-overview .tile{grid-template-columns:34px minmax(0,1fr) auto}#v-overview .tile::after{display:none}}
+@media (prefers-reduced-motion:reduce){#v-overview .tile,#v-overview .tile::after,.at-px{transition:none}}
 </style>
 </head>
 <body>
 <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 <canvas id="snow" aria-hidden="true"></canvas>
 <div id="boot" role="status"><div class="card"><div style="margin:6px 0 16px;padding-top:12px"><span class="nl" style="--nls:34px" role="img" aria-label="NOAR-AI"><span class="nl-n"><svg class="hat" viewBox="0 0 44 40" aria-hidden="true"><path d="M5 28C5 13 14 4 25 5c8 1 13 7 15 15l1 8z" fill="#e5233f"/><path d="M25 5c8 1 13 7 15 15l1 8h-9c0-10-3-18-7-23z" fill="#9c0f27" opacity=".38"/><path d="M9 24C10 15 16 8 24 7" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="2" stroke-linecap="round"/><rect x="2" y="26" width="42" height="10" rx="5" fill="#fff"/><rect x="2" y="32" width="42" height="4" rx="2" fill="#dfe3f2" opacity=".8"/><circle cx="40.5" cy="21" r="4.6" fill="#fff"/><circle cx="39" cy="19.8" r="1.6" fill="#dfe3f2" opacity=".8"/></svg>N</span><span class="nl-t">OAR</span><span class="nl-d">-</span><span class="nl-a">AI</span></span></div><div id="bootMsg" class="mut">Checking your session…</div>
-<div id="bootAct" hidden style="margin-top:12px;display:flex;gap:8px;justify-content:center"><button class="btn pri" id="bootRetry">Retry</button><a class="btn" href="/login">Sign in</a></div></div></div>
+<div id="bootAct" hidden style="margin-top:12px;display:flex;gap:8px;justify-content:center"><button class="btn pri" id="bootRetry">ลองใหม่</button><a class="btn" href="/login">Sign in</a></div></div></div>
 
 <div id="app">
  <div class="scrim" id="scrim"></div>
  <aside id="side">
   <nav aria-label="Main navigation" id="nav"></nav>
-  <div class="sidefoot">Signals only. NOAR-AI never places, modifies or closes orders.<button class="btn" id="sideOut">Sign out</button></div>
+  <div class="sidefoot">ส่งสัญญาณเท่านั้น ไม่เปิดหรือปิดออเดอร์แทน<button class="btn" id="sideOut">ออกจากระบบ</button></div>
  </aside>
  <div id="col">
  <header id="top" role="banner">
@@ -250,11 +295,21 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
    <div id="staleBanner"></div>
    <div class="pagehead" id="pgH"><h1 id="pgT">Welcome</h1><p id="pgD"></p></div>
 
-   <section class="view" id="v-overview">
-    <div class="wl-hero"><div class="wl-k">NOAR-AI · Signal Terminal</div><h1 id="wHi">สวัสดี</h1><p class="wl-sub">สัญญาณ BUY / SELL ที่ชัดเจน อ่านง่าย ในที่เดียว</p></div>
-    <div class="card"><h3>ตลาดหุ้นโลกตอนนี้</h3><div id="hClock" class="mk-clock"></div><p class="note">ตามเวลาทำการปกติ ยังไม่รวมวันหยุดพิเศษของแต่ละตลาด</p></div>
-    <div class="card" style="margin-top:14px"><h3>ข่าวล่าสุด</h3><div id="hNews" class="nlist"></div><button type="button" class="more" id="hMore">ดูข่าวทั้งหมด</button></div>
-    <div class="sec">ทางลัด · Shortcuts</div>
+   <section class="view" id="v-overview"><div id="xDash"></div>
+    <header class="at-mast"><span class="at-k">NOAR · Signal Atelier</span><span class="at-date" id="atDate"></span></header>
+    <h1 class="at-hi" id="wHi">สวัสดี</h1>
+    <div class="at-stage">
+     <div class="at-dial" id="atDial" role="img" aria-label="นาฬิกาตลาดโลก 24 ชั่วโมง"></div>
+     <div class="at-read">
+      <div class="at-lbl">BTCUSD · Bitcoin</div>
+      <div class="at-px mono" data-px="BTCUSD">—</div>
+      <div class="at-meta"><i class="dot" data-lv="BTCUSD"></i><span data-lt="BTCUSD"></span><span class="mono" data-at="BTCUSD"></span><span data-ago="BTCUSD"></span></div>
+      <div class="at-sig"><span class="at-lbl th">สัญญาณตอนนี้</span><b id="atSig" class="d-WAIT">WAIT</b></div>
+      <ul class="at-mk" id="atMk"></ul>
+     </div>
+    </div>
+    <div class="at-news"><div class="at-lbl th">ข่าวล่าสุด</div><div id="hNews" class="nlist"></div><button type="button" class="more" id="hMore">ดูข่าวทั้งหมด</button></div>
+    <div class="at-lbl at-ix th">ทางลัด</div>
     <div class="tiles" id="wTiles"></div>
    </section>
 
@@ -268,7 +323,7 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
    <section class="view" id="v-stock"></section>
    <section class="view" id="v-user"><div class="card" id="uPop"></div></section>
 
-   <section class="view" id="v-history"><div class="card"><h3>Signal history</h3>
+   <section class="view" id="v-history"><div class="card"><h3>ประวัติสัญญาณ</h3>
     <div class="hsum" id="hSum"></div>
     <div class="filters">
      <input type="search" id="hQ" placeholder="Search id / text" aria-label="Search">
@@ -286,45 +341,47 @@ main{padding:12px 12px 24px}.pagehead{margin-bottom:12px}.pagehead h1{font-size:
     <div id="aBody"></div></section>
 
 
-   <section class="view" id="v-system"><div class="grid g3" id="sysGrid"></div></section>
+   <section class="view" id="v-tv"></section><section class="view" id="v-ebook"></section>
+  <section class="view" id="v-system"><div class="grid g3" id="sysGrid"></div></section>
 
    <section class="view" id="v-settings"><div class="grid g2">
     <div class="card"><h3>Appearance</h3><div class="kv"><span>Theme</span><span class="seg" id="sTheme"></span></div></div>
     <div class="card"><h3>Notifications (this browser)</h3><div id="sNotif"></div></div>
     <div class="card"><h3>Server configuration (read-only)</h3><p class="mut" style="margin-top:0">These values are set in <span class="mono">wrangler.toml</span> / secrets and deployed. They cannot be edited from the browser: a member session must not be able to change strategy or credentials.</p><div id="sCfg"></div></div>
-    <div class="card"><h3>Session</h3><div id="sSess"></div><button class="btn" id="sOut" style="margin-top:10px">Sign out</button></div>
+    <div class="card"><h3>Session</h3><div id="sSess"></div><button class="btn" id="sOut" style="margin-top:10px">ออกจากระบบ</button></div>
    </div></section>
 
-   <section class="view" id="v-admin"><div style="display:flex;gap:10px;margin-bottom:12px"><button type="button" class="btn" onclick="go('history')">Signal History</button><button type="button" class="btn" onclick="go('system')">System Monitor</button><button type="button" class="btn" onclick="go('analytics')">Analytics</button></div>
+   <section class="view" id="v-admin"><div id="xAdmin"></div><div style="display:flex;gap:10px;margin-bottom:12px"><button type="button" class="btn" onclick="go('history')">ประวัติสัญญาณ</button><button type="button" class="btn" onclick="go('system')">สถานะระบบ</button><button type="button" class="btn" onclick="go('analytics')">สถิติ</button></div>
     <div class="grid g3" id="kStats"></div>
     <div class="grid g2" style="margin-top:16px">
-     <div class="card"><h3>Create license key</h3>
+     <div class="card"><h3>สร้างคีย์</h3>
       <form id="kForm" class="grid" style="gap:10px">
-       <label class="fld"><span>Name / customer</span><input type="text" id="kName" maxlength="40" placeholder="e.g. Somchai" autocomplete="off"></label>
-       <label class="fld"><span>ประเภทคีย์ · Plan</span><select id="kPlan"><option value="normal">ปกติ · Normal</option><option value="pro">Pro (เข้าช่อง Signal ได้)</option></select></label>
-        <label class="fld"><span>Duration</span><select id="kDays"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="365">1 year</option><option value="">No expiry</option></select></label>
-       <label class="fld"><span>Quantity (1–20)</span><input type="text" id="kCount" value="1" inputmode="numeric"></label>
-       <label class="fld"><span>Note (optional)</span><input type="text" id="kNote" maxlength="120" autocomplete="off"></label>
-       <button class="btn pri">Create key</button>
+       <label class="fld"><span>ชื่อลูกค้า</span><input type="text" id="kName" maxlength="40" placeholder="e.g. Somchai" autocomplete="off"></label>
+       <label class="fld"><span>ประเภทคีย์</span><select id="kPlan"><option value="normal">ปกติ · Normal</option><option value="pro">Pro (เข้าช่อง Signal ได้)</option></select></label>
+        <label class="fld"><span>อายุคีย์</span><select id="kDays"><option value="7">7 วัน</option><option value="30" selected>30 วัน</option><option value="90">90 วัน</option><option value="365">1 ปี</option><option value="">ไม่หมดอายุ</option></select></label>
+       <label class="fld"><span>จำนวน (1–20)</span><input type="text" id="kCount" value="1" inputmode="numeric"></label>
+       <label class="fld"><span>บันทึก</span><input type="text" id="kNote" maxlength="120" autocomplete="off"></label>
+       <button class="btn pri">สร้างคีย์</button>
       </form><div id="kNew"></div></div>
-     <div class="card"><h3>โหลดข้อมูลย้อนหลัง · History + Backtest</h3><p class="mut" style="margin-top:0">ดึงแท่ง M5 ย้อนหลังเป็นเดือน/ปี แล้วระบบรัน Backtest ให้อัตโนมัติเมื่อโหลดครบ (ทุกตลาดดึงจาก Binance ฟรี: ทอง = PAXG (PAXGUSDT) ย้อนหลังได้เป็นปี · BTC / EUR ถ้า Binance ถูกบล็อกจะใช้ Bitstamp แทนอัตโนมัติ) Win rate จะขึ้นในหน้า Signal System และ History เมื่อ Backtest เสร็จ</p><div class="filters"><select id="hhSym" aria-label="Market"><option>BTCUSD</option></select><select id="hhDays" aria-label="Days"><option value="30">30 วัน</option><option value="90">90 วัน</option><option value="180">180 วัน</option><option value="365" selected>1 ปี</option><option value="730">2 ปี</option></select></div><button class="btn" id="hhGo" style="margin-top:8px">เริ่มโหลดข้อมูลย้อนหลัง</button><div id="hhSt" style="margin-top:10px"></div></div>
-      <div class="card"><h3>Recent admin activity</h3><div id="kAudit"></div></div>
+     <div class="card"><h3>โหลดข้อมูลย้อนหลัง</h3><p class="mut" style="margin-top:0">ดึงแท่ง M5 ย้อนหลังเป็นเดือน/ปี แล้วระบบรัน Backtest ให้อัตโนมัติเมื่อโหลดครบ (ทุกตลาดดึงจาก Binance ฟรี: ทอง = PAXG (PAXGUSDT) ย้อนหลังได้เป็นปี · BTC / EUR ถ้า Binance ถูกบล็อกจะใช้ Bitstamp แทนอัตโนมัติ) Win rate จะขึ้นในหน้า Signal System และ History เมื่อ Backtest เสร็จ</p><div class="filters"><select id="hhSym" aria-label="Market"><option>BTCUSD</option></select><select id="hhDays" aria-label="Days"><option value="30">30 วัน</option><option value="90">90 วัน</option><option value="180">180 วัน</option><option value="365" selected>1 ปี</option><option value="730">2 ปี</option></select></div><button class="btn" id="hhGo" style="margin-top:8px">เริ่มโหลดข้อมูลย้อนหลัง</button><div id="hhSt" style="margin-top:10px"></div></div>
+      <div class="card"><h3>กิจกรรมล่าสุด</h3><div id="kAudit"></div></div>
     </div>
-    <div class="card" style="margin-top:16px"><h3>License keys</h3>
-     <div class="filters"><input type="search" id="kQ" placeholder="Search key / name" aria-label="Search keys"><select id="kSt" aria-label="Status"><option value="">All status</option><option>ACTIVE</option><option>UNUSED</option><option>EXPIRED</option></select><button class="btn" id="kReload">Reload</button></div>
+    <div class="card" style="margin-top:16px"><h3>รายการคีย์</h3>
+     <div class="filters"><input type="search" id="kQ" placeholder="Search key / name" aria-label="Search keys"><select id="kSt" aria-label="Status"><option value="">ทุกสถานะ</option><option>ACTIVE</option><option>UNUSED</option><option>EXPIRED</option></select><button class="btn" id="kReload">Reload</button></div>
      <div id="kTable"></div></div>
    </section>
   </main>
  </div>
 </div>
 <div id="toasts" aria-live="polite"></div>
-<dialog id="dlg"><div id="dlgBody"></div><form method="dialog" style="margin-top:14px;text-align:right"><button class="btn pri">Close</button></form></dialog>
-<dialog id="cdlg"><div id="cdBody"></div><div style="margin-top:14px;text-align:right;display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="cdNo">Cancel</button><button class="btn pri" id="cdYes">Confirm</button></div></dialog>
+<dialog id="dlg"><div id="dlgBody"></div><form method="dialog" style="margin-top:14px;text-align:right"><button class="btn pri">ปิด</button></form></dialog>
+<dialog id="cdlg"><div id="cdBody"></div><div style="margin-top:14px;text-align:right;display:flex;gap:8px;justify-content:flex-end"><button class="btn" id="cdNo">ยกเลิก</button><button class="btn pri" id="cdYes">ยืนยัน</button></div></dialog>
 
 <script src="/snow.js" defer></script>
 <script src="/intel.js" defer></script>
 <script src="/stock.js" defer></script>
-<script src="/scenes.js" defer></script>
+<script src="/atelier.js" defer></script>
+<script src="/extra.js" defer></script>
 <script>
 'use strict';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -335,8 +392,8 @@ const prefsInit=()=>{try{const p=JSON.parse(lsGet('noar.prefs','{}'));return p&&
 const SYMS=['BTCUSD'];
 const S={me:null,ready:false,sym:(()=>{const v=lsGet('noar.sym','BTCUSD');return SYMS.includes(v)?v:'BTCUSD'})(),ticks:{},theme:pick(lsGet('noar.theme','dark'),['dark','light'],'dark'),
  prefs:prefsInit(),candles:{},signals:[],sigAll:{},last:{},prev:{},status:null,tick:null,ws:'connecting',seq:null,instance:null,view:'overview',hOldest:null,loadErr:[]};
-const NOTIFY=[['new_signal','New confirmed signal'],['entry_reached','Entry reached'],['tp1','TP1 reached'],['tp2','TP2 reached'],['tp3','TP3 reached'],['sl_hit','SL hit'],['invalidated','Signal invalidated'],['feed_disconnected','Data feed disconnected']];
-const VIEWS=[['overview','Welcome'],['live','Signal System'],['news','News'],['history','Signal History'],['analytics','Analytics'],['system','System Monitor'],['settings','Settings'],['admin','Admin'],['stock','วิเคราะห์หุ้น'],['user','บัญชีผู้ใช้']];
+const NOTIFY=[['new_signal','สัญญาณใหม่'],['entry_reached','ถึงจุดเข้า'],['tp1','ถึง TP1'],['tp2','ถึง TP2'],['tp3','ถึง TP3'],['sl_hit','ชน SL'],['invalidated','สัญญาณถูกยกเลิก'],['feed_disconnected','ฟีดข้อมูลขาด']];
+const VIEWS=[['overview','หน้าหลัก'],['live','สัญญาณ'],['news','ข่าว'],['history','ประวัติสัญญาณ'],['analytics','สถิติ'],['system','สถานะระบบ'],['settings','ตั้งค่า'],['admin','ผู้ดูแล'],['stock','วิเคราะห์หุ้น'],['user','บัญชีผู้ใช้'],['tv','อินดิเคเตอร์ TradingView'],['ebook','อีบุ๊ก']];
 const digits=()=>S.status?.symbols?.[S.sym]?.digits??S.status?.config?.priceDigits??2; const fx=n=>n==null||!isFinite(n)?'—':Number(n).toFixed(digits());
 const ago=ts=>{if(!ts)return '—';const d=Math.max(0,Math.floor(Date.now()/1000-ts));return d<90?d+'s':d<5400?Math.floor(d/60)+'m':d<172800?Math.floor(d/3600)+'h':Math.floor(d/86400)+'d'};
 const tstr=ts=>ts?new Date(ts*1000).toISOString().replace('T',' ').slice(0,16)+'Z':'—';
@@ -354,16 +411,16 @@ async function api(path,opt={}){const r=await fetch(path,opt);
 const bar=(w,h=14)=>`<div class="skel" style="width:${w}%;height:${h}px"></div>`;
 const skel=kind=>kind==='chart'?bar(100,180):kind==='cards'?`<div class="sk-grid" role="status" aria-label="กำลังโหลด">${('<div class="card">'+bar(45)+bar(80,26)+bar(65)+'</div>').repeat(4)}</div>`:kind==='table'?`<div role="status" aria-label="กำลังโหลด">${bar(100,22).repeat(6)}</div>`:`<div role="status" aria-label="กำลังโหลด">${bar(100)+bar(70)+bar(85)}</div>`;
 const loading=(el,kind)=>{el.innerHTML=skel(kind)};
-const errBox=(el,e,retry)=>{el.innerHTML=`<div class="state err">Could not load: ${esc(e.message)}<br><button class="btn" style="margin-top:8px">Retry</button></div>`;$('button',el).onclick=retry};
+const errBox=(el,e,retry)=>{el.innerHTML=`<div class="state err">โหลดไม่สำเร็จ: ${esc(e.message)}<br><button class="btn" style="margin-top:8px">ลองใหม่</button></div>`;$('button',el).onclick=retry};
 
 function setTheme(t){S.theme=t;lsSet('noar.theme',t);document.documentElement.dataset.theme=t}
 setTheme(S.theme);
-const GROUPS=[['Trading',['overview','live','news','stock']],['System',['settings']],['Admin',['admin']]];
-const ICON={stock:'M4 19h16M6 15l4-5 3 3 5-7',user:'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0',overview:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',live:'M3 12h4l3-8 4 16 3-8h4',news:'M4 5h13a2 2 0 012 2v12H6a2 2 0 01-2-2V5zM19 9h2v8a2 2 0 01-2 2M8 9h7M8 13h7M8 17h4',history:'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z',analytics:'M5 20V10M12 20V4M19 20v-7',system:'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',settings:'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4',admin:'M14 10a4 4 0 100-8 4 4 0 000 8zM11.5 8.5L4 16v4h4v-2h2v-2h2l1.5-1.5'};
+const GROUPS=[['เทรด',['overview','live','news','stock']],['คลังความรู้',['tv','ebook']],['ระบบ',['settings']],['Admin',['admin']]];
+const ICON={tv:'M3 17l5-6 4 3 8-9M3 21h18',ebook:'M4 5a3 3 0 013-2h13v15H7a3 3 0 00-3 3zM4 21V5',stock:'M4 19h16M6 15l4-5 3 3 5-7',user:'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0',overview:'M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10',live:'M3 12h4l3-8 4 16 3-8h4',news:'M4 5h13a2 2 0 012 2v12H6a2 2 0 01-2-2V5zM19 9h2v8a2 2 0 01-2 2M8 9h7M8 13h7M8 17h4',history:'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z',analytics:'M5 20V10M12 20V4M19 20v-7',system:'M7 7h10v10H7zM9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4',settings:'M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4',admin:'M14 10a4 4 0 100-8 4 4 0 000 8zM11.5 8.5L4 16v4h4v-2h2v-2h2l1.5-1.5'};
 const DESC={overview:'',live:'สัญญาณ BUY / SELL และราคาล่าสุดของแต่ละตลาด · Live BUY / SELL and latest price',news:'การเมือง โลก แนวโน้ม และงบการเงินเชิงลึก',history:'ค้นหาและกรองสัญญาณย้อนหลังทั้งหมด · Search and filter past signals',stock:'กราฟ เทคนิค งบการเงิน และข่าวของหุ้นรายตัว',user:'ข้อมูลบัญชีของคุณ',analytics:'สถิติผลลัพธ์จากสัญญาณที่ติดตามแล้ว · Outcome statistics',system:'สุขภาพระบบ ฟีดข้อมูล และการเชื่อมต่อ · System health',settings:'ธีม การแจ้งเตือน และข้อมูลบัญชี · Preferences and session',admin:'สร้าง แก้ไข และลบ License Key ของสมาชิก · Create, edit and delete member keys (admin only)'};
-$('#nav').innerHTML=GROUPS.map(([g,ks])=>`<div class="ng"${g==='Admin'?' data-admin hidden':''}>${g}</div>`+ks.map(k=>`<button data-v="${k}"${g==='Admin'?' data-admin hidden':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg><span>${VIEWS.find(x=>x[0]===k)[1]}</span></button>`).join('')).join('');
+$('#nav').innerHTML=GROUPS.map(([g,ks])=>`<div class="ng"${g==='Admin'?' data-admin hidden':''}>${g==='Admin'?'ผู้ดูแล':g}</div>`+ks.map(k=>`<button data-v="${k}"${g==='Admin'?' data-admin hidden':''}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg><span>${VIEWS.find(x=>x[0]===k)[1]}</span></button>`).join('')).join('');
 $('#thBtn').onclick=()=>setTheme(S.theme==='dark'?'light':'dark');
-function go(v){if(!VIEWS.some(x=>x[0]===v)||(['admin','history','system','analytics'].includes(v)&&S.me?.role!=='admin'))v='overview';S.view=v;$('#pgT').textContent=VIEWS.find(x=>x[0]===v)[1];$('#pgD').textContent=DESC[v]||'';$('#pgH').hidden=(v==='overview');$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
+function go(v){if(!VIEWS.some(x=>x[0]===v)||(['admin','history','system','analytics'].includes(v)&&S.me?.role!=='admin'))v='overview';S.view=v;$('#pgT').textContent=VIEWS.find(x=>x[0]===v)[1];$('#pgD').textContent='';$('#pgH').hidden=(v==='overview');$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));
  $$('#nav button').forEach(b=>{if(b.dataset.v===v){b.setAttribute('aria-current','page');b.scrollIntoView?.({inline:'center',block:'nearest'})}else b.removeAttribute('aria-current')});
  if(location.hash!=='#'+v)history.replaceState(null,'','#'+v);render(v);$('#main').scrollTop=0}
 const menu=o=>{$('#app').classList.toggle('menu-open',o)};$('#menuBtn').onclick=()=>menu(true);$('#scrim').onclick=()=>menu(false);
@@ -468,7 +525,7 @@ function drawChart(el,candles,sym){const live=pxOf(sym);const pts=candles.map(c=
 async function drawOv(force){const sym=S.sym,tf=S.cTf,el=$('#wChart');if(!el)return;if(!S.chart[sym+tf])loading(el,'chart');try{const c=await loadChart(sym,tf,force);if(S.view!=='overview'||sym!==S.sym||tf!==S.cTf)return;drawChart(el,c,sym)}catch(e){if(e.message!=='unauthorized')errBox(el,e,()=>drawOv(true))}}
 function paintWin(){if(S.view!=='overview')return;paintTiles()}
 function paintTiles(){if(!S.loaded)return loading($('#wTiles'),'cards');const pk=winPick(S.sym),w=pk&&pk.w,l0=S.win.LIVE?.[S.sym],s=sigOf(S.sym),d=s?s.direction:'WAIT',adm=S.me?.role==='admin';
- const T=[locked()?['live','สัญญาณ','เฉพาะสมาชิก Pro','🔒']:['live','สัญญาณ',S.sym,`<span class="d-${d}">${d}</span>`],['news','News','ค้นหาสินทรัพย์ · ความน่าจะเป็น','วิเคราะห์'],['stock','วิเคราะห์หุ้น','รายตัว · กฎตายตัว',''],['settings','ตั้งค่า','ธีม · การแจ้งเตือน','']];
+ const T=[locked()?['live','สัญญาณ','เฉพาะสมาชิก Pro','🔒']:['live','สัญญาณ',S.sym,`<span class="d-${d}">${d}</span>`],['news','ข่าว','ค้นหาสินทรัพย์ · ความน่าจะเป็น','วิเคราะห์'],['stock','วิเคราะห์หุ้น','รายตัว · กฎตายตัว',''],['settings','ตั้งค่า','ธีม · การแจ้งเตือน','']];
  if(adm)T.push(['admin','จัดการ License Key','เฉพาะแอดมิน','']);
  $('#wTiles').innerHTML=T.map(([k,t,sub,v])=>`<button class="tile" data-v="${k}"><span class="ti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICON[k]}"/></svg></span><span><b>${t}</b><br><span class="t">${sub}</span></span><span class="tv">${v}</span></button>`).join('');
  $$('#wTiles .tile').forEach(b=>b.onclick=()=>go(b.dataset.v))}
@@ -554,7 +611,7 @@ function paintKeys(){const ks=S.keys||[],q=($('#kQ').value||'').toLowerCase(),st
  $('#kTable').innerHTML=rows.length?rows.map(k=>`<div class="krow"><div><span class="keycode">${esc(k.key)}</span>${k.plan==='pro'?' <span class="badge b-admin">PRO</span>':''}<div>${esc(k.name||'—')}${k.note?` <span class="mut">· ${esc(k.note)}</span>`:''}</div><div class="mut" style="font-size:12px">Created ${dshort(k.created)} · First used ${dshort(k.activated)} · Expires ${k.expires?dshort(k.expires):'never'}</div></div><span class="badge ${KST[k.status]}">${k.status==='UNUSED'?'NOT USED':k.status}</span><div class="kact"><button class="btn" data-a="copy" data-k="${esc(k.key)}">Copy</button><button class="btn" data-a="edit" data-k="${esc(k.key)}">Edit</button><button class="btn" data-a="del" data-k="${esc(k.key)}">Delete</button></div></div>`).join(''):`<div class="state">${ks.length?'No keys match these filters.':'No license keys yet. Create the first one above.'}</div>`}
 async function loadAudit(){const el=$('#kAudit');if(!el.innerHTML)loading(el,'table');try{const r=(await api('/api/admin/audit')).rows;el.innerHTML=r.length?r.slice(0,12).map(x=>`<div class="kv"><span><b>${esc(x.action)}</b> <span class="mut">${esc(x.target||'')}</span></span><span class="mono mut">${tstr(x.ts)}</span></div>`).join(''):'<div class="state">No activity yet.</div>'}catch(e){errBox(el,e,loadAudit)}}
 function editKey(k){const x=(S.keys||[]).find(y=>y.key===k);if(!x)return;
- modal(`<h3 style="margin-top:0">Edit key</h3><div class="keycode" style="margin-bottom:12px">${esc(x.key)}</div><div class="grid" style="gap:10px"><label class="fld"><span>Name</span><input type="text" id="eName" maxlength="40" value="${esc(x.name)}"></label><label class="fld"><span>Note</span><input type="text" id="eNote" maxlength="120" value="${esc(x.note)}"></label><label class="fld"><span>Plan</span><select id="ePlan"><option value="normal">Normal</option><option value="pro" ${x.plan==='pro'?'selected':''}>Pro</option></select></label><label class="fld"><span>Expiry date (UTC)</span><input type="date" id="eExp" value="${x.expires?esc(x.expires.slice(0,10)):''}"></label><label class="kv"><span>No expiry</span><input type="checkbox" id="eNone" ${x.expires?'':'checked'}></label><div class="seg" id="eAdd" style="justify-self:start"><button type="button" data-d="7">+7 days</button><button type="button" data-d="30">+30 days</button><button type="button" data-d="365">+1 year</button></div><div class="mut" style="font-size:12px">Set a past date to disable the key. Active sessions end within about 20 seconds.</div><button class="btn pri" id="eSave">Save changes</button></div>`);
+ modal(`<h3 style="margin-top:0">Edit key</h3><div class="keycode" style="margin-bottom:12px">${esc(x.key)}</div><div class="grid" style="gap:10px"><label class="fld"><span>Name</span><input type="text" id="eName" maxlength="40" value="${esc(x.name)}"></label><label class="fld"><span>Note</span><input type="text" id="eNote" maxlength="120" value="${esc(x.note)}"></label><label class="fld"><span>Plan</span><select id="ePlan"><option value="normal">Normal</option><option value="pro" ${x.plan==='pro'?'selected':''}>Pro</option></select></label><label class="fld"><span>Expiry date (UTC)</span><input type="date" id="eExp" value="${x.expires?esc(x.expires.slice(0,10)):''}"></label><label class="kv"><span>ไม่หมดอายุ</span><input type="checkbox" id="eNone" ${x.expires?'':'checked'}></label><div class="seg" id="eAdd" style="justify-self:start"><button type="button" data-d="7">+7 days</button><button type="button" data-d="30">+30 days</button><button type="button" data-d="365">+1 year</button></div><div class="mut" style="font-size:12px">Set a past date to disable the key. Active sessions end within about 20 seconds.</div><button class="btn pri" id="eSave">Save changes</button></div>`);
  $('#eAdd').onclick=e=>{const b=e.target.closest('button');if(!b)return;const base=Math.max(Date.now(),x.expires?Date.parse(x.expires):0);$('#eExp').value=new Date(base+Number(b.dataset.d)*864e5).toISOString().slice(0,10);$('#eNone').checked=false};
  $('#eSave').onclick=async()=>{try{const r=await post('/api/admin/keys/update',{key:k,name:$('#eName').value,note:$('#eNote').value,plan:$('#ePlan').value,expires:$('#eNone').checked||!$('#eExp').value?null:$('#eExp').value});$('#dlg').close();S.keys=S.keys.map(y=>y.key===k?r.key:y);paintKeys();loadAudit();toast('success','Key updated',k)}catch(e){toast('error','Update failed',e.message)}}}
 async function delKey(k){if(!await confirmDlg('Delete key '+k+'? Anyone using it is signed out within about 20 seconds. This cannot be undone.'))return;try{await post('/api/admin/keys/delete',{key:k});S.keys=S.keys.filter(y=>y.key!==k);paintKeys();loadAudit();toast('success','Key deleted',k)}catch(e){toast('error','Delete failed',e.message)}}
@@ -597,7 +654,7 @@ async function onEvent(m){if(m.channel==='market'){if(m.type==='tick'){S.ticks[m
 
 function paintUserPop(){const m=S.me;if(!m)return;const adm=m.role==='admin';const nm=m.name||(adm?'Admin':'Member');
  $('#uAv').textContent=(nm.trim()[0]||'?').toUpperCase();
- $('#uPop').innerHTML=`<h4>${esc(nm)}</h4>`+kv('สถานะ · Role',adm?'<b class="warn">Admin</b>':m.plan==='pro'?'Pro':'Member')+kv('หมดอายุ · Expires',m.expires?esc(String(m.expires).slice(0,10)):'ไม่มีวันหมดอายุ · Never')+(adm||!m.key?'':kv('License key','<span class="mono">'+esc(m.key)+'</span>'))+'<button class="btn" id="uOut">Sign out</button>';
+ $('#uPop').innerHTML=`<h4>${esc(nm)}</h4>`+kv('สถานะ · Role',adm?'<b class="warn">Admin</b>':m.plan==='pro'?'Pro':'Member')+kv('หมดอายุ · Expires',m.expires?esc(String(m.expires).slice(0,10)):'ไม่มีวันหมดอายุ · Never')+(adm||!m.key?'':kv('License key','<span class="mono">'+esc(m.key)+'</span>'))+'<button class="btn" id="uOut">ออกจากระบบ</button>';
  const o=$('#uOut');if(o)o.onclick=()=>{closeUserPop();askSignOut()}}
 function closeUserPop(){const p=$('#uPop'),b=$('#uBtn');if(b)b.setAttribute('aria-expanded','false')}
 function toggleUserPop(){const p=$('#uPop'),b=$('#uBtn');const open=p.hidden;if(open)paintUserPop();p.hidden=!open;b.setAttribute('aria-expanded',String(open))}

@@ -2,8 +2,8 @@ import type { Env } from '../types.ts';
 
 /** License-key management over the same KV namespace the login uses: `key:<KEY>` with metadata {name,note,created,activated,expires}. */
 export type Plan = 'pro' | 'normal';
-export interface KeyRow { plan: Plan; key: string; name: string; note: string; created: string | null; activated: string | null; expires: string | null; status: 'ACTIVE' | 'UNUSED' | 'EXPIRED' }
-interface Meta { plan?: string; name?: string; note?: string; created?: string; activated?: string; expires?: string | null }
+export interface KeyRow { banned?: boolean; plan: Plan; key: string; name: string; note: string; created: string | null; activated: string | null; expires: string | null; status: 'ACTIVE' | 'UNUSED' | 'EXPIRED' }
+interface Meta { banned?: boolean; plan?: string; name?: string; note?: string; created?: string; activated?: string; expires?: string | null }
 export class KeyError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no I/O/0/1: keys get read aloud and typed on phones
@@ -42,7 +42,7 @@ const parsePlan = (v: unknown): Plan => {
   if (v !== 'pro' && v !== 'normal') throw new KeyError(422, 'plan must be pro or normal');
   return v;
 };
-const row = (key: string, m: Meta, now: number): KeyRow => ({ plan: m.plan === 'pro' ? 'pro' : 'normal', key, name: m.name ?? '', note: m.note ?? '', created: m.created ?? null, activated: m.activated ?? null, expires: m.expires ?? null, status: statusOf(m, now) });
+const row = (key: string, m: Meta, now: number): KeyRow => ({ plan: m.plan === 'pro' ? 'pro' : 'normal', key, name: m.name ?? '', note: m.note ?? '', created: m.created ?? null, activated: m.activated ?? null, expires: m.expires ?? null, status: statusOf(m, now), ...(m.banned ? { banned: true } : {}) });
 
 export async function listKeys(env: Env, now = Date.now()): Promise<KeyRow[]> {
   const out: KeyRow[] = []; let cursor: string | undefined;
@@ -95,5 +95,13 @@ export async function deleteKey(env: Env, rawKey: unknown): Promise<string> {
   const { value } = await kv(env).getWithMetadata<Meta>('key:' + key);
   if (value === null) throw new KeyError(404, 'key not found');
   await kv(env).delete('key:' + key);
+  return key;
+}
+
+export async function setBan(env: Env, rawKey: unknown, banned: boolean): Promise<string> {
+  const key = normKey(rawKey);
+  const { value, metadata } = await kv(env).getWithMetadata<Meta>('key:' + key);
+  if (value === null) throw new KeyError(404, 'key not found');
+  await kv(env).put('key:' + key, value, { metadata: { ...(metadata ?? {}), banned } });
   return key;
 }
