@@ -20,7 +20,8 @@
 #hp{--lav:#b9acd8;--ink:#1f2f5c;--serif:"Playfair Display",Georgia,serif;--sans:"Montserrat",system-ui,sans-serif;position:relative;height:1040vh;margin-bottom:18px}
 #hp *{box-sizing:border-box;margin:0;padding:0}
 #hp a{color:inherit;text-decoration:none}#hp button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
-#hs{position:sticky;top:0;height:calc(100dvh - 118px);min-height:420px;overflow:hidden;border-radius:20px;background:#24396b;color:#fff;font-family:var(--sans);-webkit-font-smoothing:antialiased}
+#hs{position:fixed;inset:0;z-index:45;overflow:hidden;background:#24396b;transition:opacity .4s,visibility 0s;color:#fff;font-family:var(--sans);-webkit-font-smoothing:antialiased}
+#hs.off{opacity:0;visibility:hidden;pointer-events:none;transition:opacity .4s,visibility 0s .4s}
 .layer{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;will-change:transform,opacity;transform-origin:50% 50%}
 .layer img{position:absolute;left:50%;top:50%;width:var(--iw);height:var(--ih);transform:translate(-50%,-50%);display:block;max-width:none}
 #hFl{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
@@ -28,6 +29,7 @@
 #hTr{position:absolute;width:3u;margin-left:-1.5u;border-radius:9px;transform-origin:50% 100%;opacity:0;pointer-events:none;background:linear-gradient(0deg,rgba(255,226,180,.25),#fff6e6 70%,#fff);box-shadow:0 0 10u rgba(255,214,150,.9),0 0 26u rgba(255,196,120,.55)}
 #hUi{position:absolute;inset:0;pointer-events:none;z-index:5}#hUi a,#hUi button{pointer-events:auto}#hUi>*{position:absolute}
 .ld{opacity:0}.ready .ld{opacity:1}
+#hSkip{left:50%;top:10u;transform:translateX(-50%);padding:6u 14u;border:1px solid rgba(255,255,255,.5);border-radius:99px;background:rgba(22,32,66,.45);backdrop-filter:blur(6px);font-size:11u;letter-spacing:.12em;font-weight:500;white-space:nowrap;z-index:2}
 .util{top:10u;left:64u;right:56u;display:flex;justify-content:space-between;align-items:center;font-size:11u;letter-spacing:.28em;font-weight:500;text-transform:uppercase}
 .ic{display:flex;align-items:center;gap:26u;letter-spacing:.06em}.ic svg{width:17u;height:17u;fill:none;stroke:#fff;stroke-width:1.6}
 .lang{display:flex;align-items:center;gap:6u;font-weight:600}.lang svg:last-child{width:10u;height:10u}
@@ -120,6 +122,7 @@
   const root = document.createElement('div'); root.id = 'hp';
   root.innerHTML = `<div id="hs"><div id="hLayers">${IMG.map((f, k) => `<div class="layer" data-k="${k}"><img alt="" ${k ? 'loading="lazy"' : ''} src="${imgUrl(f)}"></div>`).join('')}</div><canvas id="hFl"></canvas><div id="hTr"></div><div id="hSh"></div>
 <div id="hUi">
+<button id="hSkip" type="button">ข้ามไป Dashboard ›</button>
 <div class="util ld" id="hUtil"><span>Luxury Alpine Living</span><span class="ic"><svg viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="6"/><path d="M13 13l5 5"/></svg><svg viewBox="0 0 20 20"><circle cx="10" cy="6.5" r="3.5"/><path d="M3 18c1-4 4-6 7-6s6 2 7 6"/></svg><span class="lang"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/><path d="M2 10h16M10 2c3 3 3 13 0 16M10 2c-3 3-3 13 0 16"/></svg>EN<svg viewBox="0 0 20 20"><path d="M4 7l6 6 6-6"/></svg></span></span></div>
 <div class="mainnav ld" id="hNav"><a class="hb" href="#"><b>HALDEN PEAKS</b></a><div class="links"><a class="on" href="#">Chalets</a><a href="#">Amenities</a><a href="#">Architecture</a><a href="#">Location</a><a href="#">Gallery</a></div><a class="book" href="#">BOOK A VIEWING</a><button class="burger" aria-label="Menu"><i></i><i></i><i></i></button></div>
 <div class="hh" id="hHero"><div id="hHeroIn" class="ld"><div class="eyebrow">Upper Valley</div><h1 class="h1">LIVE ABOVE THE PINES.</h1></div></div>
@@ -136,6 +139,10 @@ ${TAGS.map(t => `<div class="tag"><span>${t[0]}</span><i></i><b></b></div>`).joi
   host.prepend(root);
   root.addEventListener('click', e => { if (e.target.closest('a')) e.preventDefault(); });
   const $ = s => root.querySelector(s), hs = $('#hs'), cv = $('#hFl'), cx = cv.getContext('2d'), tr = $('#hTr');
+  $('#hSkip').onclick = () => {
+    const run = root.offsetHeight - main.clientHeight, y = main.getBoundingClientRect().top - root.getBoundingClientRect().top;
+    main.scrollTo({ top: main.scrollTop + (run - y) + 2, behavior: 'instant' });
+  };
   const layers = [...root.querySelectorAll('.layer')], tags = [...root.querySelectorAll('.tag')];
   const dashes = [...root.querySelectorAll('#hDash i')];
 
@@ -161,13 +168,14 @@ ${TAGS.map(t => `<div class="tag"><span>${t[0]}</span><i></i><b></b></div>`).joi
     if (W / H > IMG_AR) { iw = Math.ceil(W); ih = Math.ceil(W / IMG_AR); } else { ih = Math.ceil(H); iw = Math.ceil(H * IMG_AR); }
     hs.style.setProperty('--iw', iw + 'px'); hs.style.setProperty('--ih', ih + 'px');
     root.style.setProperty('--u', Math.min(W / 1440, H / 900) + 'px'); root.style.setProperty('--m', Math.min(W / 390, H / 760) + 'px');
-    cp = W <= 820 || (H > W && W <= 1024); root.classList.toggle('cp', cp);
+    cp = matchMedia('(max-width:820px), (orientation:portrait) and (max-width:1024px)').matches; root.classList.toggle('cp', cp);
     const d = Math.min(devicePixelRatio || 1, 2); cv.width = Math.round(W * d); cv.height = Math.round(H * d); lastDrawn = null; kick();
   }
   const readTarget = () => {
-    const run = root.offsetHeight - hs.offsetHeight;
+    const run = root.offsetHeight - main.clientHeight;
     const y = main.getBoundingClientRect().top - root.getBoundingClientRect().top;
-    target = clamp(clamp(y / (run || 1)) / 0.96) * T_END;
+    target = clamp(y / (run || 1) / 0.96) * T_END;
+    const off = y >= run - 1; if (off !== hs.classList.contains('off')) hs.classList.toggle('off', off);
   };
 
   /* ---------- stills ---------- */
@@ -207,16 +215,16 @@ ${TAGS.map(t => `<div class="tag"><span>${t[0]}</span><i></i><b></b></div>`).joi
   const SP = [[1.2, 2.3], [2.45, 3.7], [4.3, 5.75], [6.45, 7.5], [8.0, 8.7]];
   const N = [106, 106, 106, 106, 106], blobs = CLIP.map(() => []), lru = new Map(), pend = new Set();
   let inflight = 0, lastBmp = null, lastDrawn = null, loading = false;
-  function workerMain() {
-    let loaded = false;
+  function workerMain() {   // demux + decode; decoded bitmaps go to the page, which hands them to the JPEG encoder workers
+    let loaded = false, fl = 0, posted = 0, idx = 0;
     self.onmessage = async e => {
-      const { url, c, w, h } = e.data;
+      if (e.data.ack) { fl--; return; }
+      const { url, c } = e.data; fl = posted = idx = 0;
       try {
         if (!loaded) { importScripts('https://unpkg.com/mp4box@0.5.2/dist/mp4box.all.min.js'); loaded = true; }
-        const buf = await (await fetch(url, { mode: 'cors' })).arrayBuffer(); buf.fileStart = 0;
-        const oc = new OffscreenCanvas(w, h), x = oc.getContext('2d'); let idx = 0, fl = 0, chain = Promise.resolve(); const q = [];
+        const buf = await (await fetch(url, { mode: 'cors' })).arrayBuffer(); buf.fileStart = 0; const q = [];
         const dec = new VideoDecoder({
-          output: f => { fl++; const i = idx++; createImageBitmap(f).then(bm => { f.close(); chain = chain.then(async () => { x.drawImage(bm, 0, 0, w, h); bm.close(); const b = await oc.convertToBlob({ type: 'image/jpeg', quality: .88 }); postMessage({ c, i, b }); fl--; }); }); },
+          output: f => { fl++; const i = idx++; createImageBitmap(f).then(bm => { f.close(); postMessage({ c, i, bm }, [bm]); posted++; }); },
           error: er => postMessage({ c, err: String(er) })
         });
         const mp = MP4Box.createFile();
@@ -230,26 +238,36 @@ ${TAGS.map(t => `<div class="tag"><span>${t[0]}</span><i></i><b></b></div>`).joi
         mp.onSamples = (id, u, ss) => { for (const s of ss) q.push(new EncodedVideoChunk({ type: s.is_sync ? 'key' : 'delta', timestamp: 1e6 * s.cts / s.timescale, duration: 1e6 * s.duration / s.timescale, data: s.data })); };
         mp.appendBuffer(buf); mp.flush();
         while (q.length) { if (dec.decodeQueueSize >= 6 || fl >= 16) { await new Promise(r => setTimeout(r, 6)); continue; } dec.decode(q.shift()); }
-        await dec.flush(); await chain; postMessage({ c, done: 1 });
+        await dec.flush(); while (posted < idx) await new Promise(r => setTimeout(r, 10));
+        postMessage({ c, done: 1 });
       } catch (er) { postMessage({ c, err: String(er) }); }
+    };
+  }
+  function encMain() {      // JPEG encoder: draw the bitmap at the cache size, post a jpeg blob
+    self.onmessage = async e => {
+      const { c, i, bm, w, h } = e.data, oc = new OffscreenCanvas(w, h);
+      oc.getContext('2d').drawImage(bm, 0, 0, w, h); bm.close();
+      postMessage({ c, i, b: await oc.convertToBlob({ type: 'image/jpeg', quality: .88 }) });
     };
   }
   function startLoad() {
     if (loading) return; loading = true;
     if (!window.VideoDecoder || !window.OffscreenCanvas || !window.Worker) return;   // stills only
     const small = Math.min(innerWidth, innerHeight) < 820, size = small ? [1280, 720] : [1600, 900];
+    const mk = fn => { const u = URL.createObjectURL(new Blob(['(' + fn + ')()'])); return [new Worker(u), u]; };
+    const ws = [], encs = [0, 1, 2].map(() => mk(encMain)[0]); let rr = 0;
+    encs.forEach(en => en.onmessage = e => { blobs[e.data.c][e.data.i] = e.data.b; if (ws[e.data.c]) ws[e.data.c].postMessage({ ack: 1 }); kick(); });
     let next = 0, running = 0;
     const pump = () => {
       while (running < 2 && next < CLIP.length) {
-        const c = next++; running++;
-        const url = URL.createObjectURL(new Blob(['(' + workerMain + ')()'])), w = new Worker(url);
+        const c = next++; running++; const [w, url] = mk(workerMain); ws[c] = w;
         w.onmessage = e => {
           const m = e.data;
-          if (m.b) { blobs[m.c][m.i] = m.b; kick(); }
+          if (m.bm) encs[rr++ % 3].postMessage({ c: m.c, i: m.i, bm: m.bm, w: size[0], h: size[1] }, [m.bm]);
           else if (m.n) N[m.c] = m.n;
-          else if (m.done || m.err) { if (m.err) console.warn('clip', m.c, m.err); w.terminate(); URL.revokeObjectURL(url); running--; pump(); }
+          else if (m.done || m.err) { if (m.err) console.warn('clip', m.c, m.err); w.terminate(); URL.revokeObjectURL(url); ws[c] = null; running--; pump(); }
         };
-        w.postMessage({ url: CDN + CLIP[c], c, w: size[0], h: size[1] });
+        w.postMessage({ url: CDN + CLIP[c], c });
       }
     };
     pump();
