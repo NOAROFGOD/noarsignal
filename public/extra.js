@@ -15,15 +15,19 @@
 main .card{border-radius:22px;border-color:var(--line2);background:var(--panel);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
 main .btn,#dlg .btn,#cdlg .btn{border-radius:14px;min-height:44px}.btn.pri{background:linear-gradient(120deg,#6f55f6,#4a86ee);color:#fff;border:0}.xtabs [aria-pressed=true]{background:linear-gradient(120deg,#6f55f6,#4a86ee);color:#fff}
 main input,main select,main textarea{border-radius:14px}.pagehead h1{font-size:26px}`;
+  css.textContent += `.xhero2{text-align:center;padding:40px 0 32px}.xhero2 h2{font-size:clamp(38px,11vw,68px);line-height:1.2;letter-spacing:-.03em;margin:0}.xhero2 p{font-size:19px;color:var(--mut)}
+.xpair{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.xpair .xt{margin:0}html .xmini{border:0;background:var(--panel);border-radius:24px;padding:18px}
+.xt{background:var(--panel);border-radius:28px;text-align:center;padding:44px 18px;margin:12px 0}.xt h3{font-size:28px;margin:0}.xt p{color:var(--mut);margin:6px 0 16px}.xt.dk{background:#000;color:#f5f5f7;border:1px solid #2c2c2e}.xt.dk p{color:#a1a1a6}`;
   document.head.append(css);
   let site = {};
 
   async function dash() {
     const p = pxOf('BTCUSD');
-    q('#xDash').innerHTML = `<section class="xw"><h2>ยินดีต้อนรับสู่ NOAR-AI</h2>
-<div class="xmini"><small>BTCUSD ราคาสด</small><b class="mono" data-px="BTCUSD">${p ? fxs('BTCUSD', p.v) : '—'}</b></div>
-<div class="xmini" id="xPerf"><small>กำไรระบบสัญญาณ</small><b>—</b></div>
-<button class="btn pri" onclick="go('live')">เริ่มใช้งาน</button></section>`;
+    const tile = (k, h, t, dark) => `<article class="xt${dark ? ' dk' : ''}"><h3>${h}</h3><p>${t}</p><button class="btn pri" onclick="go('${k}')">ดูเพิ่มเติม</button></article>`;
+    q('#xDash').innerHTML = `<header class="xhero2"><h2>ลงทุนอย่างเข้าใจ<br>ในที่เดียว</h2><p>สัญญาณ บทวิเคราะห์ ข่าว และความรู้</p><button class="btn pri" onclick="go('live')">เริ่มใช้งาน</button></header>
+<div class="xpair"><div class="xmini"><small>BTCUSD ราคาสด</small><b class="mono" data-px="BTCUSD">${p ? fxs('BTCUSD', p.v) : '—'}</b></div><div class="xmini" id="xPerf"><small>ผลสะสมของระบบ</small><b>—</b></div></div>
+${tile('stock', 'วิเคราะห์หุ้น', 'กราฟ งบการเงิน และข่าวรายตัว', 1)}${tile('news', 'ข่าวโลก', 'เข้าใจสิ่งที่ขยับตลาด')}<div class="xpair">${tile('tv', 'อินดิเคเตอร์', 'เครื่องมือบน TradingView')}${tile('ebook', 'อีบุ๊ก', 'เรียนรู้ตามจังหวะของคุณ')}</div>${tile('live', 'สัญญาณ', 'มีจุดเข้า SL และ TP', 1)}
+<p class="mut" style="text-align:center;font-size:12px">การลงทุนมีความเสี่ยง ผลในอดีตไม่รับประกันอนาคต</p>`;
     refreshPx();
     const box = q('#xPerf');
     try {
@@ -32,15 +36,15 @@ main input,main select,main textarea{border-radius:14px}.pagehead h1{font-size:2
       const lo = Math.min(...v), span = Math.max(...v) - lo || 1;
       const pts = v.map((x, i) => `${(i / Math.max(1, v.length - 1) * 300).toFixed(1)},${(46 - (x - lo) / span * 42).toFixed(1)}`).join(' ');
       const col = t >= 0 ? 'var(--buy)' : 'var(--sell)';
-      box.innerHTML = `<small>กำไรระบบสัญญาณสะสม</small><b class="mono" style="color:${col}">${t > 0 ? '+' : ''}${Math.round(t).toLocaleString()} <small style="display:inline">${esc(d.unit)}</small></b>${d.days.length ? `<svg viewBox="0 0 300 50" preserveAspectRatio="none" style="width:100%;height:50px" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>` : ''}<small>ผลในอดีตไม่รับประกันอนาคต</small>`;
+      box.innerHTML = `<small>ผลสะสมของระบบ</small><b class="mono" style="color:${col}">${t > 0 ? '+' : ''}${Math.round(t).toLocaleString()} <small style="display:inline">${esc(d.unit)}</small></b>${d.days.length ? `<svg viewBox="0 0 300 50" preserveAspectRatio="none" style="width:100%;height:50px" aria-hidden="true"><polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>` : ''}`;
     } catch { box.innerHTML = '<small>โหลดกำไรไม่สำเร็จ</small>'; }
   }
 
-  const TABS = { mode: 'สถานะเว็บ', note: 'ประกาศ', users: 'ผู้ใช้', key: 'สร้างคีย์', ip: 'แบน IP', link: 'ลิงก์', hist: 'ข้อมูลย้อนหลัง', log: 'บันทึก' };
+  const TABS = { sys: 'ระบบหลังบ้าน', mode: 'สถานะเว็บ', note: 'ประกาศ', users: 'ผู้ใช้', key: 'สร้างคีย์', ip: 'แบน IP', link: 'ลิงก์', hist: 'ข้อมูลย้อนหลัง', log: 'บันทึก' };
   function shell() {
     const root = q('#v-admin'); if (q('#xTabs')) return;
     const keep = ['#kForm', '#hhGo', '#kAudit'].map((s) => q(s).closest('.card'));
-    root.innerHTML = `<div class="xtabs" id="xTabs">${Object.entries(TABS).map(([k, l]) => `<button data-t="${k}" aria-pressed="${k === 'mode'}">${l}</button>`).join('')}</div>${Object.keys(TABS).map((k) => `<div id="x-${k}"${k === 'mode' ? '' : ' hidden'}></div>`).join('')}`;
+    root.innerHTML = `<div class="xtabs" id="xTabs">${Object.entries(TABS).map(([k, l]) => `<button data-t="${k}" aria-pressed="${k === 'sys'}">${l}</button>`).join('')}</div>${Object.keys(TABS).map((k) => `<div id="x-${k}"${k === 'sys' ? '' : ' hidden'}></div>`).join('')}`;
     const form = (id, title, body, act) => { q('#x-' + id).innerHTML = `<div class="card xf"><h3>${title}</h3>${body}<button class="btn pri" data-a="${act}">บันทึก</button></div>`; };
     form('mode', 'สถานะเว็บ', '<select id="xMode" aria-label="สถานะเว็บ"><option value="open">เปิดใช้งาน</option><option value="maintenance">ปิดปรับปรุง</option><option value="closed">ปิดเว็บ</option></select>', 'mode');
     form('note', 'ประกาศ', '<textarea id="xNote" rows="4" maxlength="300" aria-label="ข้อความประกาศ"></textarea>', 'note');
@@ -68,9 +72,18 @@ main input,main select,main textarea{border-radius:14px}.pagehead h1{font-size:2
       toast('ok', 'บันทึกแล้ว'); await load(); await admin();
     } catch (err) { toast('bad', 'ไม่สำเร็จ', err.message); }
   }
+  async function sys() {
+    const s = await api('/api/system/status'), now = s.serverTime, b = s.symbols?.BTCUSD || {}, nt = b.lastNoTrade;
+    const age = (t) => t ? Math.round((now - t) / 60) + ' นาทีที่แล้ว' : 'ไม่มีข้อมูล';
+    const rows = [['ฐานข้อมูล', s.d1.ok, s.d1.latencyMs + ' ms'], ['ฟีดตลาด', s.feed && s.feed.ageSeconds <= 180, age(s.feed?.lastHeartbeat)], ['ราคาสด Binance', b.lastTick && now - b.lastTick.updatedAt < 180, age(b.lastTick?.updatedAt)], ['ระบบเรียลไทม์', !!s.hub, s.hub ? 'ตอบสนอง' : 'ไม่ตอบ'],
+      ...[['M5', 900], ['M15', 1800], ['H1', 7200]].map(([tf, max]) => ['แท่ง ' + tf, s.lastCandle[tf] && now - s.lastCandle[tf] < max, age(s.lastCandle[tf])]), ['กลยุทธ์', !!s.strategyVersion, s.strategyVersion || 'ไม่พบ']];
+    q('#x-sys').innerHTML = `<div class="card">${rows.map(([n, ok, v]) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)"><span><i class="dot ${ok ? 'ok' : 'bad'}"></i> ${n}</span><span class="mut">${esc(v)}</span></div>`).join('')}</div>
+<div class="card" style="margin-top:12px"><h3>สัญญาณ BTCUSD</h3><p>ล่าสุด: ${age(s.lastLiveSignal?.created_at)}</p><p class="mut">${nt ? 'ยังไม่ออกสัญญาณ: ' + esc(nt.reason_text || nt.reason_code) + ' (' + age(nt.created_at) + ')' : 'ไม่มีบันทึกการวิเคราะห์'}</p><button class="btn" onclick="go('system')">รายละเอียดทั้งหมด</button></div>`;
+  }
   async function admin() {
     if (S.me?.role !== 'admin') return;
     shell();
+    sys().catch(() => { q('#x-sys').innerHTML = '<div class="card">โหลดสถานะไม่สำเร็จ</div>'; });
     const [s, { keys }] = await Promise.all([api('/api/admin/site'), api('/api/admin/keys')]);
     q('#xMode').value = s.mode; q('#xNote').value = s.notice; q('#xTv').value = s.tvUrl; q('#xEb').value = s.ebookUrl;
     q('#xIps').innerHTML = s.ips.map((i) => `<button class="btn" data-a="unip" data-v="${esc(i)}">${esc(i)} · ปลดแบน</button>`).join('');

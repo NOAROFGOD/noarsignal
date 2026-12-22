@@ -129,7 +129,7 @@ test('live price: the newest of tick / stored tick / last candle wins, BTC+EUR a
 test('corrupt localStorage (bad prefs JSON, unknown timeframe/theme) cannot break start-up', async () => {
   const r = await run({ me: { status: 200, body: admin }, ls: { 'noar.prefs': '{bad', 'noar.tf': 'M1', 'noar.theme': 'neon', 'noar.sym': 'DOGE' } });
   assert.equal(r.replaced.length, 0);
-  assert.equal(vm.runInContext('S.theme', r.ctx), 'dark');
+  assert.equal(vm.runInContext('S.theme', r.ctx), 'light');
   assert.equal(vm.runInContext('S.sym', r.ctx), 'BTCUSD', 'unknown saved symbol falls back');
   assert.ok(r.calls.some((c) => c.url.startsWith('/api/market/candles?tf=M5')));
   assert.ok(!r.calls.some((c) => c.url.includes('tf=M1')));

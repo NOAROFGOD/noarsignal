@@ -1,0 +1,11 @@
+:root:root[data-theme]{--bg:#f5f5f7;--bg2:rgba(251,251,253,.8);--panel:#fff;--panel2:#f5f5f7;--line:#e8e8ed;--line2:#d2d2d7;--tx:#1d1d1f;--mut:#6e6e73;--acc:#06c;--accs:rgba(0,102,204,.1);--buy:#03845a;--sell:#d70015;--r:24px;--rs:14px;--f:-apple-system,BlinkMacSystemFont,"SF Pro Display","SF Pro Text","IBM Plex Sans Thai","Noto Sans Thai",system-ui,sans-serif}
+:root:root[data-theme=dark]{--bg:#000;--bg2:rgba(22,22,23,.8);--panel:#1d1d1f;--panel2:#2c2c2e;--line:#2c2c2e;--line2:#424245;--tx:#f5f5f7;--mut:#a1a1a6;--acc:#2997ff;--accs:rgba(41,151,255,.16);--buy:#30d158;--sell:#ff453a}
+.aurora,#snow{display:none!important}
+html body{background:var(--bg)!important;color:var(--tx);font-family:var(--f);line-height:1.65}
+html #side,html #top{background:var(--bg2)!important;backdrop-filter:saturate(180%) blur(20px);-webkit-backdrop-filter:saturate(180%) blur(20px);border-color:var(--line)}
+html main{padding:24px 16px 56px}html main .card,html dialog{background:var(--panel)!important;border:0!important;border-radius:var(--r)!important;box-shadow:none!important;padding:22px;color:var(--tx)}
+html .grid{gap:12px}html .pagehead h1{font-size:34px;font-weight:700;letter-spacing:-.02em}
+html .btn{border-radius:980px!important;min-height:44px;padding:8px 20px;border:1px solid var(--line2);background:transparent;color:var(--acc)}
+html .btn.pri,html .xtabs [aria-pressed=true]{background:#0071e3!important;color:#fff!important;border:0}
+html main input,html main select,html main textarea{border-radius:14px;background:var(--panel2);color:var(--tx);border:1px solid var(--line2);min-height:44px}
+html nav button[aria-current=page]{box-shadow:none;border-radius:12px}
