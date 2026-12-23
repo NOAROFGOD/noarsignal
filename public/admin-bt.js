@@ -1,13 +1,13 @@
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b&&typeof go==='function')go(b.dataset.go)});
 (()=>{const host=document.getElementById('v-admin');if(!host)return;
 const el=(t,p={})=>Object.assign(document.createElement(t),p);
-const card=el('div',{className:'card'}),from=el('input',{type:'date'}),to=el('input',{type:'date'}),run=el('button',{textContent:'เริ่ม Backtest'}),ref=el('button',{textContent:'รีเฟรช'}),msg=el('p'),list=el('div');
+const card=el('div',{className:'card xf',id:'btCard'}),from=el('input',{type:'date'}),to=el('input',{type:'date'}),run=el('button',{textContent:'เริ่ม Backtest',className:'btn pri'}),ref=el('button',{textContent:'รีเฟรช',className:'btn'}),msg=el('p'),list=el('div');
 card.append(el('h3',{textContent:'Backtest BTCUSD'}),el('p',{textContent:'เว้นวันที่ว่าง = ใช้ข้อมูลทั้งหมด (เวลา UTC) · รอบใหม่จะแทนผล Backtest เดิม'}),from,to,run,ref,msg,list);host.append(card);
 const api=async(u,body)=>{const r=await fetch('/api/backtest/runs'+u,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:undefined);const j=await r.json();if(!r.ok)throw Error(j.error);return j};
-const load=async()=>{try{const{runs}=await api('');list.replaceChildren(...runs.slice(0,8).map(x=>{const row=el('div'),b=el('button',{textContent:'ดูผล'}),out=el('p');
+const load=async()=>{try{const{runs}=await api('');list.replaceChildren(...runs.slice(0,8).map(x=>{const row=el('div'),b=el('button',{textContent:'ดูผล',className:'btn'}),out=el('p');
  row.append(el('span',{textContent:`${new Date(x.created_at*1000).toLocaleString('th-TH')} · ${x.symbol} · ${x.status} `}),b,out);
  b.onclick=async()=>{try{const d=await api('/'+encodeURIComponent(x.id)),t=d.summary.total;out.textContent=`คืบหน้า ${Math.round(d.progress.fraction*100)}% · ไม้ ${t.trades} · ปิดแล้ว ${t.resolved} · ชนะ ${t.wins} · Win rate ${t.winRate==null?'—':(t.winRate*100).toFixed(1)+'%'} · รวม ${t.sumR} R`}catch(e){out.textContent=e.message}};
- if(x.status==='RUNNING'){const c=el('button',{textContent:'ยกเลิก'});c.onclick=()=>api(`/${encodeURIComponent(x.id)}/cancel`,{}).then(load,e=>msg.textContent=e.message);row.append(c)}return row}))}catch(e){msg.textContent=e.message}};
+ if(x.status==='RUNNING'){const c=el('button',{textContent:'ยกเลิก',className:'btn'});c.onclick=()=>api(`/${encodeURIComponent(x.id)}/cancel`,{}).then(load,e=>msg.textContent=e.message);row.append(c)}return row}))}catch(e){msg.textContent=e.message}};
 run.onclick=async()=>{const body={symbol:'BTCUSD'};if(from.value)body.from=Date.parse(from.value)/1000;if(to.value)body.to=Date.parse(to.value)/1000+86399;run.disabled=true;try{await api('',body);msg.textContent='เริ่มแล้ว ระบบประมวลผลทุก 1 นาที';await load()}catch(e){msg.textContent=e.message}run.disabled=false};
 ref.onclick=load;
 })();

@@ -5,7 +5,7 @@ import { PriceStream } from './price-stream.ts';
 import { SYMBOL_IDS, DEFAULT_SYMBOL, SYMBOLS, primarySource, tickKey } from './symbols.ts';
 import { getSite, saveSite, getEbooks, saveEbooks } from './lib/control.ts';
 import { setBan, resetDevice } from './lib/keys.ts';
-import { listFiles, addFile, removeFile, MAX_FILE } from './lib/library.ts';
+import { listFiles, addFile, removeFile, setCover, MAX_FILE } from './lib/library.ts';
 import { bearer, roleFor, allowed } from './lib/auth.ts';
 import { RateLimiter } from './lib/rate-limit.ts';
 import { login, logout, resolveSession, sessionIdFrom, sessionCookie, sameOrigin, deviceIdFrom, deviceCookie, type Me } from './lib/session.ts';
@@ -393,6 +393,13 @@ async function handle(req: Request, env: Env): Promise<Response> {
     if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
     return json(await listFiles(env), 200, cors);
   }
+  const coverM = /^\/api\/files\/([\w-]{1,64})\/cover$/.exec(url.pathname);
+  if (coverM && req.method === 'GET') {
+    if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
+    const img = (await listFiles(env)).some((f) => f.id === coverM[1] && f.cover) ? await env.KEYS!.get('cover:' + coverM[1], 'arrayBuffer') : null;
+    if (!img) return json({ error: 'not found' }, 404, cors);
+    return new Response(img, { headers: { ...cors, 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff' } });
+  }
   const fileM = /^\/api\/files\/([\w-]{1,64})$/.exec(url.pathname);
   if (fileM && req.method === 'GET') {
     // The custom header means typing the URL into the address bar does not open the file: only the in-site reader sends it.
@@ -431,6 +438,10 @@ async function handle(req: Request, env: Env): Promise<Response> {
         const list = await addFile(env, url.searchParams, await req.arrayBuffer());
         await audit(env, 'admin', 'file.add', list[0].id, list[0].title);
         return json(list, 201, cors);
+      }
+      if (act === 'files/cover') {
+        if (Number(req.headers.get('content-length') ?? 0) > 300_000) return json({ error: 'ปกใหญ่เกินไป' }, 413, cors);
+        return json(await setCover(env, url.searchParams.get('id'), await req.arrayBuffer()), 200, cors);
       }
       if (act === 'ebooks') { const r = await readJson(req, 2_000_000); if (!r.ok) return r.res; return json(await saveEbooks(env, (r.value as { list?: unknown })?.list), 200, cors); }
       const body = await readJson(req, 2048); if (!body.ok) return body.res;

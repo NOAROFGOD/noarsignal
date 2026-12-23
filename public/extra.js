@@ -21,10 +21,11 @@ main input,main select,main textarea{border-radius:14px}.pagehead h1{font-size:2
   document.head.append(css);
   let site = {};
 
-  const TABS = { sys: 'ระบบหลังบ้าน', mode: 'สถานะเว็บ', note: 'ประกาศ', users: 'ผู้ใช้', key: 'สร้างคีย์', ip: 'แบน IP', hist: 'ข้อมูลย้อนหลัง', files: 'คลังไฟล์' };
+  const TABS = { sys: 'ระบบหลังบ้าน', mode: 'สถานะเว็บ', note: 'ประกาศ', users: 'ผู้ใช้', key: 'สร้างคีย์', ip: 'แบน IP', hist: 'ข้อมูลย้อนหลัง', bt: 'Backtest', files: 'คลังไฟล์' };
   function shell() {
     const root = q('#v-admin'); if (q('#xTabs')) return;
     const keep = ['#kForm', '#hhGo', '#kAudit'].map((s) => q(s).closest('.card'));
+    const bt = q('#btCard');   // added by admin-bt.js: keep it, the innerHTML below would otherwise wipe it
     root.innerHTML = `<div class="xtabs" id="xTabs">${Object.entries(TABS).map(([k, l]) => `<button data-t="${k}" aria-pressed="${k === 'sys'}">${l}</button>`).join('')}</div>${Object.keys(TABS).map((k) => `<div id="x-${k}"${k === 'sys' ? '' : ' hidden'}></div>`).join('')}`;
     const form = (id, title, body, act) => { q('#x-' + id).innerHTML = `<div class="card xf"><h3>${title}</h3>${body}<button class="btn pri" data-a="${act}">บันทึก</button></div>`; };
     form('mode', 'สถานะเว็บ', '<select id="xMode" aria-label="สถานะเว็บ"><option value="open">เปิดใช้งาน</option><option value="maintenance">ปิดปรับปรุง</option><option value="closed">ปิดเว็บ</option></select>', 'mode');
@@ -32,8 +33,9 @@ main input,main select,main textarea{border-radius:14px}.pagehead h1{font-size:2
     q('#x-ip').innerHTML = '<div class="card xf"><h3>แบน IP</h3><input id="xIp" placeholder="หมายเลข IP"><button class="btn pri" data-a="ip">แบน</button><div id="xIps" class="xf"></div></div><h3>IP ของผู้ใช้</h3><div id="xSeen" class="xf"></div>';
     q('#x-users').innerHTML = '<div class="xf"><input id="xFind" type="search" placeholder="ค้นหาชื่อหรือคีย์"><div id="xUsers" class="xf"></div></div>';
     ['key', 'hist'].forEach((k, i) => q('#x-' + k).append(keep[i]));
+    if (bt) q('#x-bt').append(bt);
     keep[2].hidden = true; root.append(keep[2]);   // the activity card is no longer a tab; the page script still writes into it
-    q('#xTabs').onclick = (e) => { const t = e.target.dataset.t; if (!t) return; all('#xTabs button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === t)); Object.keys(TABS).forEach((k) => { q('#x-' + k).hidden = k !== t; }); if (t === 'users') admin(); };
+    q('#xTabs').onclick = (e) => { const t = e.target.dataset.t; if (!t) return; all('#xTabs button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === t)); Object.keys(TABS).forEach((k) => { q('#x-' + k).hidden = k !== t; }); if (t === 'users') admin(); if (t === 'bt') bt?.querySelectorAll('button')[1]?.click(); };
     q('#xFind').oninput = (e) => all('#xUsers details').forEach((d) => { d.hidden = !d.textContent.toLowerCase().includes(e.target.value.toLowerCase()); });
     root.onclick = act;
     xLibAdmin(q('#x-files'));
