@@ -5,7 +5,9 @@ const root=()=>$('#v-stock');
 const fx=(x,d=2)=>x==null?'—':Number(x).toLocaleString('en',{minimumFractionDigits:d,maximumFractionDigits:d});
 const big=v=>v==null?'—':Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:2}).format(v);
 const VT={BUY:['ซื้อ','buy'],ACCUMULATE:['ทยอยสะสม','buy'],WAIT:['รอ','warn'],AVOID:['หลีกเลี่ยง','sell'],'INSUFFICIENT DATA':['ข้อมูลไม่พอ','warn']};
-const css=`#v-stock .sk-s{display:flex;gap:8px}#v-stock .sk-s input{flex:1;min-width:0}
+const css=`#v-stock .sk-h{text-align:center;font-size:clamp(2rem,10vw,3.2rem);line-height:1.15;margin:12vh 0 36px}
+#v-stock .sk-s{display:flex;flex-direction:column;align-items:center;gap:22px;max-width:520px;margin:0 auto}#v-stock .sk-s input{width:100%;box-sizing:border-box;min-height:64px;font-size:1.15rem;text-align:center;border-radius:16px}#v-stock .sk-s button{min-width:55%;min-height:54px;font-size:1.05rem}
+#v-stock.has .sk-h{margin:4px 0 16px;font-size:1.7rem}#v-stock.has .sk-s{gap:10px}
 .sk-q{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:14px 0 8px}.sk-q b{font-size:2rem;font-variant-numeric:tabular-nums}.sk-q h2{width:100%;margin:0;font-size:1.1rem}
 .sk-bar{display:flex;overflow-x:auto;gap:2px;border-bottom:1px solid var(--line)}.sk-bar button{background:none;border:0;border-bottom:2px solid transparent;color:var(--mut);padding:10px 12px;white-space:nowrap;font:inherit;cursor:pointer}.sk-bar button[aria-pressed=true]{color:var(--tx);border-color:var(--info);font-weight:600}
 #skC{width:100%;height:340px;display:block;touch-action:pan-y;cursor:crosshair}.sk-o{font-size:.8rem;color:var(--mut);min-height:2.6em;padding:4px 0;font-variant-numeric:tabular-nums}
@@ -16,10 +18,10 @@ const css=`#v-stock .sk-s{display:flex;gap:8px}#v-stock .sk-s input{flex:1;min-w
 const row=(a,b,s)=>`<div class="sk-r"><span>${a}${s?`<small>${s}</small>`:''}</span><span>${b}</span></div>`;
 
 function init(){if($('#skQ'))return;
- root().innerHTML=`<style>${css}</style><div class="sk-s"><input type="search" id="skQ" placeholder="AAPL, RKLB, PTT.BK" aria-label="สัญลักษณ์หุ้น" maxlength="20" autocomplete="off"><button class="btn pri" id="skGo">ดูหุ้น</button></div><div id="skB"></div>`;
+ root().innerHTML=`<style>${css}</style><h2 class="sk-h">Stock Analysis</h2><div class="sk-s"><input type="search" id="skQ" placeholder="AAPL, RKLB, PTT.BK" aria-label="สัญลักษณ์หุ้น" maxlength="20" autocomplete="off"><button class="btn pri" id="skGo">ดูหุ้น</button></div><div id="skB"></div>`;
  const go=()=>{const s=$('#skQ').value.trim().toUpperCase();if(s)load(s)};$('#skGo').onclick=go;$('#skQ').onkeydown=e=>{if(e.key==='Enter')go()}}
 
-async function load(sym){S.sym=sym;const my=++S.seq,el=$('#skB');loading(el,'cards');
+async function load(sym){S.sym=sym;root().classList.add('has');const my=++S.seq,el=$('#skB');loading(el,'cards');
  try{const d=await api('/api/analyze?symbol='+encodeURIComponent(sym));if(my!==S.seq)return;S.d=d;page();chart()}
  catch(e){if(my===S.seq&&e.message!=='unauthorized')errBox(el,e,()=>load(sym))}}
 

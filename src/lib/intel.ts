@@ -19,15 +19,31 @@ export function parseRss(xml: string) {
   return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => {
     const tag = (t: string) => decode(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`).exec(m[1]!)?.[1] ?? '');
     const source = tag('source'), link = tag('link'), time = Math.floor(Date.parse(tag('pubDate')) / 1000) || 0;
-    return { title: tag('title').replace(` - ${source}`, ''), source, link: /^https:\/\//.test(link) ? link : null, time };
+    const src = source || tag('News:Source');
+    const img = (tag('News:Image') || /<media:(?:thumbnail|content)[^>]*url="([^"]+)"/.exec(m[1]!)?.[1] || '').replace(/&amp;/g, '&').replace(/^http:/, 'https:');
+    let url = link.replace(/^http:\/\/www\.bing\.com/, 'https://www.bing.com');
+    try { const u = new URL(url); if (u.hostname.endsWith('bing.com')) url = u.searchParams.get('url') || url; } catch { /* keep as is */ }
+    return { title: tag('title').replace(` - ${source}`, ''), source: src, link: /^https:\/\//.test(url) ? url : null, time, ...(/^https:\/\//.test(img) ? { image: img } : {}) };
   }).filter((n) => n.title);
 }
-async function headlines(q: string, f: F, now: number) {
-  const r = await f(`https://news.google.com/rss/search?q=${encodeURIComponent(q + ' when:7d')}&hl=th&gl=TH&ceid=TH:th`, UA);
-  if (!r.ok) throw new NewsError(502, 'ดึงข่าวไม่ได้');
-  const all = parseRss(await r.text()).sort((a, b) => b.time - a.time);
-  const day = all.filter((n) => n.time > now - 86400).length;
-  return { items: all.slice(0, 8), day, week: all.length, heat: all.length ? Number((day / (all.length / 7)).toFixed(1)) : null };
+// Several free feeds, tried in order: Google often refuses requests from Cloudflare. Bing comes first because it carries pictures.
+async function headlines(q: string, f: F, now: number, backup = false) {
+  const urls = [
+    `https://www.bing.com/news/search?q=${encodeURIComponent(q)}&format=rss&setlang=th&cc=TH`,
+    `https://news.google.com/rss/search?q=${encodeURIComponent(q + ' when:7d')}&hl=th&gl=TH&ceid=TH:th`,
+    ...(backup ? ['https://feeds.bbci.co.uk/thai/rss.xml'] : []),
+  ];
+  for (const u of urls) {
+    try {
+      const r = await f(u, UA);
+      if (!r.ok) continue;
+      const all = parseRss(await r.text()).sort((a, b) => b.time - a.time);
+      if (!all.length) continue;
+      const day = all.filter((n) => n.time > now - 86400).length;
+      return { items: all.slice(0, 8), day, week: all.length, heat: Number((day / (all.length / 7)).toFixed(1)) };
+    } catch { /* try the next feed */ }
+  }
+  throw new NewsError(502, 'ดึงข่าวไม่ได้');
 }
 async function macro(sym: string, name: string, f: F) {
   const r = await f(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1d&range=1y`, UA);
@@ -41,7 +57,7 @@ const cache = new Map<string, { at: number; v: unknown }>();
 export async function worldBrief(f: F, now = Math.floor(Date.now() / 1000)) {
   const hit = cache.get('w'); if (hit && now - hit.at < 300) return hit.v;
   const [t, m] = await Promise.all([
-    Promise.all(TOPICS.map(([id, name, q]) => headlines(q, f, now).then((h) => ({ id, name, ...h })).catch(() => null))),
+    Promise.all(TOPICS.map(([id, name, q]) => headlines(q, f, now, id === 'politics' || id === 'thai').then((h) => ({ id, name, ...h })).catch(() => null))),
     Promise.all(MACRO.map(([s, n]) => macro(s, n, f).catch(() => null))),
   ]);
   const v = { at: now, topics: t.filter(Boolean), macro: m.filter(Boolean), missing: t.filter((x) => !x).length + m.filter((x) => !x).length };

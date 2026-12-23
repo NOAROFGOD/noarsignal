@@ -419,7 +419,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     }));
     return json(all.filter(Boolean), 200, cors);
   }
-  if (url.pathname === '/api/site' && req.method === 'GET') { const s = await getSite(env); return json({ mode: s.mode, notice: s.notice, tvUrl: role ? s.tvUrl : '', ebookUrl: role ? s.ebookUrl : '' }, 200, cors); }
+  if (url.pathname === '/api/site' && req.method === 'GET') { const s = await getSite(env); return json({ mode: s.mode, notice: s.notice, noticeTitle: s.noticeTitle, noticeImage: s.noticeImage, theme: s.theme, tvUrl: role ? s.tvUrl : '', ebookUrl: role ? s.ebookUrl : '' }, 200, cors); }
 
   // ---- Admin: license keys + activity (admin only; same-origin is already enforced above for cookie sessions) ----
   if (url.pathname.startsWith('/api/admin/')) {
@@ -444,7 +444,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
         return json(await setCover(env, url.searchParams.get('id'), await req.arrayBuffer()), 200, cors);
       }
       if (act === 'ebooks') { const r = await readJson(req, 2_000_000); if (!r.ok) return r.res; return json(await saveEbooks(env, (r.value as { list?: unknown })?.list), 200, cors); }
-      const body = await readJson(req, 2048); if (!body.ok) return body.res;
+      const body = await readJson(req, act === 'site' ? 320_000 : 2048); if (!body.ok) return body.res;
       const b = (body.value ?? {}) as Record<string, unknown>;
       if (act === 'site') { const s = await saveSite(env, b, ip); await audit(env, 'admin', 'site.update', s.mode, JSON.stringify(b).slice(0, 120)); return json(s, 200, cors); }
       if (act === 'files/delete') { const list = await removeFile(env, b.id); await audit(env, 'admin', 'file.delete', String(b.id)); return json(list, 200, cors); }
