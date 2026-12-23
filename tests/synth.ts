@@ -7,7 +7,7 @@ export function synth(n: number, opts: { seed?: number; start?: number; vol?: nu
     if (i % 288 === 0) drift = (r() - 0.5) * vol * 0.25;                      // a new "day": trend up / down / flat
     const wave = Math.sin(i / 37) * vol * 0.35, o = p, step = drift + wave * 0.15 + (r() - 0.5) * vol * 2;
     const c = o + step, h = Math.max(o, c) + r() * vol * 0.8, l = Math.min(o, c) - r() * vol * 0.8; p = c;
-    out.push({ symbol: opts.symbol ?? 'XAUUSD', tf: 'M5', ts: t0 + i * 300, o: +o.toFixed(2), h: +h.toFixed(2), l: +l.toFixed(2), c: +c.toFixed(2), source: 'test', closed: true });
+    out.push({ symbol: opts.symbol ?? 'BTCUSD', tf: 'M5', ts: t0 + i * 300, o: +o.toFixed(2), h: +h.toFixed(2), l: +l.toFixed(2), c: +c.toFixed(2), source: 'test', closed: true });
   }
   return out;
 }

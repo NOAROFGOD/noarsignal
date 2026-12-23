@@ -4,10 +4,11 @@ import { LiveHub } from './live-hub.ts';
 import { PriceStream } from './price-stream.ts';
 import { SYMBOL_IDS, DEFAULT_SYMBOL, SYMBOLS, primarySource, tickKey } from './symbols.ts';
 import { getSite, saveSite, getEbooks, saveEbooks } from './lib/control.ts';
-import { setBan } from './lib/keys.ts';
+import { setBan, resetDevice } from './lib/keys.ts';
+import { listFiles, addFile, removeFile, MAX_FILE } from './lib/library.ts';
 import { bearer, roleFor, allowed } from './lib/auth.ts';
 import { RateLimiter } from './lib/rate-limit.ts';
-import { login, logout, resolveSession, sessionIdFrom, sessionCookie, sameOrigin, type Me } from './lib/session.ts';
+import { login, logout, resolveSession, sessionIdFrom, sessionCookie, sameOrigin, deviceIdFrom, deviceCookie, type Me } from './lib/session.ts';
 import { runAnalysis, STRATEGY_PREFIX, STRATEGY_VERSION } from './pipeline.ts';
 import { normalizeSymbol } from './lib/candles.ts';
 import { runTracker } from './lib/track-run.ts';
@@ -32,7 +33,7 @@ const newsLimiter = new RateLimiter(30, 60_000);   // News page: each lookup cos
 const loginLimiter = new RateLimiter(8, 60_000);   // key guessing: 8 tries / minute / IP (per isolate)
 
 const json = (body: unknown, status = 200, extra: HeadersInit = {}) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra } });
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'strict-transport-security': 'max-age=31536000', 'referrer-policy': 'same-origin', ...extra } });
 
 function corsHeaders(req: Request, env: Env): HeadersInit {
   const origin = req.headers.get('Origin');
@@ -78,16 +79,25 @@ async function handle(req: Request, env: Env): Promise<Response> {
     if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405, cors);
     if (!sameOrigin(req, url)) return json({ ok: false, error: 'cross-origin request blocked' }, 403, cors);
     if (!loginLimiter.allow(ip)) return json({ ok: false, error: 'ลองผิดหลายครั้งเกินไป กรุณารอ 1 นาทีแล้วลองใหม่' }, 429, { ...cors, 'retry-after': '60' });
+    // Stored in KV, so the count holds across isolates (the in-memory limiter above does not). Only wrong keys count.
+    const failKey = 'fail:' + ip; const fails = Number((await env.KEYS?.get(failKey)) ?? 0);
+    if (fails >= 10) return json({ ok: false, error: 'ลองผิดหลายครั้งเกินไป กรุณารอ 15 นาทีแล้วลองใหม่' }, 429, { ...cors, 'retry-after': '900' });
     const body = await readJson(req, 1024); if (!body.ok) return body.res;
-    const r = await login(env, String((body.value as { key?: unknown } | null)?.key ?? ''));
-    if (!r.ok) return json({ ok: false, error: r.error }, r.status, cors);
+    const device = deviceIdFrom(req) ?? crypto.randomUUID();
+    const r = await login(env, String((body.value as { key?: unknown } | null)?.key ?? ''), { device, ip, ua: req.headers.get('user-agent') ?? '' });
+    if (!r.ok) {
+      if (r.status === 401) await env.KEYS?.put(failKey, String(fails + 1), { expirationTtl: 900 });
+      return json({ ok: false, error: r.error }, r.status, cors);
+    }
     if (r.me.role !== 'admin') {
       const s = await getSite(env);
       const closed = s.ips.includes(ip) ? 'ip' : s.mode !== 'open' ? s.mode : null;
       if (closed) { await logout(env, r.sid); return json({ ok: false, closed, error: s.notice }, 503, cors); }
     }
     await audit(env, r.me.role, 'login', r.me.key, `ip=${ip}`).catch(() => {});
-    return json({ ok: true, role: r.me.role, name: r.me.name, expires: r.me.expires }, 200, { ...cors, 'set-cookie': sessionCookie(r.sid, r.maxAge, secure) });
+    const res = json({ ok: true, role: r.me.role, name: r.me.name, expires: r.me.expires }, 200, { ...cors, 'set-cookie': sessionCookie(r.sid, r.maxAge, secure) });
+    res.headers.append('set-cookie', deviceCookie(device, secure));
+    return res;
   }
   if (url.pathname === '/api/logout') {
     if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405, cors);
@@ -136,7 +146,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
 
   // Signal data is Pro only. Enforced here so a normal key gets nothing, whatever the page does. (Script bearer tokens have no plan and keep access.)
   const locked = me?.plan === 'normal';
-  if (locked && req.method === 'GET' && /^\/api\/(signals|history|analytics|backtest|live)(\/|$)/.test(url.pathname)) return json({ error: 'pro_required' }, 403, cors);
+  if (locked && req.method === 'GET' && /^\/api\/(signals|history|analytics|backtest|live|analyze|performance)(\/|$)/.test(url.pathname)) return json({ error: 'pro_required' }, 403, cors);
 
   if (url.pathname === '/api/system/health' && req.method === 'GET') {
     return json({ ok: true, service: 'noar-ai', time: Math.floor(Date.now() / 1000) }, 200, cors);
@@ -164,7 +174,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
     return json(out, out.ok ? 200 : 502, cors);
   }
 
-  // Admin-only: load months / years of M5 history (Binance spot for all three: BTCUSDT, EURUSDT and PAXGUSDT for gold) so the backtest has data. Resumable; the cron advances it every minute.
+  // Admin-only: load months / years of M5 history (Binance spot BTCUSDT) so the backtest has data. Resumable; the cron advances it every minute.
   if (url.pathname === '/api/feed/history') {
     if (!allowed(role, req.method === 'GET' ? 'viewer' : 'admin')) return json({ error: 'unauthorized' }, 401, cors);
     if (req.method === 'GET') {
@@ -251,7 +261,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
 
   // ---- Phase 14: historical backtests. Results live in their own tables and are never merged with LIVE/PAPER numbers. ----
   if (url.pathname === '/api/backtest/runs' && req.method === 'GET') {
-    if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
+    if (!allowed(role, 'admin')) return json({ error: 'unauthorized' }, 401, cors);
     return json({ runs: await listRuns(env) }, 200, cors);
   }
   if (url.pathname === '/api/backtest/runs' && req.method === 'POST') {
@@ -273,7 +283,7 @@ async function handle(req: Request, env: Env): Promise<Response> {
       return json({ cancelled: ok }, ok ? 200 : 409, cors);
     }
     if (req.method !== 'GET') return json({ error: 'method not allowed' }, 405, cors);
-    if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
+    if (!allowed(role, 'admin')) return json({ error: 'unauthorized' }, 401, cors);
     if (btm[2] === '/trades') {
       const limit = Math.min(Math.max(Math.floor(Number(url.searchParams.get('limit') ?? 200)) || 200, 1), 1000); const before = Number(url.searchParams.get('before') ?? 0) || undefined;
       return json({ trades: await listTrades(env, id, limit, before) }, 200, cors);
@@ -349,11 +359,11 @@ async function handle(req: Request, env: Env): Promise<Response> {
       const c = await q('SELECT MAX(ts) AS ts FROM candles WHERE symbol=? AND tf=\'M5\' AND source=?', s, primarySource(s));
       const t = await q('SELECT value_json, updated_at FROM settings WHERE key=?', tickKey(s));
       const nt = await q('SELECT candle_ts, reason_code, reason_text, stage, created_at FROM no_trade_log WHERE symbol=? ORDER BY created_at DESC LIMIT 1', s);
-      return [s, { digits: SYMBOLS[s].digits, source: primarySource(s), market: SYMBOLS[s].market, lastM5: c?.ts ?? null, lastNoTrade: locked ? null : nt, lastTick: t ? { ...(JSON.parse(String(t.value_json)) as object), updatedAt: t.updated_at } : null }];
+      return [s, { digits: SYMBOLS[s].digits, source: primarySource(s), lastM5: c?.ts ?? null, lastNoTrade: locked ? null : nt, lastTick: t ? { ...(JSON.parse(String(t.value_json)) as object), updatedAt: t.updated_at } : null }];
     })));
     const pj = (v: unknown) => { try { return typeof v === 'string' ? JSON.parse(v) : null; } catch { return null; } };
-    const cfg = { strategy: STRATEGY_VERSION, tpRR: env.TP_RR ?? null, slFixed: env.SL_FIXED_DISTANCE || null, minScore: env.MIN_SCORE ?? null, cooldownBars: env.COOLDOWN_BARS ?? null, holdBars: env.HOLD_BARS ?? null, counterTrendMaxHoldBars: env.COUNTER_TREND_MAX_HOLD_BARS ?? null,
-      staleCandleSeconds: Number(env.STALE_CANDLE_SECONDS), feedMaxAgeSeconds: Number(env.FEED_MAX_AGE_SECONDS ?? 100), discrepancyTolerance: Number(env.DISCREPANCY_TOLERANCE) || null };
+    const cfg = { strategy: STRATEGY_VERSION, tpRR: env.TP_RR ?? null, minScore: env.MIN_SCORE ?? null, cooldownBars: env.COOLDOWN_BARS ?? null, holdBars: env.HOLD_BARS ?? null, counterTrendMaxHoldBars: env.COUNTER_TREND_MAX_HOLD_BARS ?? null,
+      staleCandleSeconds: Number(env.STALE_CANDLE_SECONDS), feedMaxAgeSeconds: Number(env.FEED_MAX_AGE_SECONDS ?? 100) };
     return json({ serverTime: now,
       d1: { ok: d1.ok, latencyMs: d1Ms, error: d1.error ?? null }, hub: hub.ok ? hub.value : null, stream: stream.ok ? stream.value : { error: stream.error }, symbols,
       feed: feed ? { lastHeartbeat: feed.ts, ageSeconds: now - Number(feed.ts), ...(pj(feed.detail) ?? {}) } : null,
@@ -379,7 +389,20 @@ async function handle(req: Request, env: Env): Promise<Response> {
   }
 
   if (url.pathname === '/api/ebooks' && req.method === 'GET') return json(role ? await getEbooks(env) : [], 200, cors);
+  if (url.pathname === '/api/files' && req.method === 'GET') {
+    if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
+    return json(await listFiles(env), 200, cors);
+  }
+  const fileM = /^\/api\/files\/([\w-]{1,64})$/.exec(url.pathname);
+  if (fileM && req.method === 'GET') {
+    // The custom header means typing the URL into the address bar does not open the file: only the in-site reader sends it.
+    if (!allowed(role, 'viewer') || req.headers.get('x-noar-view') !== '1') return json({ error: 'unauthorized' }, 401, cors);
+    const data = (await listFiles(env)).some((f) => f.id === fileM[1]) ? await env.KEYS!.get('file:' + fileM[1], 'arrayBuffer') : null;
+    if (!data) return json({ error: 'not found' }, 404, cors);
+    return new Response(data, { headers: { ...cors, 'content-type': 'application/octet-stream', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+  }
   if (url.pathname === '/api/quotes' && req.method === 'GET') {
+    if (!allowed(role, 'viewer')) return json({ error: 'unauthorized' }, 401, cors);
     const all = await Promise.all(['NVDA', 'TSLA', 'AAPL'].map(async (symbol) => {
       try {
         const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${symbol}?range=1d&interval=5m`, { headers: { 'user-agent': 'Mozilla/5.0' }, cf: { cacheTtl: 10 } } as RequestInit);
@@ -403,10 +426,18 @@ async function handle(req: Request, env: Env): Promise<Response> {
       }
       if (act === 'site' && req.method === 'GET') return json(await getSite(env), 200, cors);
       if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405, cors);
+      if (act === 'files') {
+        if (Number(req.headers.get('content-length') ?? 0) > MAX_FILE) return json({ error: 'ไฟล์ใหญ่เกิน 20 MB' }, 413, cors);
+        const list = await addFile(env, url.searchParams, await req.arrayBuffer());
+        await audit(env, 'admin', 'file.add', list[0].id, list[0].title);
+        return json(list, 201, cors);
+      }
       if (act === 'ebooks') { const r = await readJson(req, 2_000_000); if (!r.ok) return r.res; return json(await saveEbooks(env, (r.value as { list?: unknown })?.list), 200, cors); }
       const body = await readJson(req, 2048); if (!body.ok) return body.res;
       const b = (body.value ?? {}) as Record<string, unknown>;
       if (act === 'site') { const s = await saveSite(env, b, ip); await audit(env, 'admin', 'site.update', s.mode, JSON.stringify(b).slice(0, 120)); return json(s, 200, cors); }
+      if (act === 'files/delete') { const list = await removeFile(env, b.id); await audit(env, 'admin', 'file.delete', String(b.id)); return json(list, 200, cors); }
+      if (act === 'keys/reset-device') { const k = await resetDevice(env, b.key); await audit(env, 'admin', 'key.reset_device', mask(k)); return json({ ok: true }, 200, cors); }
       if (act === 'keys/ban') { const k = await setBan(env, b.key, b.banned === true); await audit(env, 'admin', b.banned === true ? 'key.ban' : 'key.unban', mask(k)); return json({ ok: true }, 200, cors); }
       if (act === 'keys') {
         const created = await createKeys(env, b);

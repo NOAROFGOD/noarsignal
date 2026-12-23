@@ -93,28 +93,26 @@ test('member session shows MEMBER and the Welcome page greets by name', async ()
 test('Signal System: one big card per selected market: BUY/SELL (or WAIT) + live price + update time, no chart', async () => {
   const r = await run({ me: { status: 200, body: admin } });
   const now = Math.floor(Date.now() / 1000);
-  vm.runInContext(`S.sigAll.BTCUSD=[{id:'s1',origin:'LIVE',direction:'BUY',state:'CONFIRMED',tf:'M5',created_at:${now},expires_at:${now + 600},symbol:'BTCUSD'}];` +
-    `S.sigAll.XAUUSD=[{id:'s2',origin:'LIVE',direction:'SELL',state:'SL_HIT',tf:'M5',created_at:${now},expires_at:${now},symbol:'XAUUSD'}]`, r.ctx);
+  vm.runInContext(`S.sigAll.BTCUSD=[{id:'s1',origin:'LIVE',direction:'BUY',state:'CONFIRMED',tf:'M5',created_at:${now},expires_at:${now + 600},symbol:'BTCUSD'}]`, r.ctx);
   assert.equal(vm.runInContext("sigOf('BTCUSD').direction", r.ctx), 'BUY');
-  assert.equal(vm.runInContext("sigOf('XAUUSD')", r.ctx), null, 'a finished signal is WAIT, never shown as an active BUY/SELL');
-  assert.equal(vm.runInContext("sigOf('EURUSD')", r.ctx), null);
   const html = vm.runInContext("bigCard('BTCUSD')", r.ctx) as string;
   assert.match(html, /d-BUY/); assert.match(html, /data-px=\"BTCUSD\"/); assert.match(html, /data-at=\"BTCUSD\"/); assert.ok(!/canvas/.test(html));
-  assert.match(vm.runInContext("bigCard('EURUSD')", r.ctx) as string, /d-WAIT/);
+  vm.runInContext(`S.sigAll.BTCUSD=[{id:'s2',origin:'LIVE',direction:'SELL',state:'SL_HIT',tf:'M5',created_at:${now},expires_at:${now},symbol:'BTCUSD'}]`, r.ctx);
+  assert.equal(vm.runInContext("sigOf('BTCUSD')", r.ctx), null, 'a finished signal is WAIT, never shown as an active BUY/SELL');
+  assert.match(vm.runInContext("bigCard('BTCUSD')", r.ctx) as string, /d-WAIT/);
 });
 
-test('Signal card explains WAIT with the latest no-trade reason; win rate cards are per market with their own unit', async () => {
+test('Signal card explains WAIT with the latest no-trade reason; win rate card shows its own unit', async () => {
   const r = await run({ me: { status: 200, body: admin } });
-  vm.runInContext(`S.status={symbols:{EURUSD:{lastNoTrade:{reason_code:'NO_ZONE_INTERACTION',stage:'ZONE',created_at:${Math.floor(Date.now() / 1000)}}}}}`, r.ctx);
-  const wait = vm.runInContext("bigCard('EURUSD')", r.ctx) as string;
+  vm.runInContext(`S.status={symbols:{BTCUSD:{lastNoTrade:{reason_code:'NO_ZONE_INTERACTION',stage:'ZONE',created_at:${Math.floor(Date.now() / 1000)}}}}}`, r.ctx);
+  const wait = vm.runInContext("bigCard('BTCUSD')", r.ctx) as string;
   assert.match(wait, /d-WAIT/); assert.match(wait, /ทำไมยังไม่มีสัญญาณ/); assert.match(wait, /NO_ZONE_INTERACTION/);
-  const g = vm.runInContext("winCard('XAUUSD',{total:5,resolved:4,wins:3,losses:1,open:0,winRate:0.75,netPips:120,unit:'pips'})", r.ctx) as string;
   const b = vm.runInContext("winCard('BTCUSD',{total:5,resolved:4,wins:2,losses:2,open:0,winRate:0.5,netPips:300,unit:'points'})", r.ctx) as string;
-  assert.match(g, /75\.0%/); assert.match(g, /pips/); assert.match(b, /50\.0%/); assert.match(b, /points/);
-  assert.match(vm.runInContext("winCard('EURUSD',null)", r.ctx) as string, /ยังไม่มีไม้ที่ปิดแล้ว/);
+  assert.match(b, /50\.0%/); assert.match(b, /points/);
+  assert.match(vm.runInContext("winCard('BTCUSD',null)", r.ctx) as string, /ยังไม่มีไม้ที่ปิดแล้ว/);
 });
 
-test('live price: the newest of tick / stored tick / last candle wins, BTC+EUR are LIVE only when the tick is fresh', async () => {
+test('live price: the newest of tick / stored tick / last candle wins, the price is LIVE only when the tick is fresh', async () => {
   const r = await run({ me: { status: 200, body: admin } });
   const now = Math.floor(Date.now() / 1000);
   await vm.runInContext(`onEvent({channel:'market',type:'tick',data:{symbol:'BTCUSD',bid:46500.5,ask:46500.6,spread:0.1,source:'binance',sentAt:${now}}})`, r.ctx);
@@ -122,14 +120,14 @@ test('live price: the newest of tick / stored tick / last candle wins, BTC+EUR a
   assert.equal(vm.runInContext("liveOf('BTCUSD', pxOf('BTCUSD'))[1]", r.ctx), 'LIVE');
   vm.runInContext(`S.ticks.BTCUSD.sentAt=${now - 120}`, r.ctx);
   assert.equal(vm.runInContext("liveOf('BTCUSD', pxOf('BTCUSD'))[1]", r.ctx), 'ล่าช้า', 'a stale stream is flagged, not shown as live');
-  vm.runInContext(`S.last.XAUUSD={ts:${now - 600},c:2650.12,closed:true}`, r.ctx);
-  assert.equal(vm.runInContext("pxOf('XAUUSD').v", r.ctx), 2650.12, 'gold keeps using the M5 feed');
+  vm.runInContext(`S.last.BTCUSD={ts:${now},c:46510,closed:true}`, r.ctx);
+  assert.equal(vm.runInContext("pxOf('BTCUSD').v", r.ctx), 46510, 'a newer candle beats an older tick');
 });
 
 test('corrupt localStorage (bad prefs JSON, unknown timeframe/theme) cannot break start-up', async () => {
   const r = await run({ me: { status: 200, body: admin }, ls: { 'noar.prefs': '{bad', 'noar.tf': 'M1', 'noar.theme': 'neon', 'noar.sym': 'DOGE' } });
   assert.equal(r.replaced.length, 0);
-  assert.equal(vm.runInContext('S.theme', r.ctx), 'light');
+  assert.equal(vm.runInContext('S.theme', r.ctx), 'dark');
   assert.equal(vm.runInContext('S.sym', r.ctx), 'BTCUSD', 'unknown saved symbol falls back');
   assert.ok(r.calls.some((c) => c.url.startsWith('/api/market/candles?tf=M5')));
   assert.ok(!r.calls.some((c) => c.url.includes('tf=M1')));

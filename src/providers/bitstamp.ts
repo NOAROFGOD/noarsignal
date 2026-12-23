@@ -2,11 +2,11 @@ import { TF_SECONDS, type Candle, type Timeframe } from '../types.ts';
 import { ProviderError, type FetchLike, type MarketProvider } from './types.ts';
 
 /**
- * Bitstamp OHLC (free, no key, real USD pairs): the fallback for BTCUSD / EURUSD when Binance answers HTTP 451 / 403 (region-blocked from the
+ * Bitstamp OHLC (free, no key, real USD pairs): the fallback for BTCUSD when Binance answers HTTP 451 / 403 (region-blocked from the
  * Cloudflare data centre that runs the Worker). Always asked with BOTH start and end, so the window is deterministic (never "latest N").
  * Bitstamp omits intervals with no trades, so a gap is possible on thin pairs; an incomplete M15 / H1 bucket is never built from it (see aggregate()).
  */
-const PAIR: Record<string, string> = { BTCUSD: 'btcusd', EURUSD: 'eurusd' };
+const PAIR: Record<string, string> = { BTCUSD: 'btcusd' };
 const BASE = 'https://www.bitstamp.net/api/v2/ohlc';
 export const BITSTAMP_MAX = 1000;
 

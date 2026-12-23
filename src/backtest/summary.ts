@@ -22,6 +22,6 @@ export function walkForward(rows: SigRow[], from: number, to: number, isDays: nu
 
 export function summarize(rows: SigRow[], from: number, to: number, wf: { isDays: number; oosDays: number }) {
   const amb = new Set(rows.filter((r) => (r as SigRow & { ambiguous?: boolean }).ambiguous).map((r) => r.id));
-  return { analytics: computeAnalytics(rows, amb), walkForward: walkForward(rows, from, to, wf.isDays, wf.oosDays),
+  return { total: seg(rows), analytics: computeAnalytics(rows, amb), walkForward: walkForward(rows, from, to, wf.isDays, wf.oosDays),
     notes: ['Win = TP1 reached (a later breakeven stop does not undo it); loss = stopped at the original stop. R = after spread and slippage, full exit at TP1 or at the stop.', 'Trades still unresolved at the end of the stored data are OPEN and excluded from win rate.', 'LIVE, PAPER and BACKTEST are separate populations; this number must not be combined with them.'] };
 }

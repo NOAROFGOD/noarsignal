@@ -5,7 +5,7 @@ import { TF_SECONDS, type Candle } from '../types.ts';
  *   H4 -> H1 -> M15 give the main trend and the key support / resistance; price runs to a zone (M5 pivots, M15 / H1 / H4 pivots clustered into
  *   Supply / Demand / S&R zones, with FVG and Order Block confluence); a closed M5 candle confirms (pin / engulfing / reclaim / bounce); enter on M5.
  *   With the trend by default. Counter-trend ONLY at a key H4 / H1 zone, short hold. No chasing, no averaging, no hedging.
- *   Risk is fixed: gold SL 1000 points ($10.00), TP1 500 points (0.5R), TP2 1000 points (1R). BTC / EUR: volatility stop (placeholders), same 0.5R / 1R.
+ *   Risk: volatility stop (placeholders), TP1 0.5R, TP2 1R.
  *
  * Pure and deterministic, no I/O. Every decision at bar i uses bars <= i only (pivots are used once confirmed; higher timeframes only when closed).
  * Internally time is in milliseconds (`t` = open time of the bar). The wrapper `generateSignal` converts from / to the project's Candle (seconds).
@@ -16,8 +16,7 @@ const TFM = { m15: 3, h1: 12, h4: 48 } as const;   // M5 bars per bar of each hi
 
 export interface Bar { t: number; o: number; h: number; l: number; c: number }
 export type RiskSpec =
-  | { mode: 'points'; slDist: number; tp1Dist: number; tp2Dist: number; minRoom: number }                       // gold: fixed distances in price units (1000 / 500 / 1000 points)
-  | { mode: 'atr'; mult: number; minPct: number; maxPct: number; rr1: number; rr2: number }                       // BTC / EUR: SL = mult x M5 ATR clamped to a % of price; TP = rr x risk
+  | { mode: 'atr'; mult: number; minPct: number; maxPct: number; rr1: number; rr2: number }                       // SL = mult x M5 ATR clamped to a % of price; TP = rr x risk
   | { mode: 'structure' };                                                                                          // v62 default: SL beyond the zone (used by the parity test)
 
 export const DEFAULT_CFG = {
@@ -55,7 +54,7 @@ export const DEFAULT_CFG = {
 };
 export type EngineCfg = typeof DEFAULT_CFG;
 
-export interface SymbolRules { kind: 'fx' | 'crypto'; risk: RiskSpec; costPct: number; digits: number }   // costPct = spread + slippage as a fraction of price
+export interface SymbolRules { risk: RiskSpec; costPct: number; digits: number }   // costPct = spread + slippage as a fraction of price
 
 /* ---------- indicators ---------- */
 function ema(v: number[], p: number): number[] { const k = 2 / (p + 1), o = new Array<number>(v.length); let e = v.length ? v[0] : 0; for (let i = 0; i < v.length; i++) { e = i ? v[i] * k + e * (1 - k) : v[0]; o[i] = e; } return o; }
@@ -119,12 +118,12 @@ function dayLevels(d: Bar[]): { pdh: Float64Array; pdl: Float64Array } {
 const lastLE = (arr: Ev[], i: number): number => { let l = 0, h = arr.length - 1, r = -1; while (l <= h) { const m = (l + h) >> 1; if (arr[m].j <= i) { r = m; l = m + 1; } else h = m - 1; } return r; };
 
 /* ---------- context ---------- */
-export interface Ctx { d: Bar[]; atr: number[]; atrSlow: number[]; piv: { hi: Piv[]; lo: Piv[] }; kind: 'fx' | 'crypto'; rules: SymbolRules; cfg: EngineCfg; zc: Record<number, any[]>; ev: { fvg: Ev[]; ob: Ev[] }; dl: { pdh: Float64Array; pdl: Float64Array }; tf: Record<string, TfSeries>; htf: Record<string, { hi: Piv[]; lo: Piv[] }> }
+export interface Ctx { d: Bar[]; atr: number[]; atrSlow: number[]; piv: { hi: Piv[]; lo: Piv[] }; rules: SymbolRules; cfg: EngineCfg; zc: Record<number, any[]>; ev: { fvg: Ev[]; ob: Ev[] }; dl: { pdh: Float64Array; pdl: Float64Array }; tf: Record<string, TfSeries>; htf: Record<string, { hi: Piv[]; lo: Piv[] }> }
 export function prepare(d: Bar[], rules: SymbolRules, cfg: EngineCfg = DEFAULT_CFG): Ctx {
   const a = atr(d, cfg.atrP);
   const tf: Record<string, TfSeries> = { m15: buildTF(d, TFM.m15, cfg), h1: buildTF(d, TFM.h1, cfg), h4: buildTF(d, TFM.h4, cfg) };
   const htf: Record<string, { hi: Piv[]; lo: Piv[] }> = { h1: pivots(tf.h1.bars, 2, 1), h4: pivots(tf.h4.bars, 2, 1), m15: pivots(tf.m15.bars, 2, 1) };
-  return { d, atr: a, atrSlow: ema(a, 100), piv: pivots(d, cfg.piv[0], cfg.piv[1]), kind: rules.kind, rules, cfg, zc: {}, ev: buildEvents(d, a, cfg), dl: dayLevels(d), tf, htf };
+  return { d, atr: a, atrSlow: ema(a, 100), piv: pivots(d, cfg.piv[0], cfg.piv[1]), rules, cfg, zc: {}, ev: buildEvents(d, a, cfg), dl: dayLevels(d), tf, htf };
 }
 
 /* ---------- trend (bias) per timeframe ---------- */
@@ -282,7 +281,6 @@ export function gate(ctx: Ctx, i: number): string | null {
   if (i < C.warm || !(a > 0)) return 'warm';
   if (a / c.c < C.minAtrPct) return 'quiet';
   if (a > C.spikeMult * ctx.atrSlow[i]) return 'wild';
-  if (ctx.kind === 'fx') { const hr = new Date(c.t + MIN).getUTCHours(); if (hr === 21 || hr === 22) return 'rollover'; }
   return null;
 }
 
@@ -319,8 +317,7 @@ function evalDir(ctx: Ctx, i: number, dir: 1 | -1, zones: Zone[], st: St): Decis
   if (counter && !(q.z.strength >= C.ctMinZone && (q.z.htf >= 2 || (q.z.htf === 1 && cur.l < q.lo)))) return { miss: 'counter' };
   const sweep = cur.l < q.lo, R = ctx.rules.risk;
   let sl: number, risk: number, tp1: number, tp2: number, minRoomAbs: number;
-  if (R.mode === 'points') { risk = R.slDist; sl = px - risk; tp1 = px + R.tp1Dist; tp2 = px + R.tp2Dist; minRoomAbs = R.minRoom; }
-  else if (R.mode === 'atr') {
+  if (R.mode === 'atr') {
     const pxAbs = Math.abs(px); risk = Math.min(Math.max(R.mult * a, pxAbs * R.minPct / 100), pxAbs * R.maxPct / 100); sl = px - risk; tp1 = px + R.rr1 * risk; tp2 = px + R.rr2 * risk; minRoomAbs = C.minRoomR * risk;
   } else {
     sl = Math.min(q.lo, cur.l) - C.slBufAtr * a; risk = px - sl; const minRisk = C.minRiskAtr * a;
@@ -421,7 +418,7 @@ const p10 = (d: number) => 10 ** d, EPS = 1e-9;
 const nearest = (x: number, d: number) => Math.round(x * p10(d) + (x >= 0 ? EPS : -EPS)) / p10(d);
 const up = (x: number, d: number) => Math.ceil(x * p10(d) - EPS) / p10(d), down = (x: number, d: number) => Math.floor(x * p10(d) + EPS) / p10(d);
 const MISS_TEXT: Record<string, [Stage, string]> = {
-  warm: ['DATA', 'not enough closed M5 candles yet'], quiet: ['DATA', 'market too quiet (ATR below the minimum)'], wild: ['DATA', 'volatility spike: signals paused'], rollover: ['DATA', 'daily rollover hour'],
+  warm: ['DATA', 'not enough closed M5 candles yet'], quiet: ['DATA', 'market too quiet (ATR below the minimum)'], wild: ['DATA', 'volatility spike: signals paused'],
   nozone: ['ZONE', 'no support / resistance / supply / demand zone near price'], trigger: ['TRIGGER', 'price is at a zone but the M5 candle did not confirm'], chase: ['RISK', 'signal candle closed too far from the zone: no chasing'],
   counter: ['TREND', 'against the H4/H1 trend and not at a key H4/H1 zone'], wide: ['RISK', 'stop too wide'], cost: ['RISK', 'spread + slippage too large against the stop'], noroom: ['RISK', 'no room to the next opposing zone'],
   midrange: ['ZONE', 'middle of a range'], blocked: ['SCORE', 'blocked by a filter'], lowscore: ['SCORE', 'setup score below the minimum'],
@@ -457,7 +454,7 @@ export function generateSignal(i: GenInput): GenerationResult {
     : x.mainTrend === 0 ? `${trendTxt}. No clear H4/H1 trend: the M15 zone is played either way.` : `${trendTxt}. With the ${trendWord(x.mainTrend)} main trend.`;
   const sdExplanation = `${z.tf} ${dir === 'BUY' ? 'support / demand' : 'resistance / supply'} zone ${z.lo.toFixed(d)}-${z.hi.toFixed(d)}, strength ${z.strength}, ${z.touches} pivots, state ${z.life}${z.flip ? ', flipped (retest)' : ''}; setup ${x.setup}; score ${x.score} (${x.grade}).`;
   const paExplanation = `Signal candle: ${x.trigger}${x.sweep ? ' (wick swept the zone, closed back)' : ''}. Strategy ${x.strat}, regime ${x.reg}.`;
-  const cautions = [`fixed risk: SL ${risk.toFixed(d)} from entry; TP1 / TP2 = ${rrs[0]}R / ${rrs[1]}R`];
+  const cautions = [`risk: SL ${risk.toFixed(d)} from entry; TP1 / TP2 = ${rrs[0]}R / ${rrs[1]}R`];
   if (x.counterTrend) cautions.push(`counter-trend trade: take profit quickly (max ${x.hold} M5 bars)`);
   if (i.spread == null) cautions.push('spread unknown: entry and stop are not spread-adjusted');
   return { kind: 'SIGNAL', id: signalId(i.symbol, candleTs, dir, z.id, origin), symbol: i.symbol, direction: dir, tf: 'M5', origin, entryType: 'MARKET', entryPrice: entry, entryLow: entry, entryHigh: entry,

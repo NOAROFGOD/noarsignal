@@ -12,7 +12,7 @@ export const TOPICS: [string, string, string][] = [
   ['energy', 'พลังงาน', 'ราคาน้ำมัน OR โอเปก OR พลังงาน'],
   ['thai', 'การเมืองและเศรษฐกิจไทย', 'การเมืองไทย OR เศรษฐกิจไทย'],
 ];
-const MACRO: [string, string][] = [['^GSPC', 'หุ้นสหรัฐ S&P 500'], ['^SET.BK', 'หุ้นไทย SET'], ['^VIX', 'ดัชนีความกลัว VIX'], ['DX-Y.NYB', 'ดอลลาร์ DXY'], ['^TNX', 'บอนด์สหรัฐ 10 ปี (%)'], ['THB=X', 'USD/THB'], ['GC=F', 'ทองคำ'], ['CL=F', 'น้ำมัน WTI'], ['BTC-USD', 'Bitcoin']];
+const MACRO: [string, string][] = [['^GSPC', 'หุ้นสหรัฐ S&P 500'], ['^SET.BK', 'หุ้นไทย SET'], ['^VIX', 'ดัชนีความกลัว VIX'], ['DX-Y.NYB', 'ดอลลาร์ DXY'], ['^TNX', 'บอนด์สหรัฐ 10 ปี (%)'], ['THB=X', 'USD/THB'], ['CL=F', 'น้ำมัน WTI'], ['BTC-USD', 'Bitcoin']];
 
 const decode = (s: string) => s.replace(/<!\[CDATA\[|\]\]>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').trim();
 export function parseRss(xml: string) {

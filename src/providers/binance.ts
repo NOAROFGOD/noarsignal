@@ -2,11 +2,6 @@ import { TF_SECONDS, type Candle, type Timeframe } from '../types.ts';
 import { ProviderError, type FetchLike, type MarketProvider } from './types.ts';
 import { SYMBOLS, isSymbol } from '../symbols.ts';
 
-/**
- * Binance USDT-margined perpetual XAUUSDT (launched 2026-01): free, no key, public market data. CROSS-CHECK ONLY.
- * It is a perpetual (a basis against spot gold exists), it trades on weekends, and it is geo-restricted (HTTP 451 from
- * some regions, which can include the Cloudflare data centre that runs the cron). So it is compared by OFFSET, never mixed into the signal series.
- */
 const INTERVAL: Record<Timeframe, string> = { M5: '5m', M15: '15m', H1: '1h' };
 
 export function parseKlines(body: unknown, symbol: string, tf: Timeframe, nowTs: number): Candle[] {
@@ -29,7 +24,7 @@ function check(res: { status: number }): void {
 }
 
 /**
- * Binance SPOT klines (BTCUSDT, EURUSDT): the PRIMARY, signal-eligible feed for BTCUSD / EURUSD. Public, no key.
+ * Binance SPOT klines (BTCUSDT): the PRIMARY, signal-eligible feed for BTCUSD. Public, no key.
  * Two hosts with identical payloads are offered as separate providers so the manager fails over when one is region-blocked:
  * api.binance.com and data-api.binance.vision (market data only).
  */
@@ -40,18 +35,6 @@ export function binanceSpot(id: keyof typeof BINANCE_SPOT_HOSTS = 'binance-spot'
     async fetchCandles(symbol, tf, count, nowTs, f: FetchLike) {
       if (!isSymbol(symbol) || SYMBOLS[symbol].primarySource !== 'binance') throw new ProviderError('bad_data', 'unsupported symbol');
       const res = await f(`${BINANCE_SPOT_HOSTS[id]}/api/v3/klines?symbol=${SYMBOLS[symbol].binanceSymbol}&interval=${INTERVAL[tf]}&limit=${Math.min(Math.max(count, 1), 1000)}`);
-      check(res);
-      return parseKlines(await res.json(), symbol, tf, nowTs);
-    },
-  };
-}
-
-export function binance(): MarketProvider {
-  return {
-    id: 'binance', role: 'secondary', signalEligible: false,
-    async fetchCandles(symbol, tf, count, nowTs, f: FetchLike) {
-      if (symbol !== 'XAUUSD') throw new ProviderError('bad_data', 'unsupported symbol');
-      const res = await f(`https://fapi.binance.com/fapi/v1/klines?symbol=XAUUSDT&interval=${INTERVAL[tf]}&limit=${Math.min(Math.max(count, 1), 1500)}`);
       check(res);
       return parseKlines(await res.json(), symbol, tf, nowTs);
     },

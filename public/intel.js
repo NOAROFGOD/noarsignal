@@ -1,16 +1,13 @@
 /* News Pro view. Uses $, $$, esc, api, loading, errBox, agoTh from index.html. */
 (()=>{
 const I={tab:'politics',w:null,sym:''};
-const big=v=>v==null?'—':Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:2}).format(v);
-const pc=v=>`<span class="${v>=0?'buy':'sell'}">${v>=0?'+':''}${v.toFixed(1)}%</span>`;
-const item=(x,lead)=>{const link=/^https?:/.test(x.link||''),tag=link?'a':'div';return `<${tag} class="ni${lead?' lead':''}"${link?` href="${esc(x.link)}" target="_blank" rel="noopener noreferrer"`:''}><b>${esc(x.title)}</b><small>${esc(x.source)}${x.time?' · '+agoTh(x.time):''}</small></${tag}>`};
+const item=(x,lead)=>{const link=/^https?:/.test(x.link||''),tag=link?'a':'div';return `<${tag} class="ni${lead?' lead':''}"${link?` href="${esc(/^https?:\/\//i.test(x.link)?x.link:'#')}" target="_blank" rel="noopener noreferrer"`:''}><b>${esc(x.title)}</b><small>${esc(x.source)}${x.time?' · '+agoTh(x.time):''}</small></${tag}>`};
 const list=(n,lead=true)=>n&&n.items.length?`<div class="nlist">${n.items.map((x,i)=>item(x,lead&&!i)).join('')}</div>`:'<p class="mut">ยังไม่มีข่าวในตอนนี้</p>';
-const table=(head,rows)=>`<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;white-space:nowrap">${[head,...rows].map(r=>`<tr>${r.map((c,i)=>`<td style="padding:6px 8px;border-bottom:1px solid var(--line);text-align:${i?'right':'left'}">${c}</td>`).join('')}</tr>`).join('')}</table></div>`;
 const card=(t,b)=>`<div class="card" style="margin-top:16px"><h3>${t}</h3>${b}</div>`;
 
 function world(){const w=I.w,el=$('#iWorld'),left=el.querySelector?.('.ntabs')?.scrollLeft||0,t=w.topics.find(x=>x.id===I.tab)||w.topics[0];
  const hot=[...w.topics].filter(x=>x.heat!=null).sort((a,b)=>b.heat-a.heat);
- el.innerHTML=card('ข่าวการเมืองและโลก',`<div class="ntabs">${w.topics.map(x=>`<button data-t="${x.id}" aria-pressed="${x===t}">${esc(x.name)}${x.heat>=1.5?'<i title="กำลังมาแรง"></i>':''}</button>`).join('')}</div>${list(t)}`)
+ el.innerHTML=card('ข่าวการเมืองและโลก',`<div class="ntabs">${w.topics.map(x=>`<button data-t="${esc(x.id)}" aria-pressed="${x===t}">${esc(x.name)}${x.heat>=1.5?'<i title="กำลังมาแรง"></i>':''}</button>`).join('')}</div>${list(t)}`)
  +(w.missing?`<p class="note">ดึงข้อมูลไม่ได้ ${w.missing} รายการ</p>`:'');
  const bar=el.querySelector?.('.ntabs');if(bar)bar.scrollLeft=left;
  $$('[data-t]',el).forEach(b=>b.onclick=()=>{I.tab=b.dataset.t;world()})}

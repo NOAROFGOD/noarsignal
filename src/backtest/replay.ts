@@ -1,6 +1,6 @@
 import { primarySource, profile } from '../symbols.ts';
 import { TF_SECONDS, type Env } from '../types.ts';
-import { varsFor, buildRules, parseEngineCfg } from '../engine/config.ts';
+import { buildRules, parseEngineCfg } from '../engine/config.ts';
 import { loadM5 } from '../pipeline.ts';
 import { analyseRange } from './sim.ts';
 import { replayPeriods, type ReplayRow } from '../lib/history-stats.ts';
@@ -12,7 +12,7 @@ export async function replayHistory(env: Pick<Env, 'DB'>, symbol: string, bars =
   const last = await env.DB.prepare('SELECT MAX(ts) AS ts FROM candles WHERE symbol=? AND tf=\'M5\' AND source=? AND closed=1').bind(symbol, primarySource(symbol)).first<{ ts: number | null }>();
   if (!last?.ts) return { symbol, bars: 0, from: null, to: null, ...replayPeriods(symbol, [], now) };
   const candles = await loadM5(env, symbol, last.ts, Math.min(bars, REPLAY_MAX_BARS));
-  const vars = varsFor(symbol, env as unknown as Record<string, string | undefined>), cfg = parseEngineCfg(vars), prof = profile(symbol);
+  const vars = env as unknown as Record<string, string | undefined>, cfg = parseEngineCfg(vars), prof = profile(symbol);
   const rules = buildRules(symbol, vars, candles[candles.length - 1]?.c ?? 0);
   const p = { symbol, cfg, rules, spread: prof.btSpread, slippage: prof.btSlippage, sessions: null, maxHoldBars: Number((env as unknown as Record<string, string>).MAX_TRACK_BARS) > 0 ? Number((env as unknown as Record<string, string>).MAX_TRACK_BARS) : 288 };
   if (candles.length <= cfg.warm + 10) return { symbol, bars: candles.length, from: null, to: null, ...replayPeriods(symbol, [], now), note: `need more than ${cfg.warm + 10} stored M5 bars` };

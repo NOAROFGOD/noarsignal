@@ -1,15 +1,14 @@
-import './all-markets.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeSymbol, validateCandle, dedupeCandles, findGaps, isStale, feedsDisagree, serverToUtc, isWeekendClosure } from '../src/lib/candles.ts';
+import { normalizeSymbol, validateCandle, dedupeCandles, findGaps, isStale, serverToUtc } from '../src/lib/candles.ts';
 import type { Candle } from '../src/types.ts';
 
 const c = (ts: number, o = 2000, h = 2001, l = 1999, cl = 2000.5): Candle =>
-  ({ symbol: 'XAUUSD', tf: 'M5', ts, o, h, l, c: cl, source: 'binance', closed: true });
+  ({ symbol: 'BTCUSD', tf: 'M5', ts, o, h, l, c: cl, source: 'binance', closed: true });
 
 test('symbol suffix normalization', () => {
-  for (const s of ['XAUUSD', 'XAUUSD.m', 'xauusdpro', '#XAUUSD', 'XAUUSD_i']) assert.equal(normalizeSymbol(s), 'XAUUSD');
-  assert.equal(normalizeSymbol('EURUSDT'), 'EURUSD'); assert.equal(normalizeSymbol('BTCUSDT'), 'BTCUSD'); assert.equal(normalizeSymbol('GBPUSD'), null);
+  for (const s of ['BTCUSD', 'BTCUSD.m', 'btcusdpro', '#BTCUSD', 'BTCUSD_i']) assert.equal(normalizeSymbol(s), 'BTCUSD');
+  assert.equal(normalizeSymbol('BTCUSDT'), 'BTCUSD'); assert.equal(normalizeSymbol('GBPUSD'), null);
 });
 test('candle validation catches bad OHLC, alignment, precision', () => {
   assert.deepEqual(validateCandle(c(300), 2), []);
@@ -30,12 +29,6 @@ test('stale detection', () => {
   assert.equal(isStale(0, 'M5', 300 + 60, 90), false);
   assert.equal(isStale(0, 'M5', 300 + 91, 90), true);
 });
-test('feed discrepancy and server time conversion', () => {
-  assert.equal(feedsDisagree(2000, 2000.4, 0.5), false);
-  assert.equal(feedsDisagree(2000, 2001, 0.5), true);
+test('server time conversion', () => {
   assert.equal(serverToUtc(10_000 + 7200, 7200), 10_000);
-});
-test('weekend closure helper', () => {
-  assert.equal(isWeekendClosure(Date.UTC(2026, 11, 19, 12) / 1000), true);  // Saturday
-  assert.equal(isWeekendClosure(Date.UTC(2026, 11, 21, 12) / 1000), false); // Monday
 });

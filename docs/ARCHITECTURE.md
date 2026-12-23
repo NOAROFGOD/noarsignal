@@ -1,6 +1,6 @@
 > **v6 note:** Vision AI, position sizing and trailing-stop recommendations were removed (see STRATEGY.md). Any mention of them below is historical.
 
-> **Superseded (EA removed).** The MT5 EA no longer exists. Market data now comes from a polled free feed: see `docs/FEED_NO_EA.md`. Wherever this document or the other phase documents say "MT5", read "the primary market feed (Yahoo)".
+> **Superseded (EA removed).** The MT5 EA no longer exists. Market data now comes from a polled free feed: see `docs/BINANCE_REALTIME.md`. Wherever this document or the other phase documents say "MT5", read "the primary market feed (Binance)".
 
 # NOAR AI — Architecture (Phases 1–3)
 

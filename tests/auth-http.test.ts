@@ -49,7 +49,7 @@ test('license key -> viewer: can read data, cannot use admin endpoints', async (
   assert.equal((await call('/api/system/status', { cookie })).status, 200);
   const bt = await call('/api/backtest/runs', { method: 'POST', cookie, body: '{}', headers: { 'content-type': 'application/json' } });
   assert.equal(bt.status, 401, 'viewer must not start a backtest');
-  assert.equal((await call('/api/analysis/run', { method: 'POST', cookie, body: '{"symbol":"XAUUSD"}' })).status, 401);
+  assert.equal((await call('/api/analysis/run', { method: 'POST', cookie, body: '{"symbol":"BTCUSD"}' })).status, 401);
 });
 
 test('admin session passes the admin gate (/api/analysis/run reaches validation instead of 401)', async () => {

@@ -102,7 +102,7 @@ export class HubCore {
 
       if (input.channel === 'market') {
         if (input.orderKey !== undefined) {
-          const okey = `${input.type}:${symbolOf(input.data)}`;   // ordering is per symbol: BTC and EUR ticks must not shadow each other
+          const okey = `${input.type}:${symbolOf(input.data)}`;   // ordering is per symbol: one market's ticks must not shadow another's
           const last = this.marketOrder.get(okey);
           if (last !== undefined && input.orderKey <= last) return { ok: true, duplicate: true, delivered: 0 };
           this.marketOrder.set(okey, input.orderKey);

@@ -6,7 +6,7 @@ import { outcomeOf, sessionOf } from '../lib/analytics.ts';
 /**
  * Historical simulator. It replays the SAME engine the live pipeline uses, one closed M5 bar at a time, then resolves each signal with the SAME tracker the live system uses
  * (MARKET entry at the signal candle's close, SL, TP1 -> stop to entry, TP2 final, MAX_HOLD). Decisions use only bars up to the analysed bar (the engine is causal, see
- * tests/noar-engine.test.ts); later bars are used ONLY to resolve a signal that already exists. Not simulated: the feed-discrepancy gate, swaps, partial fills, requotes.
+ * tests/noar-engine.test.ts); later bars are used ONLY to resolve a signal that already exists. Not simulated: swaps, partial fills, requotes.
  * Spread and slippage are fixed constants per symbol (historical spread is not stored).
  */
 export interface BtParams { symbol: string; cfg: EngineCfg; rules: SymbolRules; spread: number; slippage: number; sessions: string[] | null; maxHoldBars: number }

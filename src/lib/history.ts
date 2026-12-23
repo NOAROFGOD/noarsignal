@@ -2,7 +2,6 @@ import { TF_SECONDS, type Candle, type Timeframe } from '../types.ts';
 import { ProviderError, type FetchLike } from '../providers/types.ts';
 import { BINANCE_SPOT_HOSTS, parseKlines } from '../providers/binance.ts';
 import { fetchBitstampWindow } from '../providers/bitstamp.ts';
-import { fetchCoinbaseWindow, COINBASE_MAX } from '../providers/paxg-alt.ts';
 import { SYMBOLS, isSymbol, type SymbolId } from '../symbols.ts';
 import { store, type FeedEnv } from './feed-ingest.ts';
 import { startBacktest } from '../backtest/run.ts';
@@ -10,10 +9,8 @@ import { startBacktest } from '../backtest/run.ts';
 /**
  * Deep history backfill, so the backtest (win rate over months / years) has data to run on.
  * Resumable: the job state lives in `settings` (key history.<SYMBOL>); every cron tick (and POST /api/feed/history) advances it by a few pages.
- *  - BTCUSD / EURUSD: Binance spot klines paged forward with startTime (free, no key, years of M5). Binance answers HTTP 451 from many Cloudflare
+ *  - BTCUSD: Binance spot klines paged forward with startTime (free, no key, years of M5). Binance answers HTTP 451 from many Cloudflare
  *    data centres, so when every Binance host fails the SAME page is asked from Bitstamp (free, real USD pair) instead of giving up with 0 bars.
- *  - XAUUSD: the same Binance spot klines, market PAXGUSDT (a gold-backed token; free, no key, years of M5). Twelve Data and Yahoo are not used. Bitstamp has no PAXG, so
- *    if both Binance hosts are blocked (HTTP 451) the same window comes from Coinbase PAXG-USD (300 bars a page, so slower). Never Yahoo.
  * M5 bars are stored; M15 and H1 are built in memory from COMPLETE buckets only (an incomplete bucket would be a wrong bar).
  * When the job reaches the present it starts one backtest over the stored range.
  */
@@ -21,7 +18,7 @@ export const MAX_HISTORY_DAYS = 730;
 const KEY = (s: string) => `history.${s}`;
 const PAGE_BINANCE = 996;          // divisible by 12 -> a page that starts on the hour ends on an hour
 
-export interface HistoryJob { symbol: SymbolId; from: number; to: number; cursor: number; done: boolean; stored: number; pages: number; error?: string | null; backtestId?: string | null; source?: string; note?: string | null }
+export interface HistoryJob { symbol: SymbolId; from: number; to: number; cursor: number; done: boolean; stored: number; pages: number; error?: string | null; backtestId?: string | null; source?: string }
 export type HistoryEnv = FeedEnv;
 export interface HistoryDeps { fetch?: FetchLike; now?: number; pagesPerTick?: number }
 
@@ -52,10 +49,6 @@ async function fetchPage(symbol: SymbolId, cursor: number, now: number, f: Fetch
       return { candles: parseKlines(await res.json(), symbol, 'M5', now), source: 'binance' };
     } catch (e) { blocked = blocked ?? e; }
   }
-  if (symbol === 'XAUUSD') {   // Binance blocked: the real PAXG/USD market of Coinbase (300 bars per page, any window). Bitstamp / Yahoo have no PAXG.
-    try { return { candles: await fetchCoinbaseWindow(symbol, 'M5', cursor, COINBASE_MAX, now, f), source: 'coinbase' }; }
-    catch (e) { throw new ProviderError('unavailable', `binance (PAXGUSDT): ${(blocked as Error)?.message ?? 'failed'}; coinbase (PAXG-USD): ${(e as Error).message}`); }
-  }
   // Both Binance hosts failed (typically HTTP 451 from this data centre): the same window from Bitstamp, so the backtest never starts with 0 bars.
   try { return { candles: await fetchBitstampWindow(symbol, 'M5', cursor, PAGE_BINANCE, now, f), source: 'bitstamp' }; }
   catch (e) { throw new ProviderError('unavailable', `binance: ${(blocked as Error)?.message ?? 'failed'}; bitstamp: ${(e as Error).message}`); }
@@ -71,9 +64,8 @@ const putJob = (env: HistoryEnv, j: HistoryJob, now: number) =>
 export async function startHistory(env: HistoryEnv, symbolIn: string, days: number, now = Math.floor(Date.now() / 1000)): Promise<{ ok: true; job: HistoryJob } | { ok: false; error: string }> {
   if (!isSymbol(symbolIn)) return { ok: false, error: 'unknown symbol' };
   if (!Number.isInteger(days) || days < 7 || days > MAX_HISTORY_DAYS) return { ok: false, error: `days must be an integer between 7 and ${MAX_HISTORY_DAYS}` };
-  const note: string | null = symbolIn === 'XAUUSD' ? 'ทอง: ใช้ราคา PAXG (Binance PAXGUSDT) ล้วน ๆ ย้อนหลังได้หลายปี · ราคาต่างจากทองสปอตของโบรกไม่กี่ดอลลาร์ · ถ้า Binance ถูกบล็อกจากเซิร์ฟเวอร์จะโหลดไม่ได้ (ดู error ในสถานะ)' : null;
   const to = Math.floor(now / 3600) * 3600, from = Math.floor((now - days * 86400) / 3600) * 3600;
-  const job: HistoryJob = { symbol: symbolIn, from, to, cursor: from, done: false, stored: 0, pages: 0, error: null, backtestId: null, source: undefined, note };
+  const job: HistoryJob = { symbol: symbolIn, from, to, cursor: from, done: false, stored: 0, pages: 0, error: null, backtestId: null, source: undefined };
   await putJob(env, job, now);
   return { ok: true, job };
 }
@@ -82,7 +74,7 @@ export async function startHistory(env: HistoryEnv, symbolIn: string, days: numb
 export async function stepHistory(env: HistoryEnv, symbol: SymbolId, deps: HistoryDeps = {}): Promise<HistoryJob | null> {
   const now = deps.now ?? Math.floor(Date.now() / 1000); const f = deps.fetch ?? realFetch;
   const job = await getJob(env, symbol); if (!job || job.done) return job;
-  for (let p = 0; p < (deps.pagesPerTick ?? (symbol === 'XAUUSD' ? 5 : 2)); p++) {
+  for (let p = 0; p < (deps.pagesPerTick ?? 2); p++) {
     try {
       const got = await fetchPage(symbol, job.cursor, now, f); job.source = got.source;
       const page = got.candles.filter((c) => c.ts >= job.cursor && c.ts < job.to);

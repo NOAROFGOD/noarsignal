@@ -21,7 +21,7 @@ test('WS token: subprotocol is preferred and echoes only noar.v1; the query para
   const T = 'k'.repeat(24);
   assert.deepEqual(extractLiveToken(`noar.v1, bearer.${T}`, U()), { token: T, via: 'subprotocol', echoProtocol: 'noar.v1' });
   assert.deepEqual(extractLiveToken(`noar.v1, bearer.${T}`, U('?token=' + 'q'.repeat(24))).via, 'subprotocol');
-  assert.deepEqual(extractLiveToken(null, U('?token=' + T)), { token: T, via: 'query', echoProtocol: null });
+  assert.equal(extractLiveToken(null, U('?token=' + T)).token, null);   // tokens in the URL are refused
   assert.equal(extractLiveToken(`bearer.${T}`, U()).token, null, 'a bearer subprotocol without noar.v1 cannot be echoed, so it is not accepted');
   assert.equal(extractLiveToken('noar.v1, bearer.short', U()).token, null); assert.equal(extractLiveToken(null, U()).token, null);
   assert.equal(extractLiveToken('noar.v1', U('?token=' + T)).echoProtocol, 'noar.v1');
@@ -45,22 +45,22 @@ test('broadcast() reports success, but never throws when the hub is down or reje
 });
 
 test('publishSignalUpdate: only legal transitions, one dedupe key per (signal, state)', async () => {
-  const h = hubEnv(); const base = { signalId: 'XAUUSD:abc', symbol: 'XAUUSD', price: 2000.5, ts: 1 };
+  const h = hubEnv(); const base = { signalId: 'BTCUSD:abc', symbol: 'BTCUSD', price: 2000.5, ts: 1 };
   assert.equal(await publishSignalUpdate(h.env, { ...base, from: 'CONFIRMED', to: 'ACTIVE' }), true);
   assert.equal(await publishSignalUpdate(h.env, { ...base, from: 'ACTIVE', to: 'TP1_HIT' }), true);
   const orig = console.error; console.error = () => {};
   try { assert.equal(await publishSignalUpdate(h.env, { ...base, from: 'SL_HIT', to: 'ACTIVE' }), false); assert.equal(await publishSignalUpdate(h.env, { ...base, from: 'CONFIRMED', to: 'TP2_HIT' }), false); } finally { console.error = orig; }
-  assert.equal(h.sent.length, 2); assert.deepEqual(h.sent.map((e) => e.dedupeKey), ['signal_update:XAUUSD:abc:ACTIVE', 'signal_update:XAUUSD:abc:TP1_HIT']); assert.ok(h.sent.every((e) => e.channel === 'signal' && e.type === 'signal_update'));
+  assert.equal(h.sent.length, 2); assert.deepEqual(h.sent.map((e) => e.dedupeKey), ['signal_update:BTCUSD:abc:ACTIVE', 'signal_update:BTCUSD:abc:TP1_HIT']); assert.ok(h.sent.every((e) => e.channel === 'signal' && e.type === 'signal_update'));
 });
 
 const wire = (channel: string, type: string, data: unknown): WireEvent => ({ kind: 'event', channel, type, seq: 1, ts: 0, data } as WireEvent);
 test('notification mapping covers every kind in requirement 25 and nothing the platform did not emit', () => {
-  const upd = (to: SignalState) => notificationFor(wire('signal', 'signal_update', { signalId: 's1', symbol: 'XAUUSD', from: 'ACTIVE', to, price: 2010.5, ts: 1 }));
+  const upd = (to: SignalState) => notificationFor(wire('signal', 'signal_update', { signalId: 's1', symbol: 'BTCUSD', from: 'ACTIVE', to, price: 2010.5, ts: 1 }));
   const got = [
-    notificationFor(wire('signal', 'signal_confirmed', { id: 's1', symbol: 'XAUUSD', direction: 'BUY', tf: 'M5', entryPrice: 2000, zoneId: 'z' }))?.kind,
+    notificationFor(wire('signal', 'signal_confirmed', { id: 's1', symbol: 'BTCUSD', direction: 'BUY', tf: 'M5', entryPrice: 2000, zoneId: 'z' }))?.kind,
     upd('ACTIVE')?.kind, upd('TP1_HIT')?.kind, upd('TP2_HIT')?.kind, upd('TP3_HIT')?.kind, upd('SL_HIT')?.kind, upd('INVALIDATED')?.kind,
     notificationFor(wire('system', 'feed_status', { source: 'feed', status: 'DISCONNECTED', lastHeartbeat: 1, ageSeconds: 200, reason: 'r' }))?.kind,
-    notificationFor(wire('system', 'ai_status', { status: 'FAILED', symbol: 'XAUUSD', candleTs: 1, tf: 'M5', reason: 'r' }))?.kind,
+    notificationFor(wire('system', 'ai_status', { status: 'FAILED', symbol: 'BTCUSD', candleTs: 1, tf: 'M5', reason: 'r' }))?.kind,
   ];
   assert.deepEqual(got, [...NOTIFY_KINDS]);
   assert.equal(upd('SL_HIT')!.level, 'error'); assert.equal(upd('TP2_HIT')!.level, 'success');

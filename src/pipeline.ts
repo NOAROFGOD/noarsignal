@@ -1,7 +1,7 @@
 import { broadcast as hubBroadcast } from './lib/broadcast.ts';
 import { TF_SECONDS, type AnalysisJob, type Candle, type Env, type Timeframe } from './types.ts';
 import { generateSignal, STRATEGY_VERSION, type GenerationResult, type GeneratedSignal, type NoTrade } from './engine/noar.ts';
-import { varsFor, buildRules, parseEngineCfg } from './engine/config.ts';
+import { buildRules, parseEngineCfg } from './engine/config.ts';
 import { isStale } from './lib/candles.ts';
 import { primarySource, tickKey } from './symbols.ts';
 
@@ -59,7 +59,7 @@ async function broadcast(env: Env, channel: 'candle_close' | 'signal' | 'system'
 
 export async function runAnalysis(env: Env, job: AnalysisJob, opts: RunOptions = {}): Promise<RunResult> {
   const now = opts.now ?? Math.floor(Date.now() / 1000);
-  const vars = varsFor(job.symbol, env as unknown as Record<string, string | undefined>);
+  const vars = env as unknown as Record<string, string | undefined>;
   const cfg = parseEngineCfg(vars), origin = opts.origin ?? 'LIVE', asOfTs = job.candleTs + TF_SECONDS.M5, stale = Number(env.STALE_CANDLE_SECONDS) || 90;
   const m5 = await loadM5(env, job.symbol, job.candleTs);
   const lastM5 = m5[m5.length - 1];
@@ -70,8 +70,6 @@ export async function runAnalysis(env: Env, job: AnalysisJob, opts: RunOptions =
   if (!lastM5 || lastM5.ts !== job.candleTs) data = { ok: false, code: 'MISSING_CANDLE', reason: 'the closed M5 candle for this analysis is not in the database' };
   else if (!opts.skipWallClock && isStale(lastM5.ts, 'M5', now, stale)) data = { ok: false, code: 'STALE_DATA', reason: 'Latest market candle is stale; signals suspended.' };
   else {
-    const disc = await env.DB.prepare('SELECT COUNT(*) AS n FROM feed_discrepancies WHERE symbol=? AND resolved=0').bind(job.symbol).first<{ n: number }>();
-    if ((disc?.n ?? 0) > 0) data = { ok: false, code: 'FEED_DISCREPANCY', reason: 'unresolved primary / cross-check feed discrepancy: signals suspended until resolved' };
   }
 
   const spreadRow = await env.DB.prepare('SELECT value_json FROM settings WHERE key=?').bind(tickKey(job.symbol)).first<{ value_json: string }>();

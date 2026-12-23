@@ -2,8 +2,8 @@ import type { Env } from '../types.ts';
 
 /** License-key management over the same KV namespace the login uses: `key:<KEY>` with metadata {name,note,created,activated,expires}. */
 export type Plan = 'pro' | 'normal';
-export interface KeyRow { banned?: boolean; plan: Plan; key: string; name: string; note: string; created: string | null; activated: string | null; expires: string | null; status: 'ACTIVE' | 'UNUSED' | 'EXPIRED' }
-interface Meta { banned?: boolean; plan?: string; name?: string; note?: string; created?: string; activated?: string; expires?: string | null }
+export interface KeyRow { ip?: string; ua?: string; seen?: string; locked?: boolean; banned?: boolean; plan: Plan; key: string; name: string; note: string; created: string | null; activated: string | null; expires: string | null; status: 'ACTIVE' | 'UNUSED' | 'EXPIRED' }
+interface Meta { dev?: string; ip?: string; ua?: string; seen?: string; banned?: boolean; plan?: string; name?: string; note?: string; created?: string; activated?: string; expires?: string | null }
 export class KeyError extends Error { status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';   // no I/O/0/1: keys get read aloud and typed on phones
@@ -42,7 +42,7 @@ const parsePlan = (v: unknown): Plan => {
   if (v !== 'pro' && v !== 'normal') throw new KeyError(422, 'plan must be pro or normal');
   return v;
 };
-const row = (key: string, m: Meta, now: number): KeyRow => ({ plan: m.plan === 'pro' ? 'pro' : 'normal', key, name: m.name ?? '', note: m.note ?? '', created: m.created ?? null, activated: m.activated ?? null, expires: m.expires ?? null, status: statusOf(m, now), ...(m.banned ? { banned: true } : {}) });
+const row = (key: string, m: Meta, now: number): KeyRow => ({ plan: m.plan === 'pro' ? 'pro' : 'normal', key, name: m.name ?? '', note: m.note ?? '', created: m.created ?? null, activated: m.activated ?? null, expires: m.expires ?? null, status: statusOf(m, now), ...(m.banned ? { banned: true } : {}), ...(m.ip ? { ip: m.ip, ua: m.ua, seen: m.seen } : {}), ...(m.dev ? { locked: true } : {}) });
 
 export async function listKeys(env: Env, now = Date.now()): Promise<KeyRow[]> {
   const out: KeyRow[] = []; let cursor: string | undefined;
@@ -103,5 +103,15 @@ export async function setBan(env: Env, rawKey: unknown, banned: boolean): Promis
   const { value, metadata } = await kv(env).getWithMetadata<Meta>('key:' + key);
   if (value === null) throw new KeyError(404, 'key not found');
   await kv(env).put('key:' + key, value, { metadata: { ...(metadata ?? {}), banned } });
+  return key;
+}
+
+/** Unbinds the key from its device; the next login binds it again. */
+export async function resetDevice(env: Env, rawKey: unknown): Promise<string> {
+  const key = normKey(rawKey);
+  const { value, metadata } = await kv(env).getWithMetadata<Meta>('key:' + key);
+  if (value === null) throw new KeyError(404, 'key not found');
+  const { dev: _dev, ...rest } = metadata ?? {};
+  await kv(env).put('key:' + key, value, { metadata: rest });
   return key;
 }

@@ -21,7 +21,7 @@ main input,main select,main textarea{border-radius:14px}.pagehead h1{font-size:2
   document.head.append(css);
   let site = {};
 
-  const TABS = { sys: 'ระบบหลังบ้าน', mode: 'สถานะเว็บ', note: 'ประกาศ', users: 'ผู้ใช้', key: 'สร้างคีย์', ip: 'แบน IP', link: 'ลิงก์', hist: 'ข้อมูลย้อนหลัง', log: 'บันทึก', ebook: 'อีบุ๊ก' };
+  const TABS = { sys: 'ระบบหลังบ้าน', mode: 'สถานะเว็บ', note: 'ประกาศ', users: 'ผู้ใช้', key: 'สร้างคีย์', ip: 'แบน IP', hist: 'ข้อมูลย้อนหลัง', files: 'คลังไฟล์' };
   function shell() {
     const root = q('#v-admin'); if (q('#xTabs')) return;
     const keep = ['#kForm', '#hhGo', '#kAudit'].map((s) => q(s).closest('.card'));
@@ -29,24 +29,25 @@ main input,main select,main textarea{border-radius:14px}.pagehead h1{font-size:2
     const form = (id, title, body, act) => { q('#x-' + id).innerHTML = `<div class="card xf"><h3>${title}</h3>${body}<button class="btn pri" data-a="${act}">บันทึก</button></div>`; };
     form('mode', 'สถานะเว็บ', '<select id="xMode" aria-label="สถานะเว็บ"><option value="open">เปิดใช้งาน</option><option value="maintenance">ปิดปรับปรุง</option><option value="closed">ปิดเว็บ</option></select>', 'mode');
     form('note', 'ประกาศ', '<textarea id="xNote" rows="4" maxlength="300" aria-label="ข้อความประกาศ"></textarea>', 'note');
-    form('link', 'ลิงก์สมาชิก', '<input id="xTv" placeholder="อินดิเคเตอร์ (https)"><input id="xEb" placeholder="อีบุ๊ก (https)">', 'link');
-    q('#x-ip').innerHTML = '<div class="card xf"><h3>แบน IP</h3><input id="xIp" placeholder="หมายเลข IP"><button class="btn pri" data-a="ip">แบน</button><div id="xIps" class="xf"></div></div>';
+    q('#x-ip').innerHTML = '<div class="card xf"><h3>แบน IP</h3><input id="xIp" placeholder="หมายเลข IP"><button class="btn pri" data-a="ip">แบน</button><div id="xIps" class="xf"></div></div><h3>IP ของผู้ใช้</h3><div id="xSeen" class="xf"></div>';
     q('#x-users').innerHTML = '<div class="xf"><input id="xFind" type="search" placeholder="ค้นหาชื่อหรือคีย์"><div id="xUsers" class="xf"></div></div>';
-    ['key', 'hist', 'log'].forEach((k, i) => q('#x-' + k).append(keep[i]));
+    ['key', 'hist'].forEach((k, i) => q('#x-' + k).append(keep[i]));
+    keep[2].hidden = true; root.append(keep[2]);   // the activity card is no longer a tab; the page script still writes into it
     q('#xTabs').onclick = (e) => { const t = e.target.dataset.t; if (!t) return; all('#xTabs button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.t === t)); Object.keys(TABS).forEach((k) => { q('#x-' + k).hidden = k !== t; }); if (t === 'users') admin(); };
     q('#xFind').oninput = (e) => all('#xUsers details').forEach((d) => { d.hidden = !d.textContent.toLowerCase().includes(e.target.value.toLowerCase()); });
     root.onclick = act;
-    xEbAdmin(q('#x-ebook'));
+    xLibAdmin(q('#x-files'));
   }
   async function act(e) {
     const b = e.target.closest('[data-a]'); if (!b) return;
     const a = b.dataset.a, row = b.closest('[data-k]'), val = (s) => q(s).value;
-    if (((a === 'mode' && val('#xMode') !== 'open') || a === 'ip' || a === 'del' || (a === 'ban' && b.dataset.v)) && !await confirmDlg('ยืนยันการทำรายการ?')) return;
+    if (((a === 'mode' && val('#xMode') !== 'open') || a === 'ip' || a === 'del' || a === 'banip' || a === 'reset' || (a === 'ban' && b.dataset.v)) && !await confirmDlg('ยืนยันการทำรายการ?')) return;
     try {
       if (a === 'mode') await post('site', { mode: val('#xMode') });
       if (a === 'note') await post('site', { notice: val('#xNote') });
-      if (a === 'link') await post('site', { tvUrl: val('#xTv'), ebookUrl: val('#xEb') });
       if (a === 'ip') await post('site', { banIp: val('#xIp') });
+      if (a === 'banip') await post('site', { banIp: b.dataset.v });
+      if (a === 'reset') await post('keys/reset-device', { key: row.dataset.k });
       if (a === 'unip') await post('site', { unbanIp: b.dataset.v });
       if (a === 'ban') await post('keys/ban', { key: row.dataset.k, banned: !!b.dataset.v });
       if (a === 'del') await post('keys/delete', { key: row.dataset.k });
@@ -54,32 +55,34 @@ main input,main select,main textarea{border-radius:14px}.pagehead h1{font-size:2
       toast('ok', 'บันทึกแล้ว'); await load(); await admin();
     } catch (err) { toast('bad', 'ไม่สำเร็จ', err.message); }
   }
+  const banBtn = (ip, banned) => banned.includes(ip) ? `<button class="btn" data-a="unip" data-v="${esc(ip)}">ปลดแบน IP</button>` : `<button class="btn" data-a="banip" data-v="${esc(ip)}">แบน IP นี้</button>`;
+  const device = (k) => [k.locked ? 'ล็อกเครื่องแล้ว' : 'ยังไม่ล็อกเครื่อง', /iPhone|iPad|Android|Windows|Macintosh|Linux/.exec(k.ua || '')?.[0], k.seen && 'เข้าล่าสุด ' + new Date(k.seen).toLocaleString('th-TH')].filter(Boolean).map((x) => esc(x)).join(' / ');
   async function sys() {
     const s = await api('/api/system/status'), now = s.serverTime, b = s.symbols?.BTCUSD || {}, nt = b.lastNoTrade;
     const age = (t) => t ? Math.round((now - t) / 60) + ' นาทีที่แล้ว' : 'ไม่มีข้อมูล';
     const rows = [['ฐานข้อมูล', s.d1.ok, s.d1.latencyMs + ' ms'], ['ฟีดตลาด', s.feed && s.feed.ageSeconds <= 180, age(s.feed?.lastHeartbeat)], ['ราคาสด Binance', b.lastTick && now - b.lastTick.updatedAt < 180, age(b.lastTick?.updatedAt)], ['ระบบเรียลไทม์', !!s.hub, s.hub ? 'ตอบสนอง' : 'ไม่ตอบ'],
       ...[['M5', 900], ['M15', 1800], ['H1', 7200]].map(([tf, max]) => ['แท่ง ' + tf, s.lastCandle[tf] && now - s.lastCandle[tf] < max, age(s.lastCandle[tf])]), ['กลยุทธ์', !!s.strategyVersion, s.strategyVersion || 'ไม่พบ']];
     q('#x-sys').innerHTML = `<div class="card">${rows.map(([n, ok, v]) => `<div style="display:flex;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px solid var(--line)"><span><i class="dot ${ok ? 'ok' : 'bad'}"></i> ${n}</span><span class="mut">${esc(v)}</span></div>`).join('')}</div>
-<div class="card" style="margin-top:12px"><h3>สัญญาณ BTCUSD</h3><p>ล่าสุด: ${age(s.lastLiveSignal?.created_at)}</p><p class="mut">${nt ? 'ยังไม่ออกสัญญาณ: ' + esc(nt.reason_text || nt.reason_code) + ' (' + age(nt.created_at) + ')' : 'ไม่มีบันทึกการวิเคราะห์'}</p><button class="btn" onclick="go('system')">รายละเอียดทั้งหมด</button></div>`;
+<div class="card" style="margin-top:12px"><h3>สัญญาณ BTCUSD</h3><p>ล่าสุด: ${age(s.lastLiveSignal?.created_at)}</p><p class="mut">${nt ? 'ยังไม่ออกสัญญาณ: ' + esc(nt.reason_text || nt.reason_code) + ' (' + age(nt.created_at) + ')' : 'ไม่มีบันทึกการวิเคราะห์'}</p><button class="btn" data-go="system">รายละเอียดทั้งหมด</button></div>`;
   }
   async function admin() {
     if (S.me?.role !== 'admin') return;
     shell();
     sys().catch(() => { q('#x-sys').innerHTML = '<div class="card">โหลดสถานะไม่สำเร็จ</div>'; });
     const [s, { keys }] = await Promise.all([api('/api/admin/site'), api('/api/admin/keys')]);
-    q('#xMode').value = s.mode; q('#xNote').value = s.notice; q('#xTv').value = s.tvUrl; q('#xEb').value = s.ebookUrl;
+    q('#xMode').value = s.mode; q('#xNote').value = s.notice;
     q('#xIps').innerHTML = s.ips.map((i) => `<button class="btn" data-a="unip" data-v="${esc(i)}">${esc(i)} · ปลดแบน</button>`).join('');
-    q('#xUsers').innerHTML = keys.map((k) => `<details class="card" data-k="${esc(k.key)}"><summary><b>${esc(k.name || 'ไม่มีชื่อ')}</b> <span class="${k.banned ? 'sell' : 'mut'}">${k.banned ? 'ถูกแบน' : k.plan === 'pro' ? 'Pro' : 'ปกติ'}</span><br><small class="mono">${esc(k.key)}</small></summary><div class="xf" style="margin-top:10px"><input aria-label="ชื่อ" data-f="name" value="${esc(k.name)}"><select aria-label="แพ็กเกจ" data-f="plan"><option value="normal">ปกติ</option><option value="pro"${k.plan === 'pro' ? ' selected' : ''}>Pro</option></select><input aria-label="วันหมดอายุ" type="date" data-f="expires" value="${(k.expires || '').slice(0, 10)}"><button class="btn pri" data-a="user">บันทึก</button><button class="btn" data-a="ban" data-v="${k.banned ? '' : 1}">${k.banned ? 'ปลดแบน' : 'แบน'}</button><button class="btn sell" data-a="del">ลบคีย์</button></div></details>`).join('');
+    q('#xSeen').innerHTML = keys.filter((k) => k.ip).sort((a, b) => String(b.seen).localeCompare(String(a.seen))).map((k) => `<div class="card xf"><b>${esc(k.name || k.key)}</b><span class="mono">${esc(k.ip)}</span><small class="mut">${device(k)}</small>${banBtn(k.ip, s.ips)}</div>`).join('') || '<p class="mut">ยังไม่มีข้อมูล จะแสดงหลังผู้ใช้เข้าสู่ระบบครั้งถัดไป</p>';
+    q('#xUsers').innerHTML = keys.map((k) => `<details class="card" data-k="${esc(k.key)}"><summary><b>${esc(k.name || 'ไม่มีชื่อ')}</b> <span class="${k.banned ? 'sell' : 'mut'}">${k.banned ? 'ถูกแบน' : k.plan === 'pro' ? 'Pro' : 'ปกติ'}</span><br><small class="mono">${esc(k.key)}</small><br><small class="mut">IP: ${esc(k.ip || 'ยังไม่มีข้อมูล')}</small></summary><div class="xf" style="margin-top:10px"><input aria-label="ชื่อ" data-f="name" value="${esc(k.name)}"><select aria-label="แพ็กเกจ" data-f="plan"><option value="normal">ปกติ</option><option value="pro"${k.plan === 'pro' ? ' selected' : ''}>Pro</option></select><input aria-label="วันหมดอายุ" type="date" data-f="expires" value="${esc((k.expires || '').slice(0, 10))}"><small class="mut">${device(k)}</small>${k.ip ? banBtn(k.ip, s.ips) : ''}${k.locked ? '<button class="btn" data-a="reset">รีเซ็ตเครื่อง</button>' : ''}<button class="btn pri" data-a="user">บันทึก</button><button class="btn" data-a="ban" data-v="${k.banned ? '' : 1}">${k.banned ? 'ปลดแบน' : 'แบน'}</button><button class="btn sell" data-a="del">ลบคีย์</button></div></details>`).join('');
   }
 
-  const page = (id, title, url) => { q(id).innerHTML = `<div class="card"><h3>${title}</h3>${url ? `<a class="btn pri" href="${esc(url)}" target="_blank" rel="noopener">เปิด</a>` : '<p class="mut">เร็ว ๆ นี้</p>'}</div>`; };
   async function load() {
     try { const r = await fetch('/api/site'); if (!r.ok) return; site = await r.json(); } catch { return; }   // an error reply must never count as "closed"
     if (['maintenance', 'closed'].includes(site.mode) && S.me?.role !== 'admin') return location.replace('/login?closed=1');
     q('#xBar')?.remove();
     if (site.notice) q('#main').insertAdjacentHTML('afterbegin', `<div id="xBar" class="card" role="status" style="max-width:920px;margin:0 auto 12px;border-color:var(--acc)">${esc(site.notice)}</div>`);
   }
-  const show = (v) => { if (v === 'overview') xDash(); if (v === 'tv') page('#v-tv', 'อินดิเคเตอร์ TradingView', site.tvUrl); if (v === 'ebook') xEbooks(site).catch((e) => toast('bad', 'โหลดอีบุ๊กไม่สำเร็จ', e.message)); if (v === 'admin') admin().catch((e) => toast('bad', 'โหลดไม่สำเร็จ', e.message)); };
+  const show = (v) => { if (v === 'overview') xDash(); if (v === 'tv' || v === 'ebook') xLibrary(v).catch((e) => toast('bad', 'โหลดไฟล์ไม่สำเร็จ', e.message)); if (v === 'admin') admin().catch((e) => toast('bad', 'โหลดไม่สำเร็จ', e.message)); };
   const base = go; go = (v) => { base(v); show(S.view); };
   const start = async () => { if (!S.ready) return setTimeout(start, 300); await load(); show(S.view); setInterval(load, 60000); };
   start();

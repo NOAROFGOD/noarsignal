@@ -3,19 +3,18 @@ import { validateCandle } from '../lib/candles.ts';
 import { ProviderError, type FetchLike, type MarketProvider } from './types.ts';
 
 /**
- * Yahoo Finance chart endpoint (free, no key, UNOFFICIAL: no SLA and no published rate limit). Used only as the BTCUSD / EURUSD fallback; gold (XAUUSD) is traded on PAXG and is NOT served from here.
- * Intraday history limits (community-verified): 5m/15m about 58 days, 60m about 730 days. Volume for FX is 0/absent.
+ * Yahoo Finance chart endpoint (free, no key, UNOFFICIAL: no SLA and no published rate limit). Used only as the BTCUSD fallback.
+ * Intraday history limits (community-verified): 5m/15m about 58 days, 60m about 730 days.
  * Prices come back with float noise (4012.300048828125), so they are rounded to the symbol's 2 decimals.
  */
 export const YAHOO_ID = 'yahoo';   // MUST equal the `source` literal used by the candle queries (pipeline.ts, track-run.ts, backtest/run.ts)
 const INTERVAL: Record<Timeframe, string> = { M5: '5m', M15: '15m', H1: '60m' };
-const BARS_PER_DAY: Record<Timeframe, number> = { M5: 276, M15: 92, H1: 23 };   // gold trades ~23h/day
+const BARS_PER_DAY: Record<Timeframe, number> = { M5: 276, M15: 92, H1: 23 };
 const DIGITS = 2;
 const rd = (x: number, d: number) => Math.round(x * 10 ** d) / 10 ** d;
-/** Yahoo tickers per symbol. BTC-USD / EURUSD=X are the REST fallback for BTCUSD / EURUSD when Binance REST is region-blocked from the Worker's data centre (HTTP 451/403). */
+/** Yahoo tickers per symbol. BTC-USD is the REST fallback for BTCUSD when Binance REST is region-blocked from the Worker's data centre (HTTP 451/403). */
 const TICKERS: Record<string, { ticker: string; digits: number; perDay: Record<Timeframe, number> }> = {
   BTCUSD: { ticker: 'BTC-USD', digits: 2, perDay: { M5: 288, M15: 96, H1: 24 } },
-  EURUSD: { ticker: 'EURUSD=X', digits: 5, perDay: BARS_PER_DAY },
 };
 
 /** Smallest Yahoo `range` that still covers `count` bars (a day of margin for market closures). Yahoo accepts 5d and 1mo for intraday. */
@@ -70,7 +69,7 @@ export function yahoo(id: string = YAHOO_ID): MarketProvider {
 }
 
 /**
- * History by explicit time window (period1 / period2), (not used for gold any more; kept for fallback / research).
+ * History by explicit time window (period1 / period2), (kept for research).
  * Yahoo serves 5m bars only for the last ~60 days, so older windows are refused by Yahoo (HTTP 422) and surface as an error, never as "no data".
  * An answer with no usable bar is an EMPTY list (a closed-market window); every other failure throws.
  */

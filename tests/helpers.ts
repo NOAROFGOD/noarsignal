@@ -13,5 +13,5 @@ export function path(pivots: number[], barsPerLeg = 5, wick = 0.2, startTs = 1_8
 }
 export function bar(ts: number, o: number, c: number, wick = 0.2, upW?: number, dnW?: number): Candle {
   const r = (x: number) => Math.round(x * 100) / 100;
-  return { symbol: 'XAUUSD', tf: 'M5', ts, o: r(o), c: r(c), h: r(Math.max(o, c) + (upW ?? wick)), l: r(Math.min(o, c) - (dnW ?? wick)), source: 'test', closed: true };
+  return { symbol: 'BTCUSD', tf: 'M5', ts, o: r(o), c: r(c), h: r(Math.max(o, c) + (upW ?? wick)), l: r(Math.min(o, c) - (dnW ?? wick)), source: 'test', closed: true };
 }

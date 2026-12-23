@@ -9,17 +9,15 @@
 export interface SigRow { id: string; symbol?: string; tf: string; direction: string; entry_type: string; entry_high: number; sl: number; tp1: number; rr: number; state: string; max_tp: number; entry_ts: number | null; created_at: number; pattern?: string | null; side?: string | null;
   /** backtests: realised R after spread/slippage, computed by the simulator. Absent for live/paper (then the TP1-or-stop model is used). */ r?: number | null }
 /**
- * Profit units differ per market, so profit is NEVER summed across symbols (a gold pip, a BTC dollar and a EUR pip are not the same thing).
- *  XAUUSD: price in USD per ounce, 1 pip = 0.10 (the usual broker convention).  BTCUSD: price in USD, 1 point = 1.00.  EURUSD: 1 pip = 0.0001.
+ * Profit units differ per market, so profit is NEVER summed across symbols (one market's point is not another's).
+ *  BTCUSD: price in USD, 1 point = 1.00.
  * Win / loss COUNTS are unit-free, but they are still reported per symbol so one market's streak never hides another's.
  */
 export interface UnitSpec { pip: number; unit: 'pips' | 'points'; digits: number }
 export const UNITS: Record<string, UnitSpec> = {
-  XAUUSD: { pip: 0.1, unit: 'pips', digits: 1 },
   BTCUSD: { pip: 1, unit: 'points', digits: 0 },
-  EURUSD: { pip: 0.0001, unit: 'pips', digits: 1 },
 };
-export const unitOf = (symbol?: string | null): UnitSpec => UNITS[symbol ?? 'XAUUSD'] ?? UNITS.XAUUSD;
+export const unitOf = (symbol?: string | null): UnitSpec => UNITS[symbol ?? 'BTCUSD'] ?? UNITS.BTCUSD;
 export type Outcome = 'WIN' | 'LOSS' | 'OPEN' | 'NOT_FILLED' | 'TIMEOUT';
 const TERMINAL = ['TP3_HIT', 'SL_HIT', 'INVALIDATED', 'EXPIRED'];
 
@@ -54,7 +52,7 @@ function group(rows: SigRow[], key: (s: SigRow) => string | null) {
 
 export function computeBySymbol(rows: SigRow[]) {
   const by = new Map<string, SigRow[]>();
-  for (const s of rows) { const k = s.symbol ?? 'XAUUSD'; by.set(k, [...(by.get(k) ?? []), s]); }
+  for (const s of rows) { const k = s.symbol ?? 'BTCUSD'; by.set(k, [...(by.get(k) ?? []), s]); }
   return [...by].map(([symbol, list]) => {
     const u = unitOf(symbol); const res = list.filter((s) => { const o = outcomeOf(s); return o === 'WIN' || o === 'LOSS'; });
     const wins = res.filter((s) => outcomeOf(s) === 'WIN'), losses = res.filter((s) => outcomeOf(s) === 'LOSS');

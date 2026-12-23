@@ -6,10 +6,9 @@ import { parseStreamMessage, type BookTick, type ClosedKline } from './lib/binan
 import type { Env } from './types.ts';
 
 /**
- * PriceStream: ONE Durable Object that keeps an outbound WebSocket open to Binance spot for every streamed symbol (PAXGUSDT = XAUUSD, BTCUSDT, EURUSDT).
+ * PriceStream: ONE Durable Object that keeps an outbound WebSocket open to Binance spot for every streamed symbol (BTCUSDT).
  *   bookTicker -> live bid/ask, forwarded to the dashboard hub at most once per second per symbol
  *   kline_5m   -> when a bar closes (x=true) it is stored the same instant, M15/H1 are built, and the analysis of that bar is queued
- * GOLD is PAXGUSDT like any other symbol here: its ticks, bars and signals are PAXG's own prices (no basis shift, no second source). Weekend bars are not stored (symbols.ts market).
  * The cron (every minute) calls /ensure, which reconnects if the socket died, and runs the REST backfill for any bar the socket missed.
  * Hosts: stream.binance.com, then data-stream.binance.vision (market data only; used when the first is region-blocked, HTTP 451).
  * The socket is recycled every RECYCLE_MS so one long-lived invocation never approaches the per-invocation subrequest limit.

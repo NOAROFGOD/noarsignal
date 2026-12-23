@@ -1,8 +1,8 @@
 import { primarySource, profile } from '../symbols.ts';
 import { TF_SECONDS, type Candle, type Env, type Timeframe } from '../types.ts';
 import { DEFAULT_CFG, type EngineCfg, type SymbolRules } from '../engine/noar.ts';
-import { varsFor, buildRules, parseEngineCfg } from '../engine/config.ts';
-import { findGaps, isWeekendClosure, normalizeSymbol } from '../lib/candles.ts';
+import { buildRules, parseEngineCfg } from '../engine/config.ts';
+import { findGaps, normalizeSymbol } from '../lib/candles.ts';
 import { analyseRange, horizonBars, RECENT_SECONDS, type BarStats, type BtParams, type BtTrade, type Recent } from './sim.ts';
 import { summarize } from './summary.ts';
 import { WINDOW } from '../pipeline.ts';
@@ -11,7 +11,7 @@ import type { SigRow } from '../lib/analytics.ts';
 type E = Pick<Env, 'DB'> & Partial<Env>;
 const DAY = 86400, FIVE_YEARS = 5 * 365 * DAY;
 /** Whitelist of rule parameters a run may override. Anything else is refused. */
-const OVERRIDE_KEYS = ['minScore', 'zoneCool', 'holdBars', 'ctHoldBars', 'ctMinZone', 'chaseAtr', 'maxCostR', 'minRoomTp1'] as const;   // minRoomTp1 = MIN_ROOM_TP1 (gold: room to the next opposing zone, in TP1 distances)
+const OVERRIDE_KEYS = ['minScore', 'zoneCool', 'holdBars', 'ctHoldBars', 'ctMinZone', 'chaseAtr', 'maxCostR'] as const;
 const CHUNK = 2000, MAX_RUNS = 20;   // bars analysed per step; a tick keeps stepping until its time budget is spent
 /** Backtest trades live in `signals` with origin BACKTEST (History and Analytics read them like any other signal) and are never mixed with LIVE / PAPER numbers. */
 export const btZone = (symbol: string) => `${symbol}:BT`;
@@ -31,7 +31,7 @@ export async function startBacktest(env: E, input: StartInput, now = Math.floor(
   const avail = await env.DB.prepare('SELECT MIN(ts) AS a, MAX(ts) AS b, COUNT(*) AS n FROM candles WHERE symbol=? AND tf=\'M5\' AND source=? AND closed=1').bind(symbol, primarySource(symbol)).first<{ a: number | null; b: number | null; n: number }>();
   if (!avail?.a || !avail.b || avail.n < 300) return { ok: false, error: 'not enough stored M5 history to backtest (need at least 300 closed candles)' };
   const lastClose = (await env.DB.prepare('SELECT c FROM candles WHERE symbol=? AND tf=\'M5\' AND source=? AND closed=1 ORDER BY ts DESC LIMIT 1').bind(symbol, primarySource(symbol)).first<{ c: number }>())!.c;
-  const vars = varsFor(symbol, env as unknown as Record<string, string | undefined>);
+  const vars = env as unknown as Record<string, string | undefined>;
   const cfg: EngineCfg = { ...parseEngineCfg(vars) };
   const ov: Record<string, number> = {};
   if (input.overrides != null) {
@@ -39,10 +39,10 @@ export async function startBacktest(env: E, input: StartInput, now = Math.floor(
     for (const [k, v] of Object.entries(input.overrides as Record<string, unknown>)) {
       if (!(OVERRIDE_KEYS as readonly string[]).includes(k)) return { ok: false, error: `override "${k}" is not allowed (allowed: ${OVERRIDE_KEYS.join(', ')})` };
       if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return { ok: false, error: `override ${k} must be a number >= 0` };
-      ov[k] = v; if (k !== 'minRoomTp1') (cfg as unknown as Record<string, unknown>)[k] = v;
+      ov[k] = v; (cfg as unknown as Record<string, unknown>)[k] = v;
     }
   }
-  const rules: SymbolRules = { ...buildRules(symbol, { ...vars, COST_SPREAD: String(spread), COST_SLIPPAGE: String(slippage), ...(ov.minRoomTp1 != null ? { MIN_ROOM_TP1: String(ov.minRoomTp1) } : {}) }, lastClose) };
+  const rules: SymbolRules = { ...buildRules(symbol, { ...vars, COST_SPREAD: String(spread), COST_SLIPPAGE: String(slippage) }, lastClose) };
   const reqFrom = input.from == null ? avail.a : num(input.from), reqTo = input.to == null ? avail.b : num(input.to);
   if (reqFrom == null || reqTo == null || reqFrom >= reqTo) return { ok: false, error: 'from/to must be UTC seconds with from < to' };
   const from = Math.max(reqFrom, avail.a), to = Math.min(reqTo, avail.b);
@@ -50,7 +50,7 @@ export async function startBacktest(env: E, input: StartInput, now = Math.floor(
   const dq = await dataQuality(env, symbol, from, to, reqFrom, reqTo);
   const first = await env.DB.prepare('SELECT MIN(ts) AS ts FROM candles WHERE symbol=? AND tf=\'M5\' AND source=? AND closed=1 AND ts>=?').bind(symbol, primarySource(symbol), from).first<{ ts: number }>();
   const id = `bt-${now}-${Math.random().toString(36).slice(2, 7)}`;
-  const params = { spread, slippage, sessions, overrides: ov, isDays, oosDays, maxHoldBars: Number(env.MAX_TRACK_BARS) > 0 ? Number(env.MAX_TRACK_BARS) : 288, cfg, rules, excluded: 'feed-discrepancy gate not simulated; swaps/partial fills not modelled' };
+  const params = { spread, slippage, sessions, overrides: ov, isDays, oosDays, maxHoldBars: Number(env.MAX_TRACK_BARS) > 0 ? Number(env.MAX_TRACK_BARS) : 288, cfg, rules, excluded: 'swaps/partial fills not modelled' };
   // A new run replaces the previous BACKTEST trades of this symbol, so the history always shows ONE consistent run.
   await env.DB.batch([
     env.DB.prepare('DELETE FROM signal_events WHERE signal_id IN (SELECT id FROM signals WHERE origin=\'BACKTEST\' AND symbol=?)').bind(symbol),
@@ -63,7 +63,7 @@ export async function startBacktest(env: E, input: StartInput, now = Math.floor(
   return { ok: true, id, run: { id, from, to, dataQuality: dq } };
 }
 
-/** Data-quality report: the actual period, gaps (weekend closures excluded), duplicates (none can exist for one source: the primary key forbids them), the five-year target. */
+/** Data-quality report: the actual period, gaps, duplicates (none can exist for one source: the primary key forbids them), the five-year target. */
 export async function dataQuality(env: E, symbol: string, from: number, to: number, reqFrom: number, reqTo: number) {
   const q = await env.DB.prepare('SELECT COUNT(*) AS n, COUNT(DISTINCT ts) AS d FROM candles WHERE symbol=? AND tf=\'M5\' AND source=? AND closed=1 AND ts BETWEEN ? AND ?').bind(symbol, primarySource(symbol), from, to).first<{ n: number; d: number }>();
   const other = await env.DB.prepare('SELECT COUNT(*) AS n FROM candles WHERE symbol=? AND tf=\'M5\' AND source!=? AND ts BETWEEN ? AND ?').bind(symbol, primarySource(symbol), from, to).first<{ n: number }>();
@@ -74,13 +74,13 @@ export async function dataQuality(env: E, symbol: string, from: number, to: numb
     if (!rows.length) break;
     const cs = rows.map((r) => ({ symbol, tf: 'M5' as Timeframe, ts: r.ts, o: 0, h: 0, l: 0, c: 0, source: primarySource(symbol), closed: true }) as Candle);
     if (last != null) cs.unshift({ ...cs[0], ts: last });
-    const missing = findGaps(cs, 'M5').filter((t) => !isWeekendClosure(t, symbol)); gaps += missing.length;
+    const missing = findGaps(cs, 'M5'); gaps += missing.length;
     let run = 0; let prev = -1; for (const t of missing) { run = prev >= 0 && t - prev === TF_SECONDS.M5 ? run + 1 : 1; largest = Math.max(largest, run); prev = t; }
     last = rows[rows.length - 1].ts; if (rows.length < 20000) break; cursor = last + 1;
   }
   const span = to - from;
   return { firstTs: from, lastTs: to, spanDays: Math.round(span / DAY), spanYears: Number((span / (365 * DAY)).toFixed(2)), m5Candles: q?.n ?? 0, duplicateTimestamps: (q?.n ?? 0) - (q?.d ?? 0),
-    externalFeedCandlesExcluded: other?.n ?? 0, nonWeekendGapCandles: gaps, largestGapCandles: largest, requested: { from: reqFrom, to: reqTo },
+    externalFeedCandlesExcluded: other?.n ?? 0, gapCandles: gaps, largestGapCandles: largest, requested: { from: reqFrom, to: reqTo },
     fiveYearTargetMet: span >= FIVE_YEARS, note: span >= FIVE_YEARS ? 'five years of stored market history' : `only ${(span / (365 * DAY)).toFixed(2)} years of reliable stored history are stored: the backtest covers exactly that period, not five years` };
 }
 

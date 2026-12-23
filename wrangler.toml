@@ -49,26 +49,21 @@ max_retries = 3
 ALLOWED_ORIGINS = "https://noarsignal.novaahack.workers.dev"
 # Candles come from a polled free feed (cron every minute, bars trusted 15 s after close), so a fresh M5 can be ~75 s old when analysed.
 STALE_CANDLE_SECONDS = "300"
-# DATA: every market, gold included, comes from Binance spot over the PriceStream WebSocket (XAUUSD = PAXGUSDT, BTCUSD = BTCUSDT, EURUSD = EURUSDT).
-# No Twelve Data, no Yahoo, no API key (if Binance REST is blocked, gold falls back to Coinbase then Kraken PAXG-USD). The cron below only backfills bars the socket missed. Gold prices (candles, signals, SL / TP) are PAXG's, not a broker's: see docs/GOLD_LIVE_PAXG.md.
 # --- Strategy v7.1 (docs/STRATEGY.md): M5 entries, H4 -> H1 -> M15 top-down, many trades ---
-# FIXED RISK on gold: SL = 1000 points (1 point = 0.01 -> 10.00 USD); TP1 = 500 points (0.5R), TP2 = 1000 points (1R). TP2 is final.
 TP_RR = "0.5,1"
-SL_FIXED_DISTANCE = "10.00"
 MIN_SCORE = "40"                       # setup score needed (0-100). Lower = more trades. 40 is the "many trades" profile of v62
 COOLDOWN_BARS = "6"                    # the same zone is not fired again for this many M5 bars (no machine-gun entries on one candle zone)
 HOLD_BARS = "120"                      # with-trend trades are closed as MAX_HOLD after 120 M5 bars (10 h)
 COUNTER_TREND_MAX_HOLD_BARS = "36"     # counter-trend (only at a key H4 / H1 zone): short in and out, 36 M5 bars (3 h)
 CT_MIN_ZONE_STRENGTH = "60"            # counter-trend: H4 zone, or H1 zone + liquidity sweep, at least this strong
-MIN_ROOM_TP1 = "0.5"   # keeps the required room at 5.00, so the wider TP1 does not cut the trade count
 CHASE_ATR = "1.0"                      # never chase: skip when the signal candle closed more than 1 ATR beyond the zone
-# BTCUSD / EURUSD: stop = SL_ATR_MULT x M5 ATR(14), kept between MIN and MAX % of the entry price. TP1 / TP2 = 0.5R / 1R of that stop.
-# PLACEHOLDERS (my assumption, not calibrated): check them against real BTC / EUR bars before trading on them.
-# All symbols: no score gate; zone strength decides run-to-TP2 vs close-at-TP1. Delete to go back.
+# BTCUSD: stop = SL_ATR_MULT x M5 ATR(14), kept between MIN and MAX % of the entry price. TP1 / TP2 = 0.5R / 1R of that stop.
+# PLACEHOLDERS (my assumption, not calibrated): check them against real BTC bars before trading on them.
+# No score gate; zone strength decides run-to-TP2 vs close-at-TP1. Delete to go back.
 ZONE_MODE = "1"
-CONFIRM_ENTRY = "1"      # every symbol: wait for a confirmation candle before entering. "0" = off
+CONFIRM_ENTRY = "1"      # wait for a confirmation candle before entering. "0" = off
 # Extra entry filters. Set one to "0", deploy and backtest again to see what it does.
-SKIP_CT_REVERSAL = "1"   # no counter-trend reversals (weakest group in your gold stats)
+SKIP_CT_REVERSAL = "1"   # no counter-trend reversals
 SKIP_BOUNCE = "1"        # entry candle must be engulfing, pin bar or reclaim; a plain bounce is not enough
 BTCUSD_SL_ATR_MULT = "5"
 BTCUSD_SL_ATR_MIN_PCT = "0.3"

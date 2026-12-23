@@ -13,8 +13,8 @@ const CACHE_MS = 20_000;    // a deleted key / rotated admin key stops working w
 
 export type UserRole = Extract<Role, 'viewer' | 'admin'>;
 export interface Me { plan: 'pro' | 'normal'; role: UserRole; name: string; key: string; activated: string | null; expires: string | null }
-interface Stored { role?: UserRole; key?: string; name?: string; expires?: string | null; fp?: string }
-interface KeyMeta { plan?: string; name?: string; note?: string; created?: string; activated?: string; expires?: string | null }
+interface Stored { dev?: string | null; role?: UserRole; key?: string; name?: string; expires?: string | null; fp?: string }
+interface KeyMeta { banned?: boolean; dev?: string; ip?: string; ua?: string; seen?: string; plan?: string; name?: string; note?: string; created?: string; activated?: string; expires?: string | null }
 
 export type LoginResult =
   | { ok: true; sid: string; maxAge: number; me: Me }
@@ -41,7 +41,12 @@ export function sameOrigin(req: Request, url: URL): boolean {
   try { return new URL(o).host === url.host; } catch { return false; }
 }
 
-export async function login(env: Env, raw: string): Promise<LoginResult> {
+/** What the request tells us about the machine signing in. `device` is the long-lived random id held in an HttpOnly cookie. */
+export interface Client { device: string; ip: string; ua: string }
+export const deviceIdFrom = (req: Request): string | null => /(?:^|;\s*)noar_device=([\w-]{16,64})/.exec(req.headers.get('cookie') ?? '')?.[1] ?? null;
+export const deviceCookie = (id: string, secure: boolean): string => `noar_device=${id}; Path=/; HttpOnly; SameSite=Strict; Max-Age=34560000${secure ? '; Secure' : ''}`;
+
+export async function login(env: Env, raw: string, client?: Client): Promise<LoginResult> {
   const input = raw.trim();
   if (!input || input.length > 256) return { ok: false, status: 400, error: 'กรุณากรอกคีย์' };
   const kv = env.KEYS;
@@ -63,10 +68,16 @@ export async function login(env: Env, raw: string): Promise<LoginResult> {
   if (exp && exp <= Date.now()) return { ok: false, status: 403, error: 'License Key หมดอายุแล้ว' };
 
   let meta: KeyMeta = metadata ?? {};
-  if (!meta.activated) { meta = { ...meta, activated: new Date().toISOString() }; await kv.put('key:' + key, value, { metadata: meta }); }
+  const dev = client ? await hex(client.device) : undefined;
+  if (dev && meta.dev && meta.dev !== dev) return { ok: false, status: 403, error: 'คีย์นี้ผูกกับเครื่องอื่นแล้ว กรุณาติดต่อผู้ดูแลเพื่อรีเซ็ตเครื่อง' };
+  if (!meta.activated || client) {
+    const now = new Date().toISOString();
+    meta = { ...meta, activated: meta.activated || now, ...(client ? { dev, ip: client.ip, ua: client.ua.slice(0, 60), seen: now } : {}) };
+    await kv.put('key:' + key, value, { metadata: meta });
+  }
   const name = String(meta.name || meta.note || '').slice(0, 40);
   const maxAge = exp ? Math.max(60, Math.min(MAX_AGE, Math.floor((exp - Date.now()) / 1000))) : MAX_AGE;
-  await kv.put('sess:' + sid, JSON.stringify({ role: 'viewer', key, name, expires: meta.expires ?? null }), { expirationTtl: maxAge, metadata: { key } });
+  await kv.put('sess:' + sid, JSON.stringify({ role: 'viewer', key, name, expires: meta.expires ?? null, dev: meta.dev ?? null }), { expirationTtl: maxAge, metadata: { key } });
   return { ok: true, sid, maxAge, me: { plan: meta.plan === 'pro' ? 'pro' : 'normal', role: 'viewer', name, key: mask(key), activated: meta.activated ?? null, expires: meta.expires ?? null } };
 }
 
@@ -87,7 +98,8 @@ async function load(env: Env, sid: string, now: number): Promise<Me | null> {
   const { value, metadata } = await kv.getWithMetadata<KeyMeta>('key:' + s.key);
   if (value === null) return null;                                   // key deleted -> kicked out
   const m = metadata ?? {};
-  if ((m as { banned?: boolean }).banned) return null;
+  if (m.banned) return null;
+  if (m.dev && s.dev !== m.dev) return null;                          // signed in before the key was locked to another device
   if (m.expires && Date.parse(m.expires) <= now) return null;
   return { plan: m.plan === 'pro' ? 'pro' : 'normal', role: 'viewer', name: String(m.name || m.note || s.name || '').slice(0, 40), key: mask(s.key), activated: m.activated || m.created || null, expires: m.expires || null };
 }

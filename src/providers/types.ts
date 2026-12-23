@@ -11,7 +11,7 @@ export class ProviderError extends Error {
 export interface MarketProvider {
   id: string;
   role: ProviderRole;
-  /** Only the primary feed (Yahoo) may produce signal-eligible prices; secondary feeds only cross-check it. */
+  /** Only the primary feed may produce signal-eligible prices; secondary feeds only cross-check it. */
   signalEligible: boolean;
   fetchCandles(symbol: string, tf: Timeframe, count: number, nowTs: number, f: FetchLike): Promise<Candle[]>;
 }

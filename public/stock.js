@@ -77,7 +77,7 @@ function advice(d,p){const{support:s,resistance:r,stopLoss:st,rr}=d.levels,t=d.t
  const best=r!=null&&st!=null?(r+1.5*st)/2.5:null,low=rr!=null&&rr<1.5,dip=best!=null?`รอราคาย่อลงมาไม่เกิน ${p(best)} จึงจะคุ้มความเสี่ยง (กำไรต่อความเสี่ยงตั้งแต่ 1.5)`:'';
  if(d.verdict==='INSUFFICIENT DATA')return['ยังตัดสินไม่ได้',['ข้อมูลมีไม่พอ ยังไม่ควรซื้อตามผลนี้']];
  if(trend===false){const need=t.sma50==null?'รอให้แนวโน้มกลับเป็นขาขึ้น':d.price<=t.sma50?`รอราคาปิดกลับขึ้นเหนือเส้นเฉลี่ย 50 วัน (${p(t.sma50)}) และเส้น 50 วันอยู่เหนือเส้น 200 วัน`:`รอเส้นเฉลี่ย 50 วันตัดขึ้นเหนือเส้น 200 วัน`;return[d.verdict==='AVOID'?'ยังไม่ควรซื้อ':'ควรรอ ยังไม่ซื้อ',['แนวโน้มยังไม่ผ่านเกณฑ์',need]]}
- if(d.verdict==='AVOID')return['ยังไม่ควรซื้อ',[`ผ่านแค่ ${d.passed} จาก ${d.evaluated} เกณฑ์ รอให้ดีขึ้นก่อน`]];
+ if(d.verdict==='AVOID')return['ยังไม่ควรซื้อ',[`ผ่านแค่ ${esc(d.passed)} จาก ${esc(d.evaluated)} เกณฑ์ รอให้ดีขึ้นก่อน`]];
  if(d.verdict==='WAIT')return['ควรรอ ยังไม่ซื้อ',[`ต้องผ่านเกณฑ์เพิ่มอีกประมาณ ${Math.max(1,Math.ceil(d.evaluated*.65)-d.passed)} ข้อ`,low?dip:'']];
  if(low)return['รอราคาย่อก่อนซื้อ',['ภาพรวมดี แต่ราคาตอนนี้ใกล้แนวต้านเกินไป',dip]];
  return[d.verdict==='BUY'?'ซื้อได้':'ทยอยซื้อได้ทีละส่วน',[s!=null?`แนวรับ ${p(s)}`:'',st!=null?`ตัดขาดทุนถ้าราคาหลุด ${p(st)}`:'']]}
@@ -85,7 +85,7 @@ function advice(d,p){const{support:s,resistance:r,stopLoss:st,rr}=d.levels,t=d.t
 function panel(){const d=S.d,t=d.tech,el=$('#skP'),[vn,vc]=VT[d.verdict],L=d.levels,p=x=>fx(x,d.digits);
  const gates=list=>list.map(g=>row(esc(g.name),`<b class="${g.pass?'buy':'sell'}">${g.pass?'ผ่าน':'ไม่ผ่าน'}</b><small>${esc(g.value)}</small>`,esc(g.rule))).join('');
  const known=d.gates.filter(g=>g.pass!==null);
- if(S.tab==='sum')el.innerHTML=(([head,why])=>`<div class="sk-adv ${vc}"><h3>${head}</h3>${why.filter(Boolean).map(x=>`<p>${x}</p>`).join('')}</div>`)(advice(d,p))+`<div class="sk-m"><i style="left:${d.score}%"></i></div><div class="sk-ml"><span>หลีกเลี่ยง</span><span>ผ่าน ${d.passed}/${d.evaluated} เกณฑ์</span><span>ซื้อ</span></div>
+ if(S.tab==='sum')el.innerHTML=(([head,why])=>`<div class="sk-adv ${vc}"><h3>${head}</h3>${why.filter(Boolean).map(x=>`<p>${x}</p>`).join('')}</div>`)(advice(d,p))+`<div class="sk-m"><i style="left:${Number(d.score)||0}%"></i></div><div class="sk-ml"><span>หลีกเลี่ยง</span><span>ผ่าน ${esc(d.passed)}/${esc(d.evaluated)} เกณฑ์</span><span>ซื้อ</span></div>
   ${row('ช่วง 52 สัปดาห์',`อยู่ที่ ${fx(t.posIn52*100,0)}% ของช่วง`)}${row('แนวรับ / แนวต้าน',p(L.support)+' / '+p(L.resistance))}${row('จุดตัดขาดทุน',p(L.stopLoss))}${row('กำไรต่อความเสี่ยง',fx(L.rr))}
   <details><summary>ดูเกณฑ์ทั้งหมด (${known.length} ข้อที่มีข้อมูล)</summary>${gates(known)}</details><p class="note">${d.notes.map(esc).join('<br>')}<br>คำนวณจากกฎตายตัว ไม่ใช่คำแนะนำการลงทุน</p>`;
  if(S.tab==='tech'){const sig=(n,v,b)=>[n,v,b];const a=[t.sma20!=null&&sig('SMA20',p(t.sma20),d.price>t.sma20),t.sma50!=null&&sig('SMA50',p(t.sma50),d.price>t.sma50),t.sma200!=null&&sig('SMA200',p(t.sma200),d.price>t.sma200),t.macd&&sig('MACD histogram',fx(t.macd.hist,4),t.macd.hist>0),t.rsi14!=null&&sig('RSI (14)',fx(t.rsi14,0),t.rsi14>50),t.roc63!=null&&sig('ผลตอบแทน 3 เดือน',fx(t.roc63)+'%',t.roc63>0)].filter(Boolean),n=a.filter(x=>x[2]).length;
@@ -93,7 +93,7 @@ function panel(){const d=S.d,t=d.tech,el=$('#skP'),[vn,vc]=VT[d.verdict],L=d.lev
  if(S.tab==='fin'){const y=d.fin?.years??[],F=[['TotalRevenue','รายได้'],['GrossProfit','กำไรขั้นต้น'],['NetIncome','กำไรสุทธิ'],['FreeCashFlow','กระแสเงินสดอิสระ'],['TotalDebt','หนี้สินรวมที่มีดอกเบี้ย'],['StockholdersEquity','ส่วนของผู้ถือหุ้น']],m=Math.max(1,...y.flatMap(a=>[Math.abs(a.TotalRevenue||0),Math.abs(a.NetIncome||0)]));
   const col=v=>v==null?'':`<i title="${big(v)}" style="height:${Math.abs(v)/m*80}%;background:var(${v<0?'--sell':'--info'})"></i>`;
   el.innerHTML=y.length?`<div class="sk-f">${y.map(a=>`<div>${col(a.TotalRevenue)}${col(a.NetIncome)}<small>${esc(a.date.slice(0,4))}</small></div>`).join('')}</div><small class="mut">แท่งซ้ายรายได้ แท่งขวากำไรสุทธิ (สีแดงคือติดลบ) · ${esc(d.fin.currency)}</small>${F.map(([k,n])=>row(n,y.map(a=>big(a[k])).join(' → '))).join('')}`:'<p class="mut">ดึงงบของหุ้นตัวนี้ไม่ได้</p>'}
- if(S.tab==='news')el.innerHTML=d.news.length?d.news.map(n=>row(/^https:/.test(n.link||'')?`<a href="${esc(n.link)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>`:esc(n.title),'',esc(n.source||''))).join(''):'<p class="mut">ไม่มีข่าว</p>'}
+ if(S.tab==='news')el.innerHTML=d.news.length?d.news.map(n=>row(/^https:/.test(n.link||'')?`<a href="${esc(/^https?:\/\//i.test(n.link)?n.link:'#')}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>`:esc(n.title),'',esc(n.source||''))).join(''):'<p class="mut">ไม่มีข่าว</p>'}
 
 addEventListener('resize',()=>draw());
 window.renderStock=()=>{init();if(S.d)requestAnimationFrame(draw)};

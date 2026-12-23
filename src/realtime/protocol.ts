@@ -68,9 +68,7 @@ export function extractLiveToken(protocolHeader: string | null, url: URL): LiveT
     const b = offered.find((s) => s.startsWith('bearer.'));
     if (b && offered.includes(PROTOCOL)) { const t = b.slice(7); if (t.length >= 16 && t.length <= 512) return { token: t, via: 'subprotocol', echoProtocol: PROTOCOL }; }
   }
-  const q = url.searchParams.get('token');
   const echo = protocolHeader && protocolHeader.split(',').map((s) => s.trim()).includes(PROTOCOL) ? PROTOCOL : null;
-  if (q && q.length >= 16 && q.length <= 512) return { token: q, via: 'query', echoProtocol: echo };
   return { token: null, via: null, echoProtocol: echo };
 }
 
